@@ -67,8 +67,10 @@ function M.recheck(refresh)
         S.lens_mode, auto.set.lens_mode, changed = r.lens_mode, r.lens_mode, true
     end
     if changed then
-        mp.msg.info("steadied in the camera, " .. (wet(auto.source) and "under water" or "above water") .. ": stabilization "
-                    .. (S.stab_off and "off" or "on") .. ", the lens " .. S.lens_mode)
+        -- (a clip without motion data isn't stabilized again either way: only its lens is said)
+        mp.msg.info("steadied in the camera, " .. (wet(auto.source) and "under water" or "above water") .. ": "
+                    .. (auto.source.kind == "lens" and "" or "stabilization " .. (S.stab_off and "off" or "on") .. ", ")
+                    .. "the lens " .. S.lens_mode)
         if refresh then
             W.settings_changed()
             W.mpv_frame()
