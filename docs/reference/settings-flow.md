@@ -75,6 +75,7 @@ kept but not used.
 | Sideways jerks (translation) | `conf:translation` (allowed); computed per clip by Ctrl+j into `translation.rs`'s cache; on/off per session (`trans.on`) | `req.gpu_translation`, `PARAM gyroflow_trans`; `set.translation` (allowed and on) | `set.translation`: taken where computed for the clip, on the GPU path (#313) | same, the clip playing | the clip playing's preview | **gap**: a session's toggle, not in bundle or recipe | **gap** |
 | Lens under water default | `conf:underwater` (auto, yes, no, project: auto) | `default_underwater`, used where `source.underwater` is unset; `defaults.underwater` | the clip playing: `set.underwater` as it plays. A saved view: `source.underwater`, else the defaults' (`transform.render_settings`) | same | from the original's source, else the defaults' | `defaults_of` and `render-defaults.json`'s `defaults.underwater`; in the recipe's settings where the source doesn't say and it's yes or no (#317; auto left out: hashes kept) | the NAS player's own conf |
 | Playback only | `conf:resolution` (→ `PARAM gyroflow_render_scale`), `ask_when_slow`, `chromatic_skip`, `hwdec`, `gpu_flush`, `still_delay`; `dlogm.conf:denoise` | yes | n/a: a file has every frame at its own size | n/a | n/a | n/a | `AFP_HEIGHT`, `AFP_INTERP` instead |
+| Usage trace (docs/design/usage-trace.md) | `journal.conf:trace` (no), `journal.conf:actor`; `AFP_TRACE`, `AFP_ACTOR` over them | `journal.lua` `trace_options`: every plugin's records get their content | n/a: changes no picture | n/a | n/a | `journal.rs` `trace_options` reads the same file; its page follows (`journal_hello`) | n/a |
 | Warp interpolation | none: by frame rate (`INTERPOLATION_SLOW`/`_FAST`: Lanczos up to 31 fps, `SLOW_MAX_FPS`, bicubic above) | `req.interpolation` | export default; quality preset sets `--gpu-interpolation`, `--interpolation` | same | n/a | through `export.quality` | `AFP_INTERP` (bilinear) |
 
 Read and ignored: `still_radius`, `still_tolerance`, and the VapourSynth path's keys (`gpu`, `workers`, `max_fps`, …).
@@ -95,9 +96,9 @@ Read and ignored: `still_radius`, `still_tolerance`, and the VapourSynth path's 
 
 | Setting | Stored | Player | Export | Photo | Moment | Library | NAS stream |
 |---|---|---|---|---|---|---|---|
-| On | `source.uw`; default `uwcolor.conf:on` | `uwcolor.lua`; dlogm curve becomes `uw` (`underwater_hlg.glsl`) | the clip playing: `set.curve` uw; a saved view: `set.uw` | same | the original's | Source settings `SRC_UW`; `settings.uw` only when on; HDR kept (`resolve`) | **gap**: curve `uw` has no look ("no look for the curve") |
-| Brighter highlights | `source.uw_highlights`; `uwcolor.conf:highlights` | shader `uw_*` opts | `--uw-highlights` | same | the original's | `SRC_UW` "bright"; `settings.uw_highlights` | **gap** |
-| Strength | `source.uw_strength` (0–1); `uwcolor.conf:strength` | eases the shader's numbers | `--uw-strength` | same, plus `--uw-params` (the numbers on screen) | the original's | Source settings "Strength"; `settings.uw_strength` | **gap** |
+| On | `source.uw`; default `uwcolor.conf:on` | `uwcolor.lua`; dlogm curve becomes `uw` (`underwater_hlg.glsl`) | the clip playing: `set.curve` uw; a saved view: `set.uw` | same | the original's | Source settings `SRC_UW`; `settings.uw` only when on; HDR kept (`resolve`) | `dlogm.curve` uw: `underwater_hlg.glsl` with `afp-render -uw`, numbers from `afp-uw` (#335) |
+| Brighter highlights | `source.uw_highlights`; `uwcolor.conf:highlights` | shader `uw_*` opts | `--uw-highlights` | same | the original's | `SRC_UW` "bright"; `settings.uw_highlights` | `dlogm.uw_highlights` → `afp-uw --highlights` |
+| Strength | `source.uw_strength` (0–1); `uwcolor.conf:strength` | eases the shader's numbers | `--uw-strength` | same, plus `--uw-params` (the numbers on screen) | the original's | Source settings "Strength"; `settings.uw_strength` | `dlogm.uw_strength` → `afp-uw --strength`, measured and eased as the export |
 
 The defaults reach the Library through `render-defaults.json` (`publish` merges `user-data/uwcolor/defaults`).
 **Gap**: `defaults_of`, the fallback when that file is missing, reads only `gyroflow.conf`, so `uwcolor.conf` is
@@ -109,8 +110,8 @@ left out there.
 |---|---|---|---|---|---|---|---|
 | Look (hdr, dv, dvsdr, tonemap, nbcu, maker, off) | session; start look `dlogm.conf:hdr_screen`, `sdr_screen` | dlogm shaders and target | `--sdr` (maker), `--nbcu`, `--dv-rpu`; `--curve none` for off | still: `--sdr-image maker\|macos\|nbcu`; motion as export | preview is SDR | profile `look` (HDR, SDR, Photo); SDR → `req.sdr` → `--nbcu` | look variants by URL (hlg, sdr, pq), every log curve |
 | SDR look for SDR exports | `user-data/dlogm/sdr_look` | n/a | Export SDR, `--youtube <look>` | n/a | n/a | always nbcu | n/a |
-| Dolby Vision trims | `$DLOGM_DATA/dv` (the user's), else `dv/nbcu_fit.rpu` | `macos-dovi-rpu-file` | `--dv-rpu` with the same file | motion only | n/a | **gap**: `export-batch` never passes `--dv-rpu`, though `renders.rs` `PROFILES` says the HDR look is HLG + Dolby Vision 8.4 | n/a |
-| Live L1 | `dlogm.conf:dv_live_l1` | `macos-dovi-live-l1` | `--dv-live-l1` | motion only | n/a | **gap**, as above | n/a |
+| Dolby Vision trims | `$DLOGM_DATA/dv` (the user's), else `dv/nbcu_fit.rpu` (`.81.rpu` for PQ; the underwater colour's own `look.uw.*.rpu`) | `macos-dovi-rpu-file` | `dv_rpu` with the same file | motion only | n/a | HDR renders: Share asks `dv` (`renders.rs` `dolby_vision`: hlg for log and HLG clips, pq, uw; none for SDR, photos, a clip with its own Dolby Vision or one that can't be read); `export-batch` sets `dv_rpu` from `user-data/dlogm/dv_rpu` (published by the dlogm plugin, empty where mpv has no dv look). Not in the recipe: trims changed later don't make a render stale. The `render` and `export` batches (no Library button) carry none | n/a |
+| Live L1 | `dlogm.conf:dv_live_l1` | `macos-dovi-live-l1` | `dv_live_l1` | motion only | n/a | `dv_live_l1` from `user-data/dlogm/dv_live` with the RPU, as above | n/a |
 
 ## Frame, photo and 360
 

@@ -81,6 +81,7 @@ A `share` item (`library/src/share.rs` `plan`, read by `render_moments`):
 | `clip` | The original, absolute |
 | `t`, `crop`, `camera` | A photo's time, crop and Save frame camera |
 | `sdr` | The SDR profile |
+| `dv` | An HDR render with the player's Dolby Vision RPU for this transfer: `hlg` (8.4), `pq` (8.1), `uw` (the underwater colour's RPU); absent: none (SDR, a photo, a clip with Dolby Vision of its own or that can't be read). `renders.rs` `dolby_vision` |
 | `out` | The render's file in the cache, `_Renders/<hash>.<profile>.mov` (a photo's without extension) |
 | `link` | What the render carries: its recipe and hash (`renders.rs`) |
 | `view` | The recipe's render settings; when present the player renders with them, not its own |
@@ -293,7 +294,7 @@ Between the workspace and gyroflow plugins (all `script-message-to gyroflow <msg
 | Message | Request keys | Answer |
 |---|---|---|
 | `preview` | `id, clip, from, to, at, link, dates, output, force, view, project, alone, reply, done` | `preview-done` `{ok, error}` |
-| `export-batch` | `id, clip, view, project, alone, from, to, output, link, sdr, export, progress, reply, done` | `export-batch-done` `{ok, error, out}` |
+| `export-batch` | `id, clip, view, project, alone, from, to, output, link, sdr, dv, export, progress, reply, done` (`dv`: the settings' `dv_rpu` from `user-data/dlogm/dv_rpu[dv]`, `dv_live_l1` from `user-data/dlogm/dv_live`) | `export-batch-done` `{ok, error, out}` |
 | `export-batch-stop` | `<id>` | the job's answer, `error: "cancelled"` |
 | `photo-at` | `id, clip, t, view, crop, camera, link, still, export, out_dir, reply, done` | `photo-done` `{ok, error, out}` |
 | `export-name` → `export-start` | gyroflow asks workspace for the name and place; workspace answers `export-start` | — |
@@ -503,6 +504,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | side_panel | `bar` | `mpv/scripts/side-panel/main.lua` | `mpv/scripts/agent/main.lua` |
 | side_panel | `dump` | `mpv/scripts/side-panel/main.lua` | `tests/afp_motion_ipc.py`, `tests/lens_dialog_ipc.py`, `tests/scrub_ipc.py` |
 | side_panel | `notify` | `mpv/scripts/side-panel/notify.lua` | `mpv/scripts/side-panel/notify_client.lua` |
+| side_panel | `notify-answer` | `mpv/scripts/side-panel/trace.lua` | — |
 | side_panel | `part-a` | `mpv/scripts/side-panel/main.lua` | `mpv/scripts/side-panel/main.lua` |
 | side_panel | `part-b` | `mpv/scripts/side-panel/main.lua` | `mpv/scripts/side-panel/main.lua` |
 | side_panel | `popover` | `mpv/scripts/side-panel/main.lua` | `tests/lens_dialog_ipc.py` |
@@ -572,6 +574,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | `afp-scrub/shown` | `mpv/scripts/side-panel/scrub.lua` | — |
 | `afp/journal/act` | `mpv/scripts/workspace/journal.lua` | `mpv/scripts/workspace/journal.lua` |
 | `afp/journal/anchor` | `mpv/scripts/workspace/journal.lua` | `mpv/scripts/workspace/journal.lua` |
+| `afp/journal/ipc` | — | `mpv/scripts/workspace/journal.lua` |
 | `afp/journal/net` | `mpv/scripts/workspace/journal.lua` | `mpv/scripts/workspace/journal.lua` |
 | `afp/photo` | `mpv/scripts/live-photo/main.lua` | `mpv/scripts/gyroflow/crop.lua`, `mpv/scripts/gyroflow/platform.lua`, `mpv/scripts/highlights/main.lua`, `mpv/scripts/live-photo/main.lua` and 6 more |
 | `agent` | `mpv/scripts/agent/main.lua` | `mpv/scripts/side-panel/main.lua` |
@@ -597,10 +600,11 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | `dlogm/denoise` | `mpv/scripts/dlogm/main.lua` | — |
 | `dlogm/dv` | `mpv/scripts/dlogm/main.lua` | — |
 | `dlogm/dv_custom` | `mpv/scripts/dlogm/main.lua` | — |
-| `dlogm/dv_live` | `mpv/scripts/dlogm/main.lua` | — |
+| `dlogm/dv_live` | `mpv/scripts/dlogm/main.lua` | `mpv/scripts/gyroflow/export.lua` |
 | `dlogm/dv_neutral` | `mpv/scripts/dlogm/main.lua` | — |
 | `dlogm/dv_own` | `mpv/scripts/dlogm/main.lua` | `mpv/scripts/gyroflow/export.lua` |
 | `dlogm/dv_profile` | `mpv/scripts/dlogm/main.lua` | — |
+| `dlogm/dv_rpu` | `mpv/scripts/dlogm/main.lua` | `mpv/scripts/gyroflow/export.lua` |
 | `dlogm/dv_trims` | `mpv/scripts/dlogm/main.lua` | — |
 | `dlogm/hdr` | `mpv/scripts/dlogm/main.lua` | — |
 | `dlogm/log` | `mpv/scripts/dlogm/main.lua` | — |
@@ -675,7 +679,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | `library-list` | `mpv/scripts/workspace/librarylist.lua` | `mpv/scripts/side-panel/main.lua` |
 | `osc/visibility` | — | `mpv/scripts/agent/main.lua` |
 | `side_panel/loaded` | `mpv/scripts/side-panel/main.lua` | `mpv/scripts/agent/main.lua`, `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/notify_client.lua` |
-| `uwcolor` | `mpv/scripts/dlogm/uwcolor.lua` | `mpv/scripts/gyroflow/export.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/workspace/main.lua`, `mpv/scripts/workspace/viewsave.lua` |
+| `uwcolor` | `mpv/scripts/dlogm/uwcolor.lua` | `mpv/scripts/gyroflow/export.lua`, `mpv/scripts/gyroflow/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/workspace/journal.lua` and 2 more |
 | `uwcolor/defaults` | — | `mpv/scripts/gyroflow/bundle.lua`, `mpv/scripts/workspace/transform.lua` |
 | `view360` | `mpv/scripts/view360/main.lua` | `mpv/scripts/gyroflow/export.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/scrub.lua` |
 | `workspace` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/agent/main.lua`, `mpv/scripts/dji-telemetry/main.lua`, `mpv/scripts/dlogm/main.lua`, `mpv/scripts/dlogm/uwcolor.lua` and 13 more |
@@ -696,8 +700,9 @@ A key read with nothing listed as its writer is covered by a key above or below 
 | `AFP_360_OUT` | `vs-gyroflow/src/sphere360.rs` | `tools/sphere360/horizon.py` |
 | `AFP_360_TIMES` | `vs-gyroflow/src/sphere360.rs` | `tools/sphere360/horizon.py` |
 | `AFP_360_WIDTH` | `vs-gyroflow/src/sphere360.rs` | `tools/sphere360/horizon.py` |
+| `AFP_ACTOR` | `library/src/journal.rs`, `mpv/scripts/workspace/journal.lua` | `tests/journal_mpv_test.sh`, `tests/journal_test.lua` |
 | `AFP_ARGS` | `tools/nas-helper/helper.py`, `tools/stream/afp_stream.py` | — |
-| `AFP_BATCH` | `library/src/batch.rs`, `library/src/main.rs`, `macos/player.sh`, `mpv/scripts/agent/main.lua` and 6 more | `tests/agent_test.lua` |
+| `AFP_BATCH` | `library/src/batch.rs`, `library/src/main.rs`, `macos/player.sh`, `mpv/scripts/agent/main.lua` and 7 more | `tests/agent_test.lua` |
 | `AFP_BIN` | `tools/nas-helper/helper.py`, `tools/stream/afp_stream.py` | — |
 | `AFP_BITRATE` | `tools/nas-helper/helper.py`, `tools/nas-helper/nas_settings.py`, `tools/stream/afp_stream.py` | — |
 | `AFP_CACHE` | `tools/nas-helper/helper.py`, `tools/stream/afp_stream.py` | — |
@@ -764,11 +769,12 @@ A key read with nothing listed as its writer is covered by a key above or below 
 | `AFP_TEST_CLIP` | — | `vs-gyroflow/tests/table_ahead.rs` |
 | `AFP_TEST_ROOT` | — | `tests/journal_mpv_test.lua`, `tests/journal_mpv_test.sh` |
 | `AFP_TIMES` | `vs-gyroflow/src/bin/gyroflow-export/gpu.rs`, `vs-gyroflow/src/bin/gyroflow-export/main.rs`, `vs-gyroflow/src/bin/gyroflow-export/photo.rs`, `vs-gyroflow/src/bin/gyroflow-export/post.rs` and 2 more | — |
+| `AFP_TRACE` | `library/src/journal.rs`, `mpv/scripts/workspace/journal.lua` | `tests/journal_mpv_test.lua`, `tests/journal_mpv_test.sh`, `tests/journal_test.lua` |
 | `AFP_TV_LOOK` | `tools/nas-helper/helper.py`, `tools/nas-helper/nas_settings.py`, `tools/stream/afp_stream.py` | — |
 | `AFP_VERSION` | `.github/workflows/release.yml`, `tools/nas-helper/compose.yaml` | — |
 | `AFP_WARP_TEMPLATE` | `vs-gyroflow/src/gpu_table.rs` | — |
 
-77 variables, found by name in code and comments (not docs/). Not variables: `AFP_NS`, an XML namespace constant (albums.rs); `AFP_RPU`, the afp-rpu path in dlogm/main.lua.
+79 variables, found by name in code and comments (not docs/). Not variables: `AFP_NS`, an XML namespace constant (albums.rs); `AFP_RPU`, the afp-rpu path in dlogm/main.lua.
 <!-- END GENERATED: env -->
 ### The settings' keys
 <!-- BEGIN GENERATED: settings-json -->
