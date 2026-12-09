@@ -1,7 +1,8 @@
 -- A folder's own answers, in .afp-folder.json beside its clips (docs/reference/files-and-formats.md): for now whether
 -- its clips were shot under water behind a flat port ({ "underwater": "yes" | "no" }), asked by the Simple panel
 -- (docs/design/simple-panel.md). A clip's own answer (its .afp.json's source.underwater) beats the folder's, and a
--- file that records the water itself beats both (gyroflow's bundle.lua clip_settings). The file travels with the
+-- file that records the water itself beats the folder's (gyroflow's bundle.lua clip_settings; vs-gyroflow water.rs
+-- folder_refraction for gyroflow-export's Auto). The file travels with the
 -- footage, as the clips' own files do; with no answers left it's removed.
 --
 --   local folder = require('folderfile').new({ parse_json, format_json, parent, join, note })

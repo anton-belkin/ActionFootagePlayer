@@ -117,7 +117,7 @@ gives hints, one at a time:
    sessions comes with the view (step 2).
 2. **The Simple view** (built, stacked on #371 and #363): `side-panel/simpleview.lua`, the panel's first part and its
    default; × and Tab; the water question in the player's block, kept for the clip (`workspace input-keep`) and for
-   the folder (`folder-set`, `.afp-folder.json`, read by playback and by the Library's renders); Input data; the
+   the folder (`folder-set`, `.afp-folder.json`, read by playback and by gyroflow-export's Auto, so by the Library's renders and the stream); Input data; the
    four rows with their switches. `user-data/dji_telemetry/water` (in/out/unknown, seen while playing) answers Auto.
    Until step 3's hints ask, an unanswered clip plays as it did (above water where the camera doesn't say), and the
    panel says so. Not yet: Quality steps (5), Export's Whole clip · A part, the Colour row's HDR · SDR.

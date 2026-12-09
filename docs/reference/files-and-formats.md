@@ -123,7 +123,7 @@ no answer is left in it.
 | | Reads | Writes |
 |---|---|---|
 | Lua | `workspace/folderfile.lua` `read` (opening.lua at load, into `user-data/workspace/folder`); `gyroflow/bundle.lua` `clip_settings` | `folderfile.lua` `set` (`folder-set` message) |
-| Rust (vs-gyroflow) | `water.rs` `folder_refraction` (the Library's renders) | — |
+| Rust (vs-gyroflow) | `water.rs` `folder_refraction`: `refraction_for` (finding the lens, measuring the motion) and `apply`'s Auto (gyroflow-export: the Library's renders, the NAS stream, any export left on Auto). Not in a render's recipe yet: a changed answer doesn't make the Library render again | — |
 
 ## Project.afproject
 

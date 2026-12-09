@@ -205,10 +205,12 @@ pub fn apply(stab: &StabilizationManager, underwater: Underwater, video: &str, m
                 Some(m) => m.with_file(|file| { let size = file.len(); spans_in(file, size) }),
                 None => spans_sparse(video),
             };
-            let Some(spans) = found else { return };
+            // The camera doesn't record the water: the folder's answer, where it has one (.afp-folder.json)
+            let by_folder = || if let Some(r) = folder_refraction(std::path::Path::new(video)) { fixed(refraction(r > 1.0)) };
+            let Some(spans) = found else { return by_folder() };
             if motion.is_some() { stab.clear_keyframes_type(&typ); }
             match spans.as_slice() {
-                [] => return,
+                [] => return by_folder(),
                 [only] => fixed(refraction(only.in_water)),
                 _ => {
                     // Each stretch at its value from its first sample to its last; in the one frame between two, from
