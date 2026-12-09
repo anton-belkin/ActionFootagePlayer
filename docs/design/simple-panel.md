@@ -1,6 +1,6 @@
 # The Simple panel and the first run
 
-**Status:** agreed with Anton 2026-12-09; steps 1–4 built (#371, #372, #373 and the behaviour's PR), the rest not yet. Prototype and the full tables: https://claude.ai/artifact/U9iEpfoCzaqY4BifrmpTgr
+**Status:** agreed with Anton 2026-12-09; steps 1–5 built (#371, #372, #373, #374 and the quality steps' PR), the rest not yet. Prototype and the full tables: https://claude.ai/artifact/U9iEpfoCzaqY4BifrmpTgr
 (v6). Build order and PRs at the end.
 
 The side panel gets a second mode, **Simple**, open by default; **All settings ›** switches to today's tabs. It is
@@ -143,5 +143,24 @@ gives hints, one at a time:
    22–35 % lower, 99 % of the detail kept, no seam at the edges (the same denoise with the measured motion: 15–21 %).
    Only for camera-steadied clips: their frames already line up, which the denoise's own motion search relies on
    without a prediction.
-5. **Quality steps** and "Step down?".
+5. **Quality steps** (built): `gyroflow/steps.lua`. Each step is a set of this computer's Performance & Quality
+   settings, written to gyroflow.conf at once (`script-message quality-step <step>`):
+
+   | | Fastest | Fast | Balanced (default) | Best |
+   |---|---|---|---|---|
+   | render size (`resolution`) | 720 | 1080 | auto: the screen, up to 1080p with the denoise | display: the screen |
+   | denoise (`temporal_denoise`) | off | off | light; a clip with Stronger gets full's 5 frames | full |
+   | edges | off | smooth | sphere | sphere |
+   | colour fringes (`chromatic_skip`) | left | left | taken out | taken out |
+
+   - The step isn't stored. It's read back from those settings and published as `user-data/gyroflow/quality_step`. A
+     setting changed in All settings leaves no step picked: the panel says "set in All settings".
+   - The default `temporal_denoise` is now light, so the defaults are Balanced. Library renders take the same default
+     from registry.json. A gyroflow.conf that says full keeps full.
+   - Light with Stronger runs full's 5 frames, in the player (denoise.lua) and in gyroflow-export.
+   - The panel's Quality row shows what the step leaves off. At Fast and Fastest the Denoise row's light is the amber
+     ring "Off at Fast quality", and so is the colour fringes' line.
+   - **"Step down?"** (quality.lua): frames dropping for more than 2 s at a step with one below it brings a card over
+     the video: *Step down to Fast* · *Keep playing* · *Don't ask again*. Playback goes on. Off the steps, or without
+     the side panel, the old list is shown with playback paused.
 6. **Welcome v2** on #358 and the tour.

@@ -4,6 +4,7 @@ local mp = require 'mp'
 local utils = require 'mp.utils'
 local platform = require 'platform'
 local still = require 'still'
+local steps = require 'steps'
 
 local M = {}
 -- Set by install (main.lua's W): the state the parts share, and what this part takes from the others
@@ -262,6 +263,9 @@ function publish()
         file_rotation = S.current_source and S.current_source.rotation or 0,
         chromatic_skip = o.chromatic_skip,
         temporal_denoise = o.temporal_denoise, denoise = still.switched(), denoise_strong = S.denoise_strong,
+        -- The Simple panel's Quality step these settings are at (steps.lua), false where they match none
+        quality_step = steps.current({ resolution = o.resolution, temporal_denoise = o.temporal_denoise, edges = S.edge_mode,
+                                       chromatic_skip = o.chromatic_skip }) or false,
         -- The hand's sideways jerks: unavailable (off in gyroflow.conf, or not stabilized), measuring, none
         -- (not computed for the clip yet), on, off
         translation = (not o.translation or not (S.gpu and S.gpu.shader)) and "unavailable" or trans.job and "measuring"

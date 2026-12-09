@@ -69,7 +69,7 @@
       "recipe": true, "exported": true, "cli": ["--edges"], "gpu": "edges" },
     { "key": "edges_blur", "group": "opts", "kind": "number", "conf": "edges_blur", "conf_default": 2,
       "recipe": true, "exported": true, "cli": ["--edges-blur"], "gpu": "edges_blur" },
-    { "key": "temporal_denoise", "group": "opts", "kind": "enum", "values": ["full", "light", "off"], "conf": "temporal_denoise", "conf_default": "full",
+    { "key": "temporal_denoise", "group": "opts", "kind": "enum", "values": ["full", "light", "off"], "conf": "temporal_denoise", "conf_default": "light",
       "recipe": true, "exported": true, "cli": ["--denoise"] }
   ],
 

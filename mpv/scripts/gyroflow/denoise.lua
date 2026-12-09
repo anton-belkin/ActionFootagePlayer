@@ -40,11 +40,17 @@ function M.start()
     local function dn_publish()
         mp.set_property_native("user-data/gyroflow/gpu_delay", { delay = dn.delay, restart = dn.restart or -1, show = dn.show or -1 })
     end
+    -- The frames on each side: Full or Light (this computer's Performance & Quality); Light with the clip's Stronger
+    -- takes Full's (the Simple panel's Balanced step: docs/design/simple-panel.md, "Quality")
+    local function dn_radius()
+        if o.temporal_denoise == "light" and S.denoise_strong then return DENOISE_FRAMES.full end
+        return DENOISE_FRAMES[o.temporal_denoise] or DN_AFTER
+    end
     local function dn_state()
         local fps = S.current_source and tonumber(S.current_source.fps)
         local t = mp.get_property_number("time-pos")
         if not t or not fps or fps <= 0 then return nil end
-        return { t = t, F = 1 / fps, after = dn.after, radius = DENOISE_FRAMES[o.temporal_denoise] or DN_AFTER,
+        return { t = t, F = 1 / fps, after = dn.after, radius = dn_radius(),
                  restart = dn.restart or t, show = dn.show, duration = mp.get_property_number("duration") }
     end
     local function dn_shown()
@@ -147,7 +153,7 @@ function M.start()
     dn_sync.shown, dn_sync.new_ring = dn_shown, dn_new_ring
     dn_call = function(shown)
         local crop_on = (mp.get_property_native("user-data/gyroflow/crop") or {}).active == true
-        local frames = DENOISE_FRAMES[o.temporal_denoise] or DN_AFTER
+        local frames = dn_radius()
         local after = crop_on and 0 or math.min(DN_AFTER, frames)
         -- The frames on each side (Full or Light) and the grain kept: the shader's own parameters, nothing rebuilt
         local want = { gyroflow_dn_radius = string.format("%d", frames), gyroflow_dn_keep = string.format("%.3f", o.still_grain),

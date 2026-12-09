@@ -16,6 +16,8 @@ local C = ui.C
 -- The lights, as ASS's BGR: improved, on but lacking, off at a quality step, not needed (a ring)
 M.LAMP = { on = "6ACB4F", warn = "3BC6F5", lim = "0B9EF5", nn = "9AB58F", off = "6E6868" }
 local AMBER = "0B9EF5"
+local QUALITY = { fastest = "Fastest", fast = "Fast", balanced = "Balanced", best = "Best" }
+local QUALITY_ORDER = { "fastest", "fast", "balanced", "best" }
 
 function M.new(env)
     local v = { open_row = nil, input_open = false, lit = nil, LIT_FOR = 4 }
@@ -53,6 +55,7 @@ function M.new(env)
             measured = optical,
             iso = type(t.iso) == "table" and t.iso or nil,
             master = mp.get_property_native("user-data/gyroflow/compare") ~= true,
+            quality = type(g.quality_step) == "string" and g.quality_step or nil,
         }
         if drone then f.water = "air"
         elseif g.water == true and t.water == "in" then f.water = "flat" end
@@ -233,6 +236,10 @@ function M.new(env)
         elseif a == "lens" then
             y = u:switch(x, w, y, "simple:fringes", "Take out colour fringes", raw.g.chromatic == true, "script-message-to gyroflow chromatic toggle",
                          nil, not raw.g.chromatic_available)
+            -- Left as recorded at Fast and Fastest (the clip's own switch stays as it is)
+            if raw.g.chromatic_skip == true and raw.g.chromatic == true then
+                y = u:caption(x, w, y - 4 * s, "Off at " .. (QUALITY[f.quality] or "this") .. " quality", { color = AMBER })
+            end
         elseif a == "stab" then
             local lv = { weak = 1, medium = 2, strong = 3 }
             y = u:segmented(x, w, y, "simple:level", { { "Weak", "script-message-to gyroflow level weak" }, { "Medium", "script-message-to gyroflow level medium" },
@@ -273,6 +280,23 @@ function M.new(env)
         return y
     end
 
+    -- Quality: Fastest · Fast · Balanced · Best (gyroflow's steps.lua), and what the step leaves off. Off the steps
+    -- (set one by one in All settings) none is picked
+    local OFF = { fastest = "denoise, colour fringes off", fast = "denoise, colour fringes off" }
+    local function quality(u, x, w, y, f)
+        local s = u.s
+        u:text(x, y + 10 * s, "Quality", { size = 13, bold = true })
+        local note = f.quality and (OFF[f.quality] or "everything on") or "set in All settings"
+        u:text(x + w, y + 10 * s, note, { size = 11, align = 6, color = OFF[f.quality] and AMBER or C.dim })
+        local opts = {}
+        local at
+        for i, step in ipairs(QUALITY_ORDER) do
+            opts[i] = { QUALITY[step], "script-message-to gyroflow quality-step " .. step }
+            if step == f.quality then at = i end
+        end
+        return u:segmented(x, w, y + 22 * s, "simple:quality", opts, at, false)
+    end
+
     function v.part(u, x, w, y)
         local s = u.s
         if not mp.get_property("path") then return u:caption(x, w, y, "Nothing plays") end
@@ -288,6 +312,8 @@ function M.new(env)
         y = y + 4 * s
         for _, a in ipairs(model.ASPECTS) do y = aspect_row(u, x, w, y, a, f, raw) end
         u:divider(x, w, y + 2 * s)
+        y = quality(u, x, w, y + 10 * s, f)
+        u:divider(x, w, y + 4 * s)
         y = y + 12 * s
         local half = (w - 8 * s) / 2
         u:button(x, half, y, "simple:photo", "Save photo", "script-message-to gyroflow photo")

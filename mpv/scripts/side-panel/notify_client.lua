@@ -6,7 +6,8 @@
 --                    require 'notify_client' end)
 --
 -- It adds to the plugin's `mp` (each plugin has its own):
---   mp.notify(t)          a card, as notify.lua's `notify` message takes it: { id, kind, title, detail, share, ... }
+--   mp.notify(t)          a card, as notify.lua's `notify` message takes it: { id, kind, title, detail, share, ... };
+--                         a hint's on_answer(button, checked) is called with its answer
 --   mp.ask(opts, done)    the name dialog: opts as notify.lua's `ask` takes it; done(text, cancelled). Returns false
 --                         when there's no side panel to ask in (then the plugin asks in mpv's console, as before)
 -- and routes the plugin's mp.osd_message there: a short note as a card (none while the panel is open, for what the
@@ -19,6 +20,8 @@ local utils = require 'mp.utils'
 local M = {}
 local plain = mp.osd_message
 local asked = {}
+-- The hints shown, by id: their on_answer
+local hinted = {}
 local next_ask = 0
 
 local function there()
@@ -49,6 +52,10 @@ end
 function mp.notify(t)
     if type(t) ~= "table" then return end
     if t.journal == nil then t.journal = journal_owner() end
+    if type(t.on_answer) == "function" then
+        if t.id then hinted[t.id] = t.on_answer end
+        t.on_answer, t.reply = nil, mp.get_script_name()
+    end
     if there() then
         mp.commandv("script-message-to", "side_panel", "notify", utils.format_json(t))
         return
@@ -98,6 +105,12 @@ end
 mp.register_script_message("notify-answer", function(json)
     local r = utils.parse_json(json or "")
     if type(r) ~= "table" then return end
+    if r.button ~= nil then
+        local fn = hinted[r.id]
+        hinted[r.id] = nil
+        if fn then fn(r.button, r.checked == true) end
+        return
+    end
     local done = asked[r.id]
     asked[r.id] = nil
     if done then done(r.text or "", r.cancelled == true) end

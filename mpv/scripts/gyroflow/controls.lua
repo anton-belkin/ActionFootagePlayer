@@ -6,6 +6,7 @@ local utils = require 'mp.utils'
 local platform = require 'platform'
 local still = require 'still'
 local quality = require 'quality'
+local steps = require 'steps'
 
 local M = {}
 -- Set by install (main.lua's W): the state the parts share, and what this part takes from the others
@@ -226,10 +227,12 @@ end
 -- The quality (quality.lua, the menu's Quality): what's picked is kept in gyroflow.conf at once, as a
 -- setting of this computer's
 
-local function set_quality(key, value)
+-- quiet: one of a step's settings (quality_step says them all at once)
+local function set_quality(key, value, quiet)
     if not (QUALITY[key] and QUALITY[key][value]) then return end
     if key == "edges" then
-        set_edges(value)
+        S.edge_mode = value
+        settings_changed()
     elseif key == "resolution" then
         o.resolution = value
         gpu_render_scale()
@@ -250,7 +253,17 @@ local function set_quality(key, value)
     quality.changed()
     publish()
     mp.msg.info("quality: " .. key .. " " .. value)
-    if key ~= "edges" then mp.osd_message("Gyroflow: " .. QUALITY[key][value], 2) end
+    if quiet then return end
+    mp.osd_message(key == "edges" and ("Gyroflow edges: " .. EDGE_LABELS[value]) or ("Gyroflow: " .. QUALITY[key][value]), 2)
+end
+
+-- The Simple panel's Quality: a step's four settings, each kept as the menu's Quality keeps it (steps.lua)
+function M.quality_step(step)
+    local list = steps.settings(step)
+    if not list then return end
+    for _, kv in ipairs(list) do set_quality(kv[1], kv[2], true) end
+    local off = steps.off(step)
+    mp.osd_message("Quality: " .. steps.LABEL[step] .. (#off > 0 and (" · " .. table.concat(off, " and ") .. " off") or ""), 2)
 end
 
 
@@ -316,6 +329,9 @@ function M.init_quality()
         -- The temporal denoise as it runs while it plays: full, light, or nil for none
         denoise = function() return S.gpu and S.gpu.denoise and o.temporal_denoise ~= "off" and o.temporal_denoise or nil end,
         set = set_quality,
+        step = function() return steps.current({ resolution = o.resolution, temporal_denoise = o.temporal_denoise, edges = S.edge_mode,
+                                                 chromatic_skip = o.chromatic_skip }) end,
+        step_to = function(step) M.quality_step(step) end,
     })
 end
 
