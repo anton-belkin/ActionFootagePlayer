@@ -102,7 +102,9 @@ gives hints, one at a time:
 
 - `in_camera` (probe `stabilized_in_camera`) is not published in `user-data/gyroflow`; ISO is read by
   dji-telemetry but not published. Both are needed by the lights.
-- There is no per-folder setting anywhere, and no dome setting (fine: dome = No).
+- There is no per-folder setting anywhere, and no dome setting (fine: dome = No). **Decided 2026-12-09:** the folder's
+  answer lives in a small file beside the clips, `.afp-folder.json` (`{ "underwater": "yes" | "no" }`), so it travels
+  with the footage like the clip's own sidecar; it goes into `docs/reference/files-and-formats.md` with step 2.
 - notify.lua cards have no buttons or checkbox; the hints need them.
 - The master switch is #363's `afp-compare`; #358's welcome.lua waits for `M.COMPARE_KEY = "h"`.
 
