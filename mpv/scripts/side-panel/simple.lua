@@ -10,6 +10,7 @@
 --                nil where it says nothing
 --   can_auto     the file could say (Osmo Action 6's depth sensor, even in a housing where it feels no water)
 --   answer       the clip's own answer, "yes" or "no"; folder: the folder's answer
+--   plays_flat   unanswered, whether it plays as under water now (nil: as under water, the design's default)
 --   dive         GoPro Labs DIVE: the camera corrected the lens and steadied for water
 --   gimbal       a drone: steadied by its gimbal
 --   lens         a lens profile is known
@@ -53,8 +54,13 @@ function M.answer(f)
 end
 -- Still to be asked: nobody said, and no project decides it
 function M.ask_water(f) return not f.project and M.answer(f) == nil end
--- Unanswered plays as under water: the player is made for divers
-function M.flat(f) return M.answer(f) ~= "no" end
+-- Unanswered plays as under water: the player is made for divers. plays_flat: what the player actually does with an
+-- unanswered clip, where that's known (until the default changes, docs/design/simple-panel.md step 4)
+function M.flat(f)
+    local a = M.answer(f)
+    if a == nil and f.plays_flat ~= nil then return f.plays_flat end
+    return a ~= "no"
+end
 
 -- ---- The ingredients
 local function steadied(f) return f.in_camera ~= nil and f.in_camera ~= "" and not f.gimbal end
@@ -133,10 +139,12 @@ function M.light(f, a, doing)
     local n, on, miss = M.need(f, a), M.is_on(f, a), M.missing(f, a)
     if f.master == false then return { lamp = n.need and "" or "nn", text = "Off with the player" } end
     if not on then return n.need and { lamp = "", text = "Off · as recorded" } or { lamp = "nn", text = "Not needed · " .. n.why } end
-    if a == "color" and not M.works(f, a) then return { lamp = "warn", text = "On, not working · pick the curve" } end
-    if #miss > 0 then return { lamp = "warn", text = "On, not working · " .. LACKS[miss[1]] .. " · see Input data" } end
+    if a == "color" and not M.works(f, a) then return { lamp = "warn", text = "Not working · pick the curve" } end
+    -- Short enough for the row: Input data, just above, says what to do
+    if #miss > 0 then return { lamp = "warn", text = "Not working · " .. LACKS[miss[1]]:gsub("^%u", string.lower) } end
     if a == "dn" and fast(f) then return { lamp = "lim", text = "Off at " .. QUALITY[f.quality] .. " quality" } end
-    return { lamp = "on", text = (n.need and "" or "On, though not needed · ") .. (doing or "On") }
+    if not n.need then return { lamp = "on", text = "On, though not needed" } end
+    return { lamp = "on", text = doing or "On" }
 end
 
 -- Input data: always the lens, then the motion, each in its place whether it's fine or lacking. { id, bad }; bad

@@ -184,7 +184,7 @@ cp mpv/scripts/dji-telemetry/main.lua mpv/scripts/dji-telemetry/telemetry.lua "$
 cp mpv/scripts/highlights/main.lua mpv/scripts/highlights/markers.lua "$highlights/"
 cp mpv/scripts/side-panel/navkeys.lua "$panel/"
 cp mpv/scripts/footage-menu/main.lua "$menu/"
-cp mpv/scripts/side-panel/main.lua mpv/scripts/side-panel/ui.lua mpv/scripts/side-panel/bar.lua mpv/scripts/side-panel/timeline.lua mpv/scripts/side-panel/exportkind.lua mpv/scripts/side-panel/tagchips.lua mpv/scripts/side-panel/lensdialog.lua mpv/scripts/side-panel/notify.lua mpv/scripts/side-panel/notify_client.lua mpv/scripts/side-panel/trace.lua "$panel/"
+cp mpv/scripts/side-panel/main.lua mpv/scripts/side-panel/ui.lua mpv/scripts/side-panel/bar.lua mpv/scripts/side-panel/timeline.lua mpv/scripts/side-panel/exportkind.lua mpv/scripts/side-panel/tagchips.lua mpv/scripts/side-panel/lensdialog.lua mpv/scripts/side-panel/notify.lua mpv/scripts/side-panel/notify_client.lua mpv/scripts/side-panel/trace.lua mpv/scripts/side-panel/simple.lua mpv/scripts/side-panel/simpleview.lua "$panel/"
 # The seek bar's pictures: scrub.lua, without its helper here yet. afp-scrub (tools/scrub/afp-scrub.c) needs libav's
 # DLLs, which this mpv (built statically) doesn't have beside it, and its IPC over mpv's named pipe; until then the bar
 # has no pictures on Windows
@@ -192,7 +192,7 @@ cp mpv/scripts/side-panel/scrub.lua "$panel/"
 cp mpv/scripts/agent/main.lua "$agent/"
 cp mpv/scripts/any-layout/main.lua "$anylayout/"
 cp mpv/scripts/live-photo/main.lua mpv/scripts/live-photo/live.lua "$livephoto/"
-cp mpv/scripts/workspace/main.lua mpv/scripts/workspace/workspace.lua mpv/scripts/workspace/link.lua mpv/scripts/workspace/moments.lua mpv/scripts/workspace/cut.lua mpv/scripts/workspace/sidecar.lua mpv/scripts/workspace/transform.lua mpv/scripts/workspace/projectfile.lua mpv/scripts/workspace/projectcache.lua mpv/scripts/workspace/longpath.lua mpv/scripts/workspace/tags.lua mpv/scripts/workspace/librarylist.lua mpv/scripts/workspace/journal.lua mpv/scripts/workspace/registry.lua mpv/scripts/workspace/registry.json "$workspace/"
+cp mpv/scripts/workspace/main.lua mpv/scripts/workspace/workspace.lua mpv/scripts/workspace/link.lua mpv/scripts/workspace/moments.lua mpv/scripts/workspace/cut.lua mpv/scripts/workspace/sidecar.lua mpv/scripts/workspace/transform.lua mpv/scripts/workspace/projectfile.lua mpv/scripts/workspace/projectcache.lua mpv/scripts/workspace/longpath.lua mpv/scripts/workspace/tags.lua mpv/scripts/workspace/librarylist.lua mpv/scripts/workspace/journal.lua mpv/scripts/workspace/registry.lua mpv/scripts/workspace/registry.json mpv/scripts/workspace/folderfile.lua "$workspace/"
 cp mpv/scripts/workspace/places.lua mpv/scripts/workspace/catalogtool.lua mpv/scripts/workspace/common.lua mpv/scripts/workspace/trash.lua mpv/scripts/workspace/momentlist.lua mpv/scripts/workspace/opening.lua mpv/scripts/workspace/momentsave.lua mpv/scripts/workspace/clippreviews.lua mpv/scripts/workspace/cutout.lua mpv/scripts/workspace/viewsave.lua mpv/scripts/workspace/marksjob.lua mpv/scripts/workspace/renders.lua mpv/scripts/workspace/tagging.lua mpv/scripts/workspace/inbox.lua mpv/scripts/workspace/batch.lua "$workspace/"
 cp mpv/scripts/view360/main.lua mpv/scripts/view360/view.lua mpv/scripts/view360/recording.lua mpv/scripts/view360/view360.glsl "$view360/"
 

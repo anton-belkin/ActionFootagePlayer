@@ -307,6 +307,8 @@ put mpv/scripts/side-panel/tagchips.lua "$PANEL/tagchips.lua" 644
 put mpv/scripts/side-panel/lensdialog.lua "$PANEL/lensdialog.lua" 644
 put mpv/scripts/side-panel/notify.lua "$PANEL/notify.lua" 644
 put mpv/scripts/side-panel/notify_client.lua "$PANEL/notify_client.lua" 644
+put mpv/scripts/side-panel/simple.lua "$PANEL/simple.lua" 644
+put mpv/scripts/side-panel/simpleview.lua "$PANEL/simpleview.lua" 644
 put mpv/scripts/side-panel/scrub.lua "$PANEL/scrub.lua" 644
 put mpv/scripts/side-panel/trace.lua "$PANEL/trace.lua" 644
 
@@ -320,6 +322,7 @@ put mpv/scripts/workspace/link.lua      "$WORKSPACE/link.lua" 644
 put mpv/scripts/workspace/moments.lua   "$WORKSPACE/moments.lua" 644
 put mpv/scripts/workspace/cut.lua       "$WORKSPACE/cut.lua" 644
 put mpv/scripts/workspace/sidecar.lua   "$WORKSPACE/sidecar.lua" 644
+put mpv/scripts/workspace/folderfile.lua "$WORKSPACE/folderfile.lua" 644
 put mpv/scripts/workspace/transform.lua "$WORKSPACE/transform.lua" 644
 put mpv/scripts/workspace/projectfile.lua "$WORKSPACE/projectfile.lua" 644
 put mpv/scripts/workspace/projectcache.lua "$WORKSPACE/projectcache.lua" 644

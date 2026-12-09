@@ -1,6 +1,6 @@
 # The Simple panel and the first run
 
-**Status:** agreed with Anton 2026-12-09, not built. Prototype and the full tables: https://claude.ai/artifact/U9iEpfoCzaqY4BifrmpTgr
+**Status:** agreed with Anton 2026-12-09; steps 1 and 2 built (PRs #371 and the Simple view's), the rest not yet. Prototype and the full tables: https://claude.ai/artifact/U9iEpfoCzaqY4BifrmpTgr
 (v6). Build order and PRs at the end.
 
 The side panel gets a second mode, **Simple**, open by default; **All settings ›** switches to today's tabs. It is
@@ -19,7 +19,7 @@ this clip, what it needs for that, and ask only the one question cameras don't a
      the water: Auto shows "?" and the question is asked), GoPro Labs DIVE, a drone. Other cameras: Yes or No only.
    - Unanswered, the clip plays as under water (we build for divers) and the block is amber.
    - After an answer: *Same for the whole folder*. A folder's answer covers its clips the file knows nothing about;
-     a clip's own answer beats the folder's; a file that knows beats both. *forget for the folder* undoes it.
+     a clip's own answer beats both the file's and the folder's; a file that knows beats the folder's. *forget for the folder* undoes it.
 3. **Input data:** one row, one light. Green: enough for everything that's on. Yellow: something that's on lacks
    data. Always collapsed; the arrow opens a fixed list, **the lens, then the motion**, in the order to solve them.
    An item never moves: missing shows a yellow `!` with its action, fine shows a green ✓ in the same place.
@@ -115,8 +115,12 @@ gives hints, one at a time:
    Input data / hint lines, with the ISO thresholds (placeholders until measured; Lua only, so not in
    `registry.json`); `tests/simple_test.lua` covers every case above. Remembering a crossing for the clip across
    sessions comes with the view (step 2).
-2. **The Simple view** in the side panel, beside the tabs; × and Tab; the water block with the folder answer; Input
-   data; the four rows. Needs #363 merged. Fake-mpv panel test plus pictures from the dump rig for the PR.
+2. **The Simple view** (built, stacked on #371 and #363): `side-panel/simpleview.lua`, the panel's first part and its
+   default; × and Tab; the water question in the player's block, kept for the clip (`workspace input-keep`) and for
+   the folder (`folder-set`, `.afp-folder.json`, read by playback and by the Library's renders); Input data; the
+   four rows with their switches. `user-data/dji_telemetry/water` (in/out/unknown, seen while playing) answers Auto.
+   Until step 3's hints ask, an unanswered clip plays as it did (above water where the camera doesn't say), and the
+   panel says so. Not yet: Quality steps (5), Export's Whole clip · A part, the Colour row's HDR · SDR.
 3. **Hint cards:** buttons and a checkbox in notify.lua; the two hints.
 4. **Behaviour:** in-camera stabilization kept in air by default (HERO12/13 too); lens correction alone for clips
    the camera steadied behind a flat port; denoise without motion data for them (⚠ check first).

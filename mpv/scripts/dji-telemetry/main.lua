@@ -236,8 +236,10 @@ local function set_fields(names)
             mp.msg.warn("unknown field " .. name)
         end
     end
-    -- ISO is read whatever is shown: the Simple panel's Denoise light watches it as the clip plays (note_iso)
-    if not seen.iso then wanted[#wanted + 1] = "iso" end
+    -- Read whatever is shown, for the Simple panel: ISO for its Denoise light, the water for its Auto (note_seen)
+    for _, v in ipairs({ "iso", "in_water", "underwater_confidence" }) do
+        if not seen[v] then seen[v] = true; wanted[#wanted + 1] = v end
+    end
 end
 -- Whether the fields are each clip's own: fields= isn't set, and none picked in the menu
 local per_clip
@@ -253,13 +255,16 @@ local track = nil
 -- The highest ISO seen so far while playing, and at what time: { max, at } (false: none seen). The Simple panel's
 -- Denoise light (docs/design/simple-panel.md): watched as the clip plays, never searched for in the whole file
 local iso_seen = false
+-- What the camera has said of the water while playing: "in" once it has said in water, "out" while it has only said
+-- out of water, "unknown" while it says nothing. The Simple panel's Auto: in a dive housing Action 6 never feels it
+local water_seen = "unknown"
 local overlay = mp.create_osd_overlay("ass-events")
 local shown = nil
 
 -- For the right-click menu (the footage-menu plugin)
 local function publish()
     local state = { available = track ~= nil, model = track and track.model or "", visible = visible, position = corner,
-                    units = imperial and "imperial" or "metric", iso = iso_seen }
+                    units = imperial and "imperial" or "metric", iso = iso_seen, water = water_seen }
     for k, v in pairs(state) do mp.set_property_native("user-data/dji_telemetry/" .. k, v) end
     local on = {}
     for _, name in ipairs(fields) do on[name] = true end
@@ -285,8 +290,14 @@ local function offset()
     return 0
 end
 
-local function note_iso(t)
-    local iso = telemetry.at(track.values.iso, t)
+local function note_seen(t)
+    local function at(name) return telemetry.at(track.values[name], t) end
+    local w = in_water(at)
+    if w ~= nil and water_seen ~= "in" and (w and "in" or "out") ~= water_seen then
+        water_seen = w and "in" or "out"
+        mp.set_property_native("user-data/dji_telemetry/water", water_seen)
+    end
+    local iso = at("iso")
     if type(iso) ~= "number" or iso <= 0 then return end
     iso = math.floor(iso + 0.5)
     if iso_seen and iso <= iso_seen.max then return end
@@ -297,7 +308,7 @@ end
 local function update()
     local t = shown_time()
     if t then t = t + offset() end
-    if track and t then note_iso(t) end
+    if track and t then note_seen(t) end
     if not visible or not track or not t then
         if shown then overlay:remove(); shown = nil end
         return
@@ -454,7 +465,7 @@ end)
 
 mp.register_event("end-file", function()
     stop_reading()
-    track, shown, iso_seen = nil, nil, false
+    track, shown, iso_seen, water_seen = nil, nil, false, "unknown"
     overlay:remove()
     publish()
 end)

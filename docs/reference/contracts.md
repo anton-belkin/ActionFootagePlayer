@@ -439,7 +439,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | dlogm | `notify-answer` | `mpv/scripts/side-panel/notify_client.lua` | — |
 | dlogm | `remember` | `mpv/scripts/dlogm/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 | dlogm | `uw-color` | `mpv/scripts/dlogm/main.lua` | — |
-| dlogm | `uw-set` | `mpv/scripts/dlogm/uwcolor.lua` | `mpv/scripts/side-panel/main.lua`, `mpv/scripts/workspace/viewsave.lua`, `tests/sidepanel_test.lua`, `tools/pipebench/live_starts.py` |
+| dlogm | `uw-set` | `mpv/scripts/dlogm/uwcolor.lua` | `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleview.lua`, `mpv/scripts/workspace/viewsave.lua`, `tests/sidepanel_test.lua` and 1 more |
 | footage_menu | `copy-path` | `mpv/scripts/footage-menu/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 | footage_menu | `help` | `mpv/scripts/footage-menu/main.lua` | `mpv/scripts/footage-menu/main.lua` |
 | footage_menu | `keys` | `mpv/scripts/footage-menu/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
@@ -447,18 +447,18 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | footage_menu | `report` | `mpv/scripts/footage-menu/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 | footage_menu | `reveal` | `mpv/scripts/footage-menu/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 | footage_menu | `setup` | `mpv/scripts/footage-menu/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
-| gyroflow | `afp-compare` | `mpv/scripts/gyroflow/compare.lua` | — |
+| gyroflow | `afp-compare` | `mpv/scripts/gyroflow/compare.lua` | `mpv/scripts/side-panel/simpleview.lua`, `tests/sidepanel_test.lua` |
 | gyroflow | `apply-view` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/workspace/viewsave.lua` |
 | gyroflow | `aspect` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/side-panel/main.lua`, `tests/sidepanel_test.lua` |
 | gyroflow | `assign-lens` | `mpv/scripts/gyroflow/measure.lua` | `tests/afp_motion_ipc.py` |
 | gyroflow | `cancel-export` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `tests/sidepanel_test.lua` |
-| gyroflow | `chromatic` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
+| gyroflow | `chromatic` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleview.lua` |
 | gyroflow | `crop` | `mpv/scripts/gyroflow/crop.lua` | `mpv/scripts/side-panel/main.lua` |
 | gyroflow | `crop-aspect` | `mpv/scripts/gyroflow/crop.lua` | `mpv/scripts/side-panel/main.lua` |
 | gyroflow | `crop-dump` | `mpv/scripts/gyroflow/crop.lua` | — |
 | gyroflow | `crop-reset` | `mpv/scripts/gyroflow/crop.lua` | `mpv/scripts/side-panel/main.lua` |
 | gyroflow | `crop-set` | `mpv/scripts/gyroflow/crop.lua` | `mpv/scripts/side-panel/main.lua` |
-| gyroflow | `denoise-strong` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
+| gyroflow | `denoise-strong` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleview.lua` |
 | gyroflow | `edges` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 | gyroflow | `export` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `tests/exportkind_test.lua`, `tests/sidepanel_test.lua` |
 | gyroflow | `export-batch` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/workspace/renders.lua` |
@@ -473,16 +473,16 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | gyroflow | `lens-estimate` | `mpv/scripts/gyroflow/measure.lua` | — |
 | gyroflow | `lens-find` | `mpv/scripts/gyroflow/measure.lua` | `tests/lens_dialog_ipc.py` |
 | gyroflow | `lens-forget` | `mpv/scripts/gyroflow/measure.lua` | `tests/lens_dialog_ipc.py` |
-| gyroflow | `lens-mode` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua` |
+| gyroflow | `lens-mode` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/simpleview.lua` |
 | gyroflow | `lens-quick` | `mpv/scripts/gyroflow/measure.lua` | — |
 | gyroflow | `lens-try` | `mpv/scripts/gyroflow/measure.lua` | `tests/lens_dialog_ipc.py` |
 | gyroflow | `lens-use` | `mpv/scripts/gyroflow/measure.lua` | — |
-| gyroflow | `level` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `tests/sidepanel_test.lua` |
+| gyroflow | `level` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleview.lua`, `tests/sidepanel_test.lua` |
 | gyroflow | `live-photo` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/side-panel/main.lua` |
 | gyroflow | `moment-picture` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/workspace/momentsave.lua` |
 | gyroflow | `notify-answer` | `mpv/scripts/side-panel/notify_client.lua` | — |
 | gyroflow | `orientation` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/side-panel/main.lua` |
-| gyroflow | `photo` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/gyroflow/crop.lua`, `mpv/scripts/side-panel/main.lua`, `tests/sidepanel_test.lua` |
+| gyroflow | `photo` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/gyroflow/crop.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleview.lua`, `tests/sidepanel_test.lua` |
 | gyroflow | `photo-at` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/workspace/marksjob.lua`, `mpv/scripts/workspace/renders.lua` |
 | gyroflow | `photo-full` | `mpv/scripts/gyroflow/export.lua` | — |
 | gyroflow | `preview` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/workspace/marksjob.lua`, `mpv/scripts/workspace/momentsave.lua` |
@@ -492,8 +492,8 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | gyroflow | `remember-quality` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/side-panel/main.lua` |
 | gyroflow | `reveal-last-export` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 | gyroflow | `rotate` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/side-panel/main.lua`, `mpv/scripts/workspace/viewsave.lua` |
-| gyroflow | `underwater` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/workspace/viewsave.lua` |
-| gyroflow | `view` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
+| gyroflow | `underwater` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleview.lua`, `mpv/scripts/workspace/viewsave.lua` and 1 more |
+| gyroflow | `view` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleview.lua`, `tests/sidepanel_test.lua` |
 | highlights | `go` | `mpv/scripts/highlights/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 | highlights | `mark` | `mpv/scripts/highlights/main.lua` | `library/src/tests/live_e2e.rs` |
 | highlights | `notify-answer` | `mpv/scripts/side-panel/notify_client.lua` | — |
@@ -532,7 +532,9 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | workspace | `cut-before` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua` |
 | workspace | `export-batch-done` | `mpv/scripts/workspace/main.lua` | — |
 | workspace | `export-name` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/gyroflow/export.lua` |
+| workspace | `folder-set` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/simpleview.lua`, `tests/sidepanel_test.lua` |
 | workspace | `init-project` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
+| workspace | `input-keep` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/simpleview.lua`, `tests/sidepanel_test.lua` |
 | workspace | `input-revert` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/main.lua` |
 | workspace | `input-save` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/main.lua`, `tests/sidepanel_test.lua` |
 | workspace | `input-set` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/dlogm/main.lua`, `mpv/scripts/dlogm/uwcolor.lua`, `mpv/scripts/gyroflow/controls.lua`, `mpv/scripts/gyroflow/framing.lua` |
@@ -562,7 +564,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | workspace | `view-revert` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/main.lua` |
 | workspace | `view-save` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 
-140 messages in 10 plugins. A message with no sender by name is sent by the panel's or menu's tables, a forwarding helper, or the Library's IPC with a computed name.
+143 messages in 10 plugins. A message with no sender by name is sent by the panel's or menu's tables, a forwarding helper, or the Library's IPC with a computed name.
 <!-- END GENERATED: script-messages -->
 ### user-data keys
 <!-- BEGIN GENERATED: user-data -->
@@ -596,6 +598,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | `dji_telemetry/subtitles` | `mpv/scripts/dji-telemetry/main.lua` | — |
 | `dji_telemetry/units` | `mpv/scripts/dji-telemetry/main.lua` | — |
 | `dji_telemetry/visible` | `mpv/scripts/dji-telemetry/main.lua` | — |
+| `dji_telemetry/water` | `mpv/scripts/dji-telemetry/main.lua` | — |
 | `dlogm` | — | `mpv/scripts/gyroflow/compare.lua`, `mpv/scripts/gyroflow/export.lua`, `mpv/scripts/gyroflow/main.lua`, `mpv/scripts/sdr-check/main.lua` and 1 more |
 | `dlogm/curve` | `mpv/scripts/dlogm/main.lua` | `mpv/scripts/dlogm/uwcolor.lua`, `mpv/scripts/gyroflow/export.lua` |
 | `dlogm/denoise` | `mpv/scripts/dlogm/main.lua` | — |
@@ -627,7 +630,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | `gyroflow/chromatic` | `mpv/scripts/gyroflow/bundle.lua` | `mpv/scripts/gyroflow/export.lua` |
 | `gyroflow/chromatic_available` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/chromatic_skip` | `mpv/scripts/gyroflow/bundle.lua` | `mpv/scripts/gyroflow/export.lua` |
-| `gyroflow/compare` | `mpv/scripts/gyroflow/compare.lua` | — |
+| `gyroflow/compare` | `mpv/scripts/gyroflow/compare.lua` | `mpv/scripts/side-panel/simpleview.lua` |
 | `gyroflow/crop` | `mpv/scripts/gyroflow/crop.lua` | `mpv/scripts/gyroflow/denoise.lua`, `mpv/scripts/gyroflow/export.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/view360/main.lua` |
 | `gyroflow/defaults` | `mpv/scripts/gyroflow/bundle.lua` | `mpv/scripts/workspace/batch.lua`, `mpv/scripts/workspace/transform.lua` |
 | `gyroflow/denoise` | `mpv/scripts/gyroflow/bundle.lua` | — |

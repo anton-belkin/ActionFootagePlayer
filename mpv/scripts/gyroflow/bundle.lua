@@ -105,6 +105,14 @@ local function input()
     return {}
 end
 
+-- The folder's answers (the workspace plugin's, from .afp-folder.json beside the clip): underwater, for clips that
+-- don't answer it themselves and whose camera doesn't record the water
+local function folder()
+    local ws = mp.get_property_native("user-data/workspace")
+    if type(ws) == "table" and ws.path == mp.get_property("path") and type(ws.folder) == "table" then return ws.folder end
+    return {}
+end
+
 -- A bundle taken as what plays: true when it has the stabilization off
 local function take(b)
     b = type(b) == "table" and b or session
@@ -155,7 +163,10 @@ local function clip_settings(source)
         -- The refraction the motion was measured with: the measured motion's own, as a project's
         S.horizon, S.underwater = false, "project"
     else
-        S.underwater = (UNDERWATER_LABELS[i.underwater] and i.underwater ~= "project") and i.underwater or default_underwater
+        local own = (UNDERWATER_LABELS[i.underwater] and i.underwater ~= "project") and i.underwater or nil
+        local f = folder().underwater
+        local by_folder = not (source and source.water) and (f == "yes" or f == "no") and f or nil
+        S.underwater = own or by_folder or default_underwater
     end
     S.underwater_back = S.underwater ~= "no" and S.underwater or (has_project(source) and "project" or "auto")
 end

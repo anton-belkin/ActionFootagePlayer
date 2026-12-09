@@ -80,7 +80,7 @@ check("gp12 stab why", S.light(copy(GP12, { answer = "no" }), "stab").text, "Not
 -- AutoBoost: under water the lens changes as it goes, not supported; above water the camera's is kept
 local ab = copy(GP12AB, { answer = "yes" })
 check("gp12ab yes", lamps(ab), "on warn warn nn")
-check("gp12ab stab text", S.light(ab, "stab").text, "On, not working · Lens changes as it goes · see Input data")
+check("gp12ab stab text", S.light(ab, "stab").text, "Not working · lens changes as it goes")
 check("gp12ab gain", S.hint(ab).lines[1], "Straighter and steadier next dive, with HyperSmooth On instead of AutoBoost.")
 check("gp12ab no", lamps(copy(GP12AB, { answer = "no" })), "on nn nn nn")
 check("gp12ab no hint", S.hint(copy(GP12AB, { answer = "no" })), nil)
@@ -105,7 +105,7 @@ check("hero4 gain", S.gains(h4, "25 s")[1], "Steadier once the camera's motion i
 -- An unknown camera that looks like log: pick the curve; lens and motion lacking
 local u = copy(UNKNOWN, { answer = "yes" })
 check("unknown lamps", lamps(u), "warn warn warn nn")
-check("unknown colour text", S.light(u, "color").text, "On, not working · pick the curve")
+check("unknown colour text", S.light(u, "color").text, "Not working · pick the curve")
 check("unknown curve picked", S.light(copy(u, { curve = true }), "color").lamp, "on")
 check("unknown input", input(u), "! ! yellow")
 
@@ -115,7 +115,8 @@ check("drone not asked", S.ask_water(DRONE), false)
 local d = copy(DRONE, { on = { stab = true } })
 check("drone stab on", S.light(d, "stab").lamp, "warn")
 check("drone stab input", input(d), "ok ! yellow")
-check("drone stab measured", S.light(copy(d, { measured = true }), "stab", "Crop · Medium").text, "On, though not needed · Crop · Medium")
+check("drone stab measured", S.light(copy(d, { measured = true }), "stab", "Crop · Medium").text, "On, though not needed")
+check("doing", S.light(A6, "stab", "Crop · Medium").text, "Crop · Medium")
 check("drone stab off again", input(copy(d, { on = { stab = false } })), "ok ok green")
 
 -- A Gyroflow project owns the lens and the motion, and the water

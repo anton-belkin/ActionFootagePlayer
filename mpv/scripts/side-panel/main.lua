@@ -49,7 +49,7 @@ local lensdlg = require 'lensdialog'
 -- The usage trace's part here (docs/design/usage-trace.md): the tab shown, and "Something's wrong here" (Alt+b, the flag)
 local trace = require('trace').install(mp, J, notify)
 
-local o = { shown = false, open = true, tab = "project" }
+local o = { shown = false, open = true, tab = "simple" }
 options.read_options(o, "side_panel")
 
 local C = ui.C
@@ -130,7 +130,11 @@ local function icon(u, name, cx, cy, color)
     local s = u.s
     local stroke = { fill = false, border = 1.5 * s }
     local function at(x, y) return string.format("%.1f %.1f", cx + x * s, cy + y * s) end
-    if name == "project" then
+    if name == "simple" then
+        -- The Simple part: three lights in a column
+        for i = -1, 1 do u:shape(ui.circle_path(cx - 5 * s, cy + i * 6 * s, 2.2 * s), color) end
+        for i = -1, 1 do u:box(cx - 1 * s, cy + i * 6 * s - 0.75 * s, 8 * s, 1.5 * s, 0, color) end
+    elseif name == "project" then
         -- A folder: its tab, and its body
         u:shape("m " .. at(-9, -6) .. " l " .. at(-3.5, -6) .. " " .. at(-1.5, -4) .. " " .. at(9, -4) .. " " .. at(9, 6.5) .. " " .. at(-9, 6.5)
                 .. " " .. at(-9, -6), color, stroke)
@@ -233,7 +237,7 @@ end
 -- Source, Transform, Output: how it's read (the source's input), how it's shown (its transform), where (this screen,
 -- a file) (docs/design/moments-and-workspaces.md, "Source and transform")
 local TABS = {
-    { "project", "Project" }, { "playlist", "Playlist" }, { "source", "Source" }, { "transform", "Transform" }, { "output", "Output" },
+    { "simple", "Simple" }, { "project", "Project" }, { "playlist", "Playlist" }, { "source", "Source" }, { "transform", "Transform" }, { "output", "Output" },
     { "water", "Underwater colour" }, { "crop", "Save frame" },
     { "quality", "Performance & Quality" }, { "telemetry", "Telemetry" }, { "player", "Player", true }, { "dv", "Dolby Vision" }, { "view360", "360° view" },
 }
@@ -241,7 +245,7 @@ local TAB_TITLES = { support = "Support" }
 for _, t in ipairs(TABS) do TAB_TITLES[t[1]] = t[2] end
 
 -- The parts for a clip only: not on the rail while a photo shows (the live-photo plugin's user-data/afp/photo)
-local FOR_CLIPS = { source = true, transform = true, output = true, crop = true, dv = true, view360 = true }
+local FOR_CLIPS = { simple = true, source = true, transform = true, output = true, crop = true, dv = true, view360 = true }
 
 -- The parts the rail has: Dolby Vision only where the dv look can be (the app's mpv on macOS), the 360 view only for a
 -- 360° clip, neither of them nor the clip's own parts for a photo
@@ -1829,6 +1833,17 @@ end
 local PARTS = { project = project_part, playlist = playlist_part, source = source_part, transform = transform_part, output = output_part, crop = crop_part,
                 dv = dv_part, water = water_part, quality = quality_part, telemetry = telemetry_part, player = player_part, support = support_part,
                 view360 = view360_part }
+-- The Simple part (simpleview.lua, docs/design/simple-panel.md): × closes the whole panel, Tab opens it again
+local simple_closed -- the mouse let go once it's closed (capture, further down)
+local simple = require('simpleview').new({
+    state = state,
+    close = function() shown = false; simple_closed() end,
+    open_lens = function() lensdlg.open(); set_popover(lensdlg.ID) end,
+    choose = function(name) tab, open = name, true end,
+    passport = function() return passport(state("dlogm"), state("gyroflow"), state("dji_telemetry"), nil) end,
+    curve_name = function(id) return CURVE_NAMES[id] end,
+})
+PARTS.simple = simple.part
 -- Each part's "these as the defaults" (Transform has its own, Use as default)
 local REMEMBER = { output = "script-message-to dlogm remember", quality = "script-message-to gyroflow remember-quality",
                    telemetry = "script-message-to dji_telemetry remember" }
@@ -1866,7 +1881,8 @@ local function draw(w, h, s, hovered, final)
         local px = w - (RAIL + PANEL) * s
         u:box(px, 0, PANEL * s, h, 0, C.panel)
         local x, cw = px + PAD * s, (PANEL - 2 * PAD) * s
-        -- The header: the part's name, and the arrow that leaves the rail
+        -- The header: the part's name, and the arrow that leaves the rail; Simple's has the clip's name, Tab and ×
+        if tab == "simple" then simple.header(u, px, PANEL * s, t0, HEADER) else
         u:text(x, t0 + HEADER / 2 * s, TAB_TITLES[tab] or tab, { size = 15, bold = true })
         local ax = px + (PANEL - 22) * s
         if u:hovered("collapse") then u:box(ax - 12 * s, t0 + 10 * s, 24 * s, 24 * s, 6, C.field) end
@@ -1875,6 +1891,7 @@ local function draw(w, h, s, hovered, final)
         u:shape("m " .. at(-3, -4.6) .. " l " .. at(-1.9, -5.7) .. " " .. at(3.4, 0) .. " " .. at(-1.9, 5.7) .. " " .. at(-3, 4.6)
                 .. " " .. at(1.2, 0), u:hovered("collapse") and C.text or C.dim)
         u:hit(ax - 12 * s, t0 + 10 * s, 24 * s, 24 * s, "collapse", function() open = false end)
+        end
         u:divider(px, PANEL * s, t0 + HEADER * s)
 
         local footer = (DOCKED[tab] and mp.get_property("path") and DOCK * s) or (REMEMBER[tab] and mp.get_property("path") and FOOTER * s) or 0
@@ -2199,6 +2216,7 @@ local function capture(on)
         dragging_before = nil
     end
 end
+simple_closed = function() capture(false) end
 
 -- The keys in a list open: Up and Down move along its rows (past the greyed ones), Enter picks the one they're on
 local LIST_KEYS = { { "UP", "popover-up" }, { "DOWN", "popover-down" }, { "ENTER", "popover-enter" }, { "KP_ENTER", "popover-kp-enter" } }

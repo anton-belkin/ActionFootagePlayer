@@ -298,6 +298,8 @@ function M.on_load()
             doc = sidecar.read(state.clip)
         end
         state.input = doc and type(doc.source) == "table" and copy(doc.source) or nil
+        -- The folder's answers (.afp-folder.json beside it), for what the clip doesn't answer itself
+        state.folder = W.folder.read(state.clip)
         state.input_status = state.input and "saved" or "none"
         if not state.view_target then
             state.view_target = "source"

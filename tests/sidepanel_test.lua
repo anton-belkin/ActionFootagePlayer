@@ -572,5 +572,72 @@ local s3 = seeks()
 expect("let go: the exact frame there", #s3 - #s2, 1)
 expect("…exact", s3[#s3]:match("absolute%+exact$") ~= nil, true)
 
+-- The Simple part (simpleview.lua, docs/design/simple-panel.md): a GoPro HERO12 clip with HyperSmooth, nobody has said
+-- where it was shot
+local function ran_has(c) for _, r in ipairs(ran) do if r == c then return true end end return false end
+mp.set_property_native("user-data/gyroflow", { available = true, motion = true, kind = "default", view = "normal", level = "medium",
+    lens_mode = "corrected", filter = "stabilized", underwater = "auto", water = false, in_camera = "HyperSmooth", denoise = false,
+    chromatic = false, chromatic_available = true, optical = false, unstabilized = false })
+mp.set_property_native("user-data/dlogm", { log = false, curve = "", hdr = "", look = "" })
+mp.set_property_native("user-data/dji_telemetry", { available = false, iso = false, water = "unknown" })
+mp.set_property_native("user-data/workspace", { path = "/footage/DJI_0001.MP4", input = {}, folder = {} })
+mp.set_property_native("user-data/uwcolor", { uw = false })
+messages.tab("simple")
+redraw()
+expect("simple: × in its header", find("simple:close") ~= nil, true)
+expect("simple: the player's switch", find("simple:master") ~= nil, true)
+expect("simple: Yes and No, no Auto (the camera doesn't record the water)", find("simple:water:1") ~= nil and find("simple:water:3") == nil, true)
+expect("simple: four rows", find("simple:row:color") and find("simple:row:lens") and find("simple:row:stab") and find("simple:row:dn") and true, true)
+expect("simple: no folder link before an answer", find("simple:folder-set"), nil)
+click("simple:water:1")
+expect("simple: Yes plays it under water", ran_has("script-message-to gyroflow underwater yes"), true)
+expect("simple: …and keeps it for the clip", last_ran(), "script-message-to workspace input-keep underwater yes")
+mp.set_property_native("user-data/workspace", { path = "/footage/DJI_0001.MP4", input = { underwater = "yes" }, folder = {} })
+redraw()
+click("simple:folder-set")
+expect("simple: same for the whole folder", last_ran(), "script-message-to workspace folder-set underwater yes")
+mp.set_property_native("user-data/workspace", { path = "/footage/DJI_0001.MP4", input = { underwater = "yes" }, folder = { underwater = "yes" } })
+redraw()
+expect("simple: the folder has it: forget offered", find("simple:folder-forget") ~= nil and find("simple:folder-set") == nil, true)
+click("simple:master")
+expect("simple: the player's switch is h's compare", last_ran(), "script-message-to gyroflow afp-compare toggle")
+click("simple:on:stab")
+expect("simple: stabilization's switch", last_ran(), "script-message-to gyroflow view off")
+click("simple:row:stab")
+redraw()
+expect("simple: a row opens", find("simple:level:1") ~= nil, true)
+click("simple:row:lens")
+redraw()
+expect("simple: one row open at a time", find("simple:level:1") == nil and find("simple:fringes") ~= nil, true)
+
+-- No lens known and no motion data: Input data says what to do, in a fixed order
+mp.set_property_native("user-data/gyroflow", { available = false, motion = false, kind = "", view = "normal", lens_mode = "corrected", underwater = "yes", water = false,
+    in_camera = false, denoise = false, optical = false, unstabilized = false })
+redraw()
+expect("simple: Input data closed at first", find("simple:lens"), nil)
+click("simple:input")
+redraw()
+expect("simple: Find the lens", find("simple:lens") ~= nil, true)
+expect("simple: Estimate the motion, waiting for the lens", find("simple:measure"), nil)
+
+-- Osmo Action 6 that felt the water: Auto, answered by the file
+mp.set_property_native("user-data/gyroflow", { available = true, motion = true, kind = "default", view = "normal", level = "medium",
+    lens_mode = "corrected", filter = "stabilized", underwater = "auto", water = true, in_camera = "", denoise = true, optical = false, unstabilized = false })
+mp.set_property_native("user-data/dji_telemetry", { available = true, model = "dvtm_ac206.proto", iso = { max = 1600, at = 9 }, water = "in" })
+mp.set_property_native("user-data/workspace", { path = "/footage/DJI_0001.MP4", input = {}, folder = {} })
+redraw()
+expect("simple: Auto offered", find("simple:water:3") ~= nil, true)
+expect("simple: Auto is what plays", find("simple:water:1"), nil)
+
+-- × closes the panel; Tab opens it again
+click("simple:close")
+panel = nil
+redraw()
+expect("simple: × closed it", find("simple:close"), nil)
+panel = nil
+bindings.toggle.fn()
+redraw()
+expect("simple: Tab opens it again", find("simple:close") ~= nil, true)
+
 print(("%d checks, %d failed"):format(checks, failures))
 os.exit(failures == 0 and 0 or 1)
