@@ -59,16 +59,16 @@ check("a6box plays flat", lamps(A6BOX), "on on on on")
 check("a6box water hint shut", S.hint(A6BOX, { water = true }), nil)
 
 -- RockSteady under water: lens and motion lacking; denoise works without motion data (the camera steadied it)
-check("a6eis lamps", lamps(A6EIS), "on warn warn on")
+check("a6eis lamps", lamps(A6EIS), "on warn warn warn")
 check("a6eis input", input(A6EIS), "! ! yellow")
 local h = S.hint(A6EIS)
 check("a6eis hint", h.kind, "missing")
-check("a6eis gain lens", h.lines[1], "Straighter and steadier once the player knows the lens: it can find it for you.")
-check("a6eis gain motion", h.lines[2], "Straighter and steadier once the camera's motion is measured from the picture.")
+check("a6eis gain lens", h.lines[1], "Straighter and steadier and cleaner once the player knows the lens: it can find it for you.")
+check("a6eis gain motion", h.lines[2], "Steadier once the camera's motion is measured from the picture.")
 check("a6eis lens found, measured", lamps(copy(A6EIS, { lens = true, measured = true })), "on on on on")
 -- above water the camera's stabilization is right: nothing to do
-check("a6eis air", lamps(copy(A6EIS, { answer = "no" })), "on nn nn on")
-check("a6eis air input", input(copy(A6EIS, { answer = "no" })), "ok ok green")
+check("a6eis air", lamps(copy(A6EIS, { answer = "no" })), "on nn nn warn")
+check("a6eis air input", input(copy(A6EIS, { answer = "no" })), "! ok yellow")
 
 -- GoPro HERO12 HyperSmooth: asked (no Auto); under water steadied again (#345); in air left to the camera
 check("gp12 asks", S.ask_water(GP12), true)
@@ -91,9 +91,9 @@ check("dive not asked", S.ask_water(GP12DIVE), false)
 
 -- HERO7 HyperSmooth under water: its turn isn't recorded, to be measured (#346)
 local g7 = copy(GP7, { answer = "yes" })
-check("gp7 lamps", lamps(g7), "on warn warn nn")
+check("gp7 lamps", lamps(g7), "on on warn nn")
 check("gp7 input", input(g7), "ok ! yellow")
-check("gp7 gain", S.hint(g7).lines[1], "Straighter and steadier once the camera's turn is measured.")
+check("gp7 gain", S.hint(g7).lines[1], "Steadier once the camera's turn is measured.")
 check("gp7 measured", lamps(copy(g7, { measured = true })), "on on on nn")
 
 -- HERO4: no gyro, no ISO

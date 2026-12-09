@@ -1,6 +1,6 @@
 # The Simple panel and the first run
 
-**Status:** agreed with Anton 2026-12-09; steps 1–3 built (#371, #372 and the hints' PR), the rest not yet. Prototype and the full tables: https://claude.ai/artifact/U9iEpfoCzaqY4BifrmpTgr
+**Status:** agreed with Anton 2026-12-09; steps 1–4 built (#371, #372, #373 and the behaviour's PR), the rest not yet. Prototype and the full tables: https://claude.ai/artifact/U9iEpfoCzaqY4BifrmpTgr
 (v6). Build order and PRs at the end.
 
 The side panel gets a second mode, **Simple**, open by default; **All settings ›** switches to today's tabs. It is
@@ -60,14 +60,15 @@ Inside: Output *HDR · SDR* (SDR is the NBCU conversion; HDR greyed on an SDR sc
 ### Lens correction
 
 Needed only under water behind a flat port. Labs DIVE straightens it in the camera: not needed. It works without
-stabilization (`lens-mode corrected` with `view off`). Inside: *Take out colour fringes*. ⚠ To check: a clip the camera
-steadied behind a flat port may need the port's turn even for lens correction alone.
+stabilization (`lens-mode corrected` with `view off`). Inside: *Take out colour fringes*. A clip the camera steadied
+behind a flat port, with no motion data, has its lens corrected alone by default (step 4). ⚠ Still to check on such
+clips: the camera moved its picture off the lens's centre, so the port's bending may need the camera's turn too.
 
 ### Stabilization
 
 | Where | Camera | Light |
 |---|---|---|
-| Not behind a flat port | steadied in the camera (incl. HERO12/13 HyperSmooth and AutoBoost) | not needed: the camera's is right in air. **Default off**: today the code steadies HERO12+ on top, to remove |
+| Not behind a flat port | steadied in the camera (incl. HERO12/13 HyperSmooth and AutoBoost) | not needed: the camera's is right in air. **Default off** (step 4): the camera's own picture, lens as recorded |
 | Not behind a flat port | not steadied, gyro and lens | green |
 | Flat port | Labs DIVE | not needed |
 | Flat port | not steadied | needs gyro and lens |
@@ -129,7 +130,18 @@ gives hints, one at a time:
    own stabilization known; not a drone) **plays as under water** (gyroflow bundle.lua), where gyroflow.conf leaves
    `underwater=auto`. gyroflow-export's Auto (the Library's renders) keeps the preset's for unanswered clips:
    **decided by Anton 2026-12-09**, so a land clip nobody answered isn't rendered with the underwater lens.
-4. **Behaviour:** in-camera stabilization kept in air by default (HERO12/13 too); lens correction alone for clips
-   the camera steadied behind a flat port; denoise without motion data for them (⚠ check first).
+4. **Behaviour** (built): `gyroflow/steadied.lua` decides, for a clip the camera steadied (in_camera), as it opens
+   and again once the water is known (Action 6 telemetry, the hint's or the panel's answer), never over what's saved
+   for the clip or changed by hand: above water the camera's own picture (not steadied again, lens as recorded);
+   under water steadied again where there's motion (HERO12+), else the lens alone corrected. Not for a Gyroflow
+   project or measured motion (asked for). The denoise without motion data: the warp's new lens mode `plain`
+   (vs-gyroflow LensMode::Plain: nothing smoothed, lens as recorded, no zoom, the lens's centre put back) carries
+   the picture unchanged, so the denoise after it runs; Gyroflow's kernel moves no pixel by more than 0.0005 px
+   (tests/plain_lens.rs, an Action 6 RockSteady clip, in air and under water); gyroflow-export copies the frames
+   through as they are (its CPU engine reads a fraction of a pixel off, which rang at the edges). Checked on that clip
+   (2 s at 60 s): plain without the denoise is bit for bit the untouched picture; with it the noise in flat parts is
+   22–35 % lower, 99 % of the detail kept, no seam at the edges (the same denoise with the measured motion: 15–21 %).
+   Only for camera-steadied clips: their frames already line up, which the denoise's own motion search relies on
+   without a prediction.
 5. **Quality steps** and "Step down?".
 6. **Welcome v2** on #358 and the tour.

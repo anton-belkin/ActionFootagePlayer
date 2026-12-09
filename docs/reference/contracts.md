@@ -223,7 +223,7 @@ the stretch asked for.
 | `underwater` | `yes`, `no`, `auto`, `project` | yes |
 | `trim_start`, `trim_end`, `alone` | The project's trim range and "only within the trim range" as viewed | yes |
 | `rotation`, `aspect`, `projection` | The frame: turn (deg), output aspect, output projection 0–4 | yes |
-| `lens` | `stabilized`, `recorded`, `only` | yes |
+| `lens` | `stabilized`, `recorded`, `only`, `plain` (the picture as recorded, for the denoise after the warp: a clip the camera steadied) | yes |
 | `input_width`, `input_height` | The video's size | yes |
 | `version` | The source's version; a change reloads | (in the server's key) |
 | `interpolation` | `bilinear`, `bicubic`, `lanczos` (also `bspline`, `ewa`) | no |
@@ -580,7 +580,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | `afp/journal/net` | `mpv/scripts/workspace/journal.lua` | `mpv/scripts/workspace/journal.lua` |
 | `afp/photo` | `mpv/scripts/live-photo/main.lua` | `mpv/scripts/gyroflow/crop.lua`, `mpv/scripts/gyroflow/platform.lua`, `mpv/scripts/highlights/main.lua`, `mpv/scripts/live-photo/main.lua` and 7 more |
 | `agent` | `mpv/scripts/agent/main.lua` | `mpv/scripts/side-panel/main.lua` |
-| `dji_telemetry` | — | `mpv/scripts/side-panel/main.lua` |
+| `dji_telemetry` | — | `mpv/scripts/gyroflow/steadied.lua`, `mpv/scripts/side-panel/main.lua` |
 | `dji_telemetry/available` | `mpv/scripts/dji-telemetry/main.lua` | — |
 | `dji_telemetry/iso` | `mpv/scripts/dji-telemetry/main.lua` | — |
 | `dji_telemetry/model` | `mpv/scripts/dji-telemetry/main.lua` | — |
@@ -770,16 +770,18 @@ A key read with nothing listed as its writer is covered by a key above or below 
 | `AFP_READ_MBPS` | `vs-gyroflow/src/prefetch.rs` | `tests/gpu_ahead_e2e.py` |
 | `AFP_SEGMENT` | `tools/nas-helper/helper.py`, `tools/nas-helper/nas_settings.py`, `tools/stream/afp_stream.py` | — |
 | `AFP_SHARES` | `mpv/scripts/workspace/places.lua`, `tools/nas-helper/helper.py`, `tools/nas-helper/nas_settings.py` | — |
+| `AFP_SHOW` | — | `vs-gyroflow/tests/plain_lens.rs` |
 | `AFP_STREAM` | `tools/nas-helper/compose.yaml`, `tools/nas-helper/helper.py`, `tools/nas-helper/nas_settings.py` | — |
-| `AFP_TEST_CLIP` | — | `vs-gyroflow/tests/table_ahead.rs` |
+| `AFP_TEST_CLIP` | — | `vs-gyroflow/tests/plain_lens.rs`, `vs-gyroflow/tests/table_ahead.rs` |
 | `AFP_TEST_ROOT` | — | `tests/journal_mpv_test.lua`, `tests/journal_mpv_test.sh` |
+| `AFP_TEST_UNDERWATER` | — | `vs-gyroflow/tests/plain_lens.rs` |
 | `AFP_TIMES` | `vs-gyroflow/src/bin/gyroflow-export/gpu.rs`, `vs-gyroflow/src/bin/gyroflow-export/main.rs`, `vs-gyroflow/src/bin/gyroflow-export/photo.rs`, `vs-gyroflow/src/bin/gyroflow-export/post.rs` and 2 more | — |
 | `AFP_TRACE` | `library/src/journal.rs`, `mpv/scripts/workspace/journal.lua` | `tests/journal_mpv_test.lua`, `tests/journal_mpv_test.sh`, `tests/journal_test.lua` |
 | `AFP_TV_LOOK` | `tools/nas-helper/helper.py`, `tools/nas-helper/nas_settings.py`, `tools/stream/afp_stream.py` | — |
 | `AFP_VERSION` | `.github/workflows/release.yml`, `tools/nas-helper/compose.yaml` | — |
 | `AFP_WARP_TEMPLATE` | `vs-gyroflow/src/gpu_table.rs` | — |
 
-79 variables, found by name in code and comments (not docs/). Not variables: `AFP_NS`, an XML namespace constant (albums.rs); `AFP_RPU`, the afp-rpu path in dlogm/main.lua.
+81 variables, found by name in code and comments (not docs/). Not variables: `AFP_NS`, an XML namespace constant (albums.rs); `AFP_RPU`, the afp-rpu path in dlogm/main.lua.
 <!-- END GENERATED: env -->
 ### The settings' keys
 <!-- BEGIN GENERATED: settings-json -->
@@ -801,7 +803,7 @@ A key read with nothing listed as its writer is covered by a key above or below 
 | `rotation` | number | table, export | `--rotation` |  |
 | `aspect` | string | table, export | `--aspect` | The frame's W:H as it shows |
 | `projection` | number 0–4 | table, export | `--projection` | Gyroflow's output projection, 0-4 |
-| `lens` | stabilized \| recorded \| only \| off | table, export | `--lens-recorded`, `--lens-only`, `--no-stabilize` | What the warp does: stabilized, stabilized with the lens as recorded, the lens alone; off: nothing (the table is never asked then) |
+| `lens` | stabilized \| recorded \| only \| plain \| off | table, export | `--lens-recorded`, `--lens-only`, `--no-stabilize` | What the warp does: stabilized, stabilized with the lens as recorded, the lens alone, plain: the picture as recorded (only for the denoise after it); off: nothing (the table is never asked then) |
 | `interpolation` | bilinear \| bspline \| bicubic \| lanczos \| ewa | table, export | `--gpu-interpolation` | The GPU warp's (bicubic: bicubic9); absent, the export's by the frame rate, as the player's |
 | `engine_interpolation` | bilinear \| bicubic \| lanczos | export | `--interpolation` | The export's pipes path's warp (the quality preset's); absent, Lanczos |
 | `edges` | off \| sphere \| smooth | table, export | `--edges` |  |

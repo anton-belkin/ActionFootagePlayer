@@ -157,6 +157,8 @@ local function set_underwater(value)
     if value ~= "no" then S.underwater_back = value end
     -- Input: the source's correction, into its own file at once
     mp.commandv("script-message-to", "workspace", "input-set", "underwater", value)
+    -- A clip the camera steadied: steadied again under water, its own picture above it (steadied.lua)
+    if require('steadied').recheck(false) then W.mpv_frame() end
     settings_changed()
     publish()
     local says = S.current_source and S.current_source.kind == "default" and "preset" or "project"

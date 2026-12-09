@@ -71,7 +71,9 @@ pub(crate) fn find_source(path: &Path, project: Option<&Path>, lens: vs_gyroflow
     let lens_alone = |why: String| -> Result<Source, String> {
         let has_lens = probe::camera_and_lens(&s).is_some_and(|(_, l)| !l.is_empty());
         if lens != vs_gyroflow::LensMode::Recorded && has_lens {
-            Ok(Source { project: s.clone(), preset: None, label: "the lens alone", lens: vs_gyroflow::LensMode::Only })
+            // As recorded (plain): through the warp still, for the denoise after it
+            let alone = if lens == vs_gyroflow::LensMode::Plain { lens } else { vs_gyroflow::LensMode::Only };
+            Ok(Source { project: s.clone(), preset: None, label: "the lens alone", lens: alone })
         } else {
             Err(why)
         }

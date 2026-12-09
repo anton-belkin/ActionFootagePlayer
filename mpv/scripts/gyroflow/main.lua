@@ -252,7 +252,8 @@ local camera360 = require 'camera360'
 local play = require 'play'
 local controls = require 'controls'
 local gyroflowapp = require 'gyroflowapp'
-for _, part in ipairs({ sources, framing, denoise, translation, bundle, shaders, gpupath, camera360, play, controls, gyroflowapp }) do
+local steadied = require 'steadied'
+for _, part in ipairs({ sources, framing, denoise, translation, bundle, shaders, gpupath, camera360, play, controls, gyroflowapp, steadied }) do
     part.install(W)
 end
 

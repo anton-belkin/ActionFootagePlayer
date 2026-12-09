@@ -73,15 +73,17 @@ function M.missing(f, a)
     local m = {}
     if f.project or a == "color" then return m end
     if a == "dn" then
-        -- a clip the camera steadied lines up without motion data
-        if not motion_ready(f) and not steadied(f) then m[#m + 1] = "motion" end
+        -- a clip the camera steadied lines up without motion data, through the warp as recorded ("plain"): with its lens
+        if not motion_ready(f) then
+            if not steadied(f) then m[#m + 1] = "motion" elseif not f.lens then m[#m + 1] = "lens" end
+        end
         return m
     end
     if not f.lens then m[#m + 1] = "lens" end
     if f.zoom_varies then m[#m + 1] = "zoom" end
     if a == "stab" and not motion_ready(f) then m[#m + 1] = "motion" end
-    -- straightening a picture the camera turned needs its turn ⚠ to check on clips (simple-panel.md)
-    if a == "lens" and steadied(f) and not motion_ready(f) then m[#m + 1] = "motion" end
+    -- A picture the camera steadied has its lens corrected alone (gyroflow/steadied.lua); whether that needs the
+    -- port's turn too is still to check on clips (simple-panel.md ⚠)
     return m
 end
 

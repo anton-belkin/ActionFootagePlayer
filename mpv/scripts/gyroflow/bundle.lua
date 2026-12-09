@@ -226,12 +226,15 @@ end
 
 -- Off for this clip (Ctrl+g)
 -- The stabilization and the lens as the warp does them: stabilized with the lens corrected or as recorded, the lens
--- alone corrected (the stabilization off, or no motion data: kind "lens"), or nothing (off and as recorded: no warp)
+-- alone corrected (the stabilization off, or no motion data: kind "lens"), or nothing (off and as recorded: no warp).
+-- A clip the camera steadied itself, off and as recorded, goes through the warp still while the temporal denoise is
+-- on ("plain": the picture as recorded, the denoise after it; docs/design/simple-panel.md)
 filter_lens = function(source)
     source = source or S.current_source
     if not source then return nil end
     if source.kind ~= "lens" and not S.stab_off then return S.lens_mode == "as-recorded" and "recorded" or "stabilized" end
     if S.lens_mode == "corrected" then return "only" end
+    if type(source.in_camera) == "string" and source.in_camera ~= "" and still.enabled() then return "plain" end
     return nil
 end
 -- The warp is on: it makes the frame (else mpv's own turn and crop do)

@@ -11,7 +11,7 @@ pub(crate) fn translation(file: &str, opts: &Options) -> Result<Outcome, String>
     let path = Path::new(file);
     let info = ffprobe(path)?;
     let source = find_source(path, opts.project.as_deref(), opts.lens, opts.preset.as_deref())?;
-    if source.lens == vs_gyroflow::LensMode::Only { return Ok(Outcome::Skipped("no motion data to stabilize with".into())); }
+    if matches!(source.lens, vs_gyroflow::LensMode::Only | vs_gyroflow::LensMode::Plain) { return Ok(Outcome::Skipped("no motion data to stabilize with".into())); }
     let key = opts.project.as_ref().map_or(file.to_string(), |p| p.to_string_lossy().to_string());
     let fps = info.fps.0 as f64 / info.fps.1.max(1) as f64;
     let (sw, sh) = (960usize, ((960.0 * info.height as f64 / info.width.max(1) as f64).round() as usize) & !1);
