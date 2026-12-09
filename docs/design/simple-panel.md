@@ -155,7 +155,7 @@ gives hints, one at a time:
 
    - The step isn't stored. It's read back from those settings and published as `user-data/gyroflow/quality_step`. A
      setting changed in All settings leaves no step picked: the panel says "set in All settings".
-   - The default `temporal_denoise` is now light, so the defaults are Balanced. Library renders take the same default
+   - The default `temporal_denoise` is now light, so the defaults are Balanced (**confirmed by Anton 2026-12-10**). Library renders take the same default
      from registry.json. A gyroflow.conf that says full keeps full.
    - Light with Stronger runs full's 5 frames, in the player (denoise.lua) and in gyroflow-export.
    - The panel's Quality row shows what the step leaves off. At Fast and Fastest the Denoise row's light is the amber
