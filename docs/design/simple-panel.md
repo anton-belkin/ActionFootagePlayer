@@ -127,7 +127,8 @@ gives hints, one at a time:
    "out of water". × and Ignore hold for the clip this session; Don't ask again on this computer
    (`~~state/afp-simple-hints.json`). With the hints, an unanswered clip from an action camera (motion recorded or its
    own stabilization known; not a drone) **plays as under water** (gyroflow bundle.lua), where gyroflow.conf leaves
-   `underwater=auto`. gyroflow-export's Auto (the Library's renders) still keeps the preset's for unanswered clips.
+   `underwater=auto`. gyroflow-export's Auto (the Library's renders) keeps the preset's for unanswered clips:
+   **decided by Anton 2026-12-09**, so a land clip nobody answered isn't rendered with the underwater lens.
 4. **Behaviour:** in-camera stabilization kept in air by default (HERO12/13 too); lens correction alone for clips
    the camera steadied behind a flat port; denoise without motion data for them (⚠ check first).
 5. **Quality steps** and "Step down?".
