@@ -108,9 +108,11 @@ gives hints, one at a time:
 
 ## Build order
 
-1. **Facts and the model.** Publish `in_camera`, the ISO seen and a per-clip "crossed" mark; ISO thresholds per camera
-   in `registry.json`; a pure Lua module for need / missing / lights / hint lines, with a luajit test of every camera
-   case in the tables above.
+1. **Facts and the model** (this PR). `user-data/gyroflow/in_camera` and `user-data/dji_telemetry/iso` ({ max, at }:
+   the highest ISO seen while playing; ISO is now always read). `side-panel/simple.lua`: need / missing / lights /
+   Input data / hint lines, with the ISO thresholds (placeholders until measured; Lua only, so not in
+   `registry.json`); `tests/simple_test.lua` covers every case above. Remembering a crossing for the clip across
+   sessions comes with the view (step 2).
 2. **The Simple view** in the side panel, beside the tabs; × and Tab; the water block with the folder answer; Input
    data; the four rows. Needs #363 merged. Fake-mpv panel test plus pictures from the dump rig for the PR.
 3. **Hint cards:** buttons and a checkbox in notify.lua; the two hints.
