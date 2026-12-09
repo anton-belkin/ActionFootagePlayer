@@ -1,16 +1,24 @@
--- The welcome card: what the window shows when the player is open with no video (started from the Dock, the Start menu
--- or Launchpad, or a video closed), in place of an empty black window. How to begin, in a few steps: open a clip from
--- the camera, try the sample dive that comes with the app, set the camera for the next dive, tell us how it went.
--- Drawn in ASS in the panel's colors (ui.lua), on an overlay of its own under the cards (notify.lua).
+-- The welcome card (docs/design/simple-panel.md, step 6): what the window shows when the player is open with no video
+-- (started from the Dock, the Start menu or Launchpad, or a video closed), in place of an empty black window. One card:
 --
--- It shows once the player has been idle for SHOW_AFTER seconds (opened from Finder, the video's Apple Event comes a
--- moment after the app starts: no flash of the card then), and goes as a file starts.
+--   Welcome to Action Footage Player
+--   [ Show me on a sample dive ]  [ Open my own clip… ]      two tiles; the second has "drop a clip here" on it
+--   Open my camera's clips here   [ Set up ]                 macOS: the app for MP4 videos (setup.sh all), no dialog
+--   Camera settings for your next dive  ·  Send feedback
+--
+-- Drawn in ASS in the panel's colors (ui.lua), on an overlay of its own under the cards (notify.lua). It shows once the
+-- player has been idle for SHOW_AFTER seconds (opened from Finder, the video's Apple Event comes a moment after the app
+-- starts: no flash of the card then), and goes as a file starts.
 --
 -- The sample: `sample/<SAMPLE>` beside the plugins (the Mac app's Contents/Resources/sample/, the Windows install's
--- sample\), put there by the packagers when the release has one. "Show the sample" copies it to the user's videos
--- folder (Movies/Action Footage Player on a Mac, Videos\Action Footage Player on Windows: the app's own folder is
--- read-only on a Mac, and the user should see where it is) and shows it there in Finder or Explorer. Without it the
--- step isn't shown.
+-- sample\), put there by the packagers when the release has one. Its tile copies it to the user's videos folder
+-- (Movies/Action Footage Player on a Mac, Videos\Action Footage Player on Windows: the app's own folder is read-only
+-- on a Mac, and the user should see where it is; the tour's last step says so), plays it here and starts the tour
+-- (tour.lua). Without the sample, the own-clip tile is the only one.
+--
+-- Set up: the Mac app's Contents/Resources/setup.sh (`all`: the app for MP4 videos, DJI's LUT, the Quick Actions).
+-- Whether it's set already is asked of it (`is-default`) as the card shows. Elsewhere there's no row (the Windows
+-- installer sets the app for MP4 videos).
 --
 -- Script messages (`script-message-to side_panel <message>`):
 --   welcome [show|hide]   show or hide it now (the picture rig, the tests)
@@ -24,8 +32,7 @@ local C = ui.C
 local SHOW_AFTER = 1.2
 M.SAMPLE = "Sample dive - Osmo Action 6.mp4"
 M.SITE = "https://actionfootageplayer.ch"
--- The key that shows a clip as recorded, while it's held (nil until the player has one: the line isn't shown)
-M.COMPARE_KEY = nil
+M.CAMERA_SETTINGS = M.SITE .. "/divers.html#setup"
 local TITLE_BAR = 28
 
 local platform = mp.get_property("platform") or ""
@@ -37,10 +44,13 @@ local hits = {}
 local hover = nil
 local captured = false
 local timer = nil
+-- The setup: nil not asked yet, "asking", "no", "busy", "yes", "failed" (M.setup_note says what went wrong)
+M.setup_state = nil
+M.setup_note = nil
 
 local function scale() return mp.get_property_number("display-hidpi-scale", 1) or 1 end
 
--- This plugin's folder's parent's parent: where `sample/` is in the app
+-- This plugin's folder's parent's parent: where `sample/` and setup.sh are in the app
 local function app_dir()
     local dir = mp.get_script_directory and mp.get_script_directory() or nil
     if not dir then return nil end
@@ -49,14 +59,26 @@ local function app_dir()
     return parent and parent:match("^(.*)[/\\][^/\\]+$") or nil
 end
 
+local function exists(path)
+    local f = path and io.open(path, "rb")
+    if not f then return false end
+    f:close()
+    return true
+end
+
 function M.sample_path()
     local base = app_dir()
     if not base then return nil end
     local path = utils.join_path(utils.join_path(base, "sample"), M.SAMPLE)
-    local f = io.open(path, "rb")
-    if not f then return nil end
-    f:close()
-    return path
+    return exists(path) and path or nil
+end
+
+-- The Mac app's setup, where there is one
+function M.setup_path()
+    if platform ~= "darwin" then return nil end
+    local base = app_dir()
+    local path = base and utils.join_path(base, "setup.sh")
+    return exists(path) and path or nil
 end
 
 -- Where the sample is copied to: the user's videos folder
@@ -71,7 +93,11 @@ function M.videos_dir()
 end
 
 local function run(args)
-    mp.command_native({ name = "subprocess", args = args, playback_only = false, capture_stdout = true, capture_stderr = true })
+    return mp.command_native({ name = "subprocess", args = args, playback_only = false, capture_stdout = true, capture_stderr = true })
+end
+local function run_async(args, done)
+    mp.command_native_async({ name = "subprocess", args = args, playback_only = false, capture_stdout = true, capture_stderr = true },
+        function(_, r) done(((r and r.stdout or "") .. (r and r.stderr or "")):gsub("%s+$", ""), r and r.status or -1) end)
 end
 
 local function size_of(path)
@@ -82,10 +108,10 @@ local function size_of(path)
     return n
 end
 
--- The sample copied (unless it's there already, whole) and shown in Finder or Explorer
-function M.show_sample()
+-- The sample copied to the videos folder (unless it's there already, whole): its path there, or nil
+function M.copy_sample()
     local from, dir = M.sample_path(), M.videos_dir()
-    if not from or not dir then return false end
+    if not from or not dir then return nil end
     local to = utils.join_path(dir, M.SAMPLE)
     if size_of(to) ~= size_of(from) then
         if platform == "windows" then run({ "cmd", "/c", "mkdir", dir }) else run({ "mkdir", "-p", dir }) end
@@ -94,7 +120,7 @@ function M.show_sample()
             if src then src:close() end
             if dst then dst:close() end
             mp.osd_message("Couldn't copy the sample to " .. dir, 5)
-            return false
+            return nil
         end
         while true do
             local chunk = src:read(4 * 1024 * 1024)
@@ -104,10 +130,36 @@ function M.show_sample()
         src:close()
         dst:close()
     end
-    if platform == "darwin" then run({ "open", "-R", to })
-    elseif platform == "windows" then run({ "explorer", "/select," .. to })
-    else run({ "xdg-open", dir }) end
+    return to
+end
+
+-- The sample tile: copied, played here, the tour started on it (tour.lua, as it loads)
+function M.play_sample()
+    local path = M.copy_sample()
+    if not path then return false end
+    local tour = package.loaded.tour
+    if tour then tour.arm(path) end
+    mp.commandv("loadfile", path, "replace")
     return true
+end
+
+-- The own-clip tile: the system's file dialog, the clip picked played here
+local function pick_command()
+    if platform == "darwin" then
+        return { "osascript", "-e", 'POSIX path of (choose file with prompt "Open a clip from your camera" of type {"public.movie", "public.image"})' }
+    elseif platform == "windows" then
+        return { "powershell", "-NoProfile", "-Command",
+                 "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.OpenFileDialog; "
+                 .. "$d.Title = 'Open a clip from your camera'; $d.Filter = 'Videos and photos|*.mp4;*.mov;*.insv;*.lrv;*.360;*.jpg;*.jpeg;*.heic;*.dng|All files|*.*'; "
+                 .. "if ($d.ShowDialog() -eq 'OK') { $d.FileName }" }
+    end
+    return { "zenity", "--file-selection", "--title=Open a clip from your camera" }
+end
+function M.open_own()
+    run_async(pick_command(), function(out, status)
+        local path = out:match("[^\r\n]+$")
+        if status == 0 and path and path ~= "" then mp.commandv("loadfile", path, "replace") end
+    end)
 end
 
 local function open_url(url)
@@ -115,30 +167,64 @@ local function open_url(url)
     elseif platform == "windows" then run({ "rundll32", "url.dll,FileProtocolHandler", url })
     else run({ "xdg-open", url }) end
 end
+function M.camera_settings() open_url(M.CAMERA_SETTINGS) end
+function M.feedback() mp.commandv("script-message", "afp-feedback") end
 
--- The steps, as they're shown now: { title, detail, button = { id, label, cmd } }
-function M.steps()
-    local files = platform == "windows" and "File Explorer" or (platform == "darwin" and "Finder" or "your file manager")
-    local steps = {
-        { title = "Open a clip from your camera",
-          detail = "Double-click it in " .. files .. ", or drop it on this window. Copy clips straight from the card: "
-                   .. "apps that convert or trim them drop the motion data it steadies them with." },
-    }
-    if M.sample_path() then
-        local detail = "An Osmo Action 6 dive as the camera recorded it: grey, wobbly and noisy. Double-click it, and "
-                       .. "it plays here in color, steady and clean."
-        if M.COMPARE_KEY then detail = detail .. " Hold " .. M.COMPARE_KEY .. " while it plays to see it as recorded." end
-        steps[#steps + 1] = { title = "No clip at hand? Try the sample dive", detail = detail,
-                              button = { id = "sample", label = "Show the sample", cmd = M.show_sample } }
-    end
-    steps[#steps + 1] = { title = "Before your next dive",
-        detail = "Set the camera to log (D-Log M on DJI, GP-Log on GoPro) and turn its stabilization off; on DJI keep "
-                 .. "the Wide field of view. Every dive after plays steady and in color.",
-        button = { id = "how", label = "How", cmd = function() open_url(M.SITE .. "/divers.html#setup") end } }
-    steps[#steps + 1] = { title = "Tell us how it went",
-        detail = "What worked, what didn't, where you got stuck: a few words help more than you'd think.",
-        button = { id = "feedback", label = "Send feedback", cmd = function() mp.commandv("script-message", "afp-feedback") end } }
-    return steps
+-- Whether the app opens MP4 videos already (setup.sh is-default), asked once
+function M.check_setup(redraw)
+    local setup = M.setup_path()
+    if not setup or M.setup_state ~= nil then return end
+    M.setup_state = "asking"
+    run_async({ setup, "is-default" }, function(out)
+        if M.setup_state ~= "asking" then return end
+        M.setup_state = out:find("yes", 1, true) and "yes" or "no"
+        if redraw then redraw() end
+    end)
+end
+
+-- Set up: setup.sh all. What went wrong, in its own words, under the row
+function M.set_up(redraw)
+    local setup = M.setup_path()
+    if not setup or M.setup_state == "busy" then return end
+    M.setup_state, M.setup_note = "busy", nil
+    if redraw then redraw() end
+    run_async({ setup, "all" }, function(report, status)
+        if status ~= 0 or report:find("Couldn't", 1, true) or report:find("Move ActionFootagePlayer", 1, true) then
+            M.setup_state = "failed"
+            M.setup_note = report:match("[^\n]*Couldn't[^\n]*") or report:match("[^\n]*Move ActionFootagePlayer[^\n]*") or "It couldn't be set up."
+        elseif report:find("once you confirm", 1, true) then
+            M.setup_state, M.setup_note = "yes", "Confirm it in macOS's dialog."
+        else
+            M.setup_state = "yes"
+        end
+        if redraw then redraw() end
+    end)
+end
+
+-- The Set up row, in the card or the tour's last step: its button's label and whether it can be pressed
+function M.setup_button()
+    local st = M.setup_state
+    if st == "yes" then return "✓ Set", false end
+    if st == "busy" then return "Setting up…", false end
+    return "Set up", true
+end
+
+-- The row "Open my camera's clips here", drawn at y in a box w wide; returns the y under it. id_prefix keeps the
+-- card's and the tour's hits apart
+function M.draw_setup_row(u, x, w, y, id_prefix, redraw)
+    local s = u.s
+    local bw = 104 * s
+    local lines = ui.wrap("Double-click an MP4 in Finder and it plays in this player. macOS asks you to confirm.", w - bw - 36 * s, 11.5, s)
+    local note = M.setup_note and ui.wrap(M.setup_note, w - bw - 36 * s, 11.5, s) or {}
+    local h = (34 + 15 * (#lines + #note)) * s
+    u:box(x, y, w, h, 10, C.field)
+    u:text(x + 12 * s, y + 16 * s, "Open my camera's clips here", { size = 13, bold = true })
+    local ly = y + 33 * s
+    for _, l in ipairs(lines) do u:text(x + 12 * s, ly, l, { size = 11.5, color = C.dim }); ly = ly + 15 * s end
+    for _, l in ipairs(note) do u:text(x + 12 * s, ly, l, { size = 11.5, color = M.setup_state == "failed" and "5A5AE8" or C.label }); ly = ly + 15 * s end
+    local label, can = M.setup_button()
+    u:button(x + w - 12 * s - bw, bw, y + (h - 28 * s) / 2, id_prefix .. "setup", label, function() M.set_up(redraw) end, { disabled = not can })
+    return y + h
 end
 
 -- The video's place: beside the panel, above the bar when it's docked, under the title bar (macOS)
@@ -151,6 +237,29 @@ local function area(w, h)
     return { x0 = 0, y0 = t0, x1 = w * (1 - right), y1 = h * (1 - bottom), s = s }
 end
 
+-- A tile: its picture's place (the sample's ▶, or the drop area), then its title and line
+local function tile(u, x, y, w, h, id, title, line, cmd, primary, picture)
+    local s = u.s
+    local hov = u:hovered(id)
+    u:box(x, y, w, h, 12, hov and C.hover or C.card, { border = (primary and 2 or 1) * s, border_color = primary and C.accent or C.line })
+    local px, py, pw, ph = x + 14 * s, y + 14 * s, w - 28 * s, 54 * s
+    if picture == "sample" then
+        u:box(px, py, pw, ph, 8, C.field)
+        u:shape(string.format("m %s %s l %s %s l %s %s", px + pw / 2 - 8 * s, py + ph / 2 - 11 * s, px + pw / 2 + 12 * s, py + ph / 2,
+                              px + pw / 2 - 8 * s, py + ph / 2 + 11 * s), C.accent)
+    else
+        u:box(px, py, pw, ph, 8, C.panel, { border = 1.5 * s, border_color = C.line })
+        u:text(px + pw / 2, py + ph / 2, "drop a clip here", { align = 5, size = 12, color = C.dim })
+    end
+    u:text(x + 14 * s, py + ph + 18 * s, title, { size = 14, bold = true, color = primary and C.text or C.label })
+    local ly = py + ph + 38 * s
+    for _, l in ipairs(ui.wrap(line, w - 28 * s, 12, s)) do
+        u:text(x + 14 * s, ly, l, { size = 12, color = C.dim })
+        ly = ly + 16 * s
+    end
+    u:hit(x, y, w, h, id, cmd)
+end
+
 -- What it draws in a window w by h (area: the video's place, given by the picture rig)
 function M.draw(w, h, a)
     a = a or area(w, h)
@@ -158,49 +267,44 @@ function M.draw(w, h, a)
     local u = ui.new(s)
     u.hover = hover
     local vw, vh = a.x1 - a.x0, a.y1 - a.y0
-    local cw = math.min(560 * s, vw - 32 * s)
+    local cw = math.min(600 * s, vw - 32 * s)
     local p = 24 * s
-    local bw = 128 * s
-    local tw = cw - 2 * p - 34 * s
-    -- The steps laid out first, for the card's height
-    local rows = {}
-    local hh = 0
-    for i, st in ipairs(M.steps()) do
-        local width = tw - (st.button and (bw + 12 * s) or 0)
-        local lines = ui.wrap(st.detail, width, 12, s)
-        local rh = (24 + 16 * #lines + 14) * s
-        if st.button then rh = math.max(rh, 46 * s) end
-        rows[i] = { st = st, lines = lines, h = rh }
-        hh = hh + rh
+    local sample = M.sample_path() ~= nil
+    local setup = M.setup_path() ~= nil
+    local th = 170 * s
+    local iw = cw - 2 * p
+    local x = a.x0 + (vw - cw) / 2
+    -- Its content from y down; returns the card's height
+    local function body(u, y)
+        u:text(x + p, y + 34 * s, "Welcome to Action Footage Player", { size = 19, bold = true })
+        u:text(x + p, y + 60 * s, "Clips from your action camera, in colour, steady and clean, as they play.", { size = 12.5, color = C.dim })
+        local yy = y + 84 * s
+        local own = { "own", "Open my own clip…", "Straight from the card: copies keep the motion data.", M.open_own, false, "drop" }
+        if sample then
+            local tw = (iw - 12 * s) / 2
+            tile(u, x + p, yy, tw, th, "sample", "Show me on a sample dive",
+                 "Half a minute of reef from an Osmo Action 6, made better step by step.", M.play_sample, true, "sample")
+            tile(u, x + p + tw + 12 * s, yy, tw, th, own[1], own[2], own[3], own[4], own[5], own[6])
+        else
+            tile(u, x + p, yy, iw, th, own[1], own[2], own[3], own[4], own[5], own[6])
+        end
+        yy = yy + th + 14 * s
+        if setup then yy = M.draw_setup_row(u, x + p, iw, yy, "welcome:", M.render) + 14 * s end
+        local fy = yy + 8 * s
+        u:text(x + p, fy, "Camera settings for your next dive", { size = 12, color = u:hovered("camera") and C.text or C.accent })
+        u:hit(x + p, fy - 10 * s, ui.text_width("Camera settings for your next dive", 12, s) + 8 * s, 20 * s, "camera", M.camera_settings)
+        local fw = ui.text_width("Send feedback", 12, s)
+        u:text(x + cw - p, fy, "Send feedback", { size = 12, align = 6, color = u:hovered("feedback") and C.text or C.accent })
+        u:hit(x + cw - p - fw - 8 * s, fy - 10 * s, fw + 8 * s, 20 * s, "feedback", M.feedback)
+        return fy + 24 * s - y
     end
-    local ch = (84 + 40) * s + hh
-    local x, y = a.x0 + (vw - cw) / 2, a.y0 + math.max(16 * s, (vh - ch) / 2)
+    -- Measured first, then drawn centred in the video's place over its box
+    local ch = body(ui.new(s), 0)
+    local y = a.y0 + math.max(16 * s, (vh - ch) / 2)
     u:box(x + 2 * s, y + 4 * s, cw, ch, 16, "000000", { alpha = "80" })
     u:box(x, y, cw, ch, 16, C.panel, { border = 1 * s, border_color = C.line })
     u:hit(x, y, cw, ch, "card", function() end)
-    u:text(x + p, y + 32 * s, "Welcome to Action Footage Player", { size = 18, bold = true })
-    u:text(x + p, y + 56 * s, "Clips from your action camera, in color and steady, as they play.", { size = 12.5, color = C.dim })
-    local yy = y + 84 * s
-    u:box(x + p, yy - 6 * s, cw - 2 * p, math.max(1, s), 0, C.divider)
-    for i, r in ipairs(rows) do
-        local ry = yy + 8 * s
-        local cx, cy = x + p + 11 * s, ry + 10 * s
-        u:shape(ui.circle_path(cx, cy, 11 * s), C.accent)
-        u:text(cx, cy + 0.5 * s, tostring(i), { align = 5, size = 12, bold = true, color = C.knob })
-        local tx = x + p + 34 * s
-        u:text(tx, cy, r.st.title, { size = 13.5, bold = true })
-        local ly = cy + 20 * s
-        for _, l in ipairs(r.lines) do
-            u:text(tx, ly, l, { size = 12, color = C.dim })
-            ly = ly + 16 * s
-        end
-        if r.st.button then
-            local b = r.st.button
-            u:button(x + cw - p - bw, bw, ry, b.id, b.label, b.cmd, { primary = b.id == "sample" })
-        end
-        yy = yy + r.h
-    end
-    u:text(x + p, y + ch - 22 * s, "Right-click for the menu  ·  Tab: the side panel", { size = 11, color = C.dim })
+    body(u, y)
     return u
 end
 
@@ -253,6 +357,7 @@ end
 
 function M.show()
     shown = true
+    M.check_setup(M.render)
     M.render()
 end
 

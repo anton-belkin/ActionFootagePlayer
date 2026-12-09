@@ -20,7 +20,8 @@ local QUALITY = { fastest = "Fastest", fast = "Fast", balanced = "Balanced", bes
 local QUALITY_ORDER = { "fastest", "fast", "balanced", "best" }
 
 function M.new(env)
-    local v = { open_row = nil, input_open = false, lit = nil, LIT_FOR = 4 }
+    -- tour_hl: what the tour outlines (tour.lua): "master", "row:<aspect>", "rows", "quality"
+    local v = { open_row = nil, input_open = false, lit = nil, LIT_FOR = 4, tour_hl = nil }
     -- What a hint opened the panel for ("water": the question, "input": Input data, opened), lit for a few seconds
     function v.light_up(what)
         v.lit = { what = what, till = mp.get_time() + v.LIT_FOR }
@@ -91,6 +92,7 @@ function M.new(env)
         return y + 18 * s
     end
     local function run(...) local a = { ... }; return function() mp.commandv(unpack(a)) end end
+    local outline -- the tour's outline (further down)
 
     -- The header: the clip's name, and at the right Tab (how it opens again) and × (closes the panel)
     function v.header(u, px, pw, t0, hh)
@@ -161,7 +163,8 @@ function M.new(env)
         end
         y = y + 6 * s
         -- The block's card, drawn last once its height is known, put under what's drawn in it
-        u:box(x, top, w, y - top, 10, C.card, { border = (lit("water") and 2 or 1) * s, border_color = lit("water") and C.accent or ask and AMBER or C.line })
+        local hl = lit("water") or v.tour_hl == "master"
+        u:box(x, top, w, y - top, 10, C.card, { border = (hl and 2 or 1) * s, border_color = hl and C.accent or ask and AMBER or C.line })
         table.insert(u.events, h0 + 1, table.remove(u.events))
         return y
     end
@@ -280,6 +283,12 @@ function M.new(env)
         return y
     end
 
+    -- The tour's outline round a part of the panel
+    outline = function(u, x, w, top, bottom)
+        local s = u.s
+        u:box(x - 8 * s, top, w + 16 * s, bottom - top, 8, C.accent, { fill = false, border = 2 * s })
+    end
+
     -- Quality: Fastest · Fast · Balanced · Best (gyroflow's steps.lua), and what the step leaves off. Off the steps
     -- (set one by one in All settings) none is picked
     local OFF = { fastest = "denoise, colour fringes off", fast = "denoise, colour fringes off" }
@@ -310,9 +319,17 @@ function M.new(env)
         y = input_data(u, x, w, y + 10 * s, f, raw)
         u:divider(x, w, y)
         y = y + 4 * s
-        for _, a in ipairs(model.ASPECTS) do y = aspect_row(u, x, w, y, a, f, raw) end
+        local rows_top = y
+        for _, a in ipairs(model.ASPECTS) do
+            local top = y
+            y = aspect_row(u, x, w, y, a, f, raw)
+            if v.tour_hl == "row:" .. a then outline(u, x, w, top, y) end
+        end
+        if v.tour_hl == "rows" then outline(u, x, w, rows_top, y) end
         u:divider(x, w, y + 2 * s)
+        local q_top = y + 4 * s
         y = quality(u, x, w, y + 10 * s, f)
+        if v.tour_hl == "quality" then outline(u, x, w, q_top, y) end
         u:divider(x, w, y + 4 * s)
         y = y + 12 * s
         local half = (w - 8 * s) / 2

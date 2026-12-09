@@ -1,5 +1,5 @@
 -- The welcome card (mpv/scripts/side-panel/welcome.lua): shown when the player sits idle with no video, gone as a file
--- starts; its steps, the sample's, and what its buttons do. Over a stand-in for mpv. From the repository's folder:
+-- starts; its tiles, the Set up row and the links, and what they do. Over a stand-in for mpv. From the repository's folder:
 -- luajit tests/welcome_test.lua
 
 package.path = "mpv/scripts/side-panel/?.lua;" .. package.path
@@ -60,6 +60,21 @@ end
 local real_getenv = os.getenv
 os.getenv = function(k) if k == "HOME" then return tmp .. "/home" end return real_getenv(k) end
 
+-- Asynchronous runs (the file dialog, setup.sh): answered by reply(args) -> output, status
+local reply = function() return "", 0 end
+function mp.command_native_async(c, done)
+    run[#run + 1] = c.args
+    local out, status = reply(c.args)
+    done(true, { stdout = out, stderr = "", status = status })
+end
+local function ran(first, second)
+    for _, a in ipairs(run) do if a[1] == first and (second == nil or a[2] == second) then return a end end
+end
+
+-- The tour, as the sample tile finds it
+local armed = nil
+package.loaded.tour = { arm = function(path) armed = path end }
+
 local welcome = require 'welcome'
 
 -- Idle: shown after a moment, not at once (a video opened from Finder comes a moment after the app starts)
@@ -68,9 +83,10 @@ set("idle-active", true)
 check("not shown at once", not welcome.shown())
 fire()
 check("shown after a moment", welcome.shown() and has("Welcome to Action Footage Player"))
-check("the steps", has("Open a clip from your camera") and has("Before your next dive") and has("Tell us how it went"))
-check("Finder named on a Mac", has("Finder"))
-check("no sample step without a sample", not has("sample dive") and #welcome.steps() == 3)
+check("own clip tile", has("Open my own clip…") and has("drop a clip here") and has("copies keep the motion data"))
+check("links", has("Camera settings for your next dive") and has("Send feedback"))
+check("no sample tile without a sample", not has("Show me on a sample dive"))
+check("no Set up row without setup.sh", not has("Open my camera's clips here") and #run == 0)
 
 -- A file before the moment's up: never shown
 welcome.hide()
@@ -86,44 +102,81 @@ check("shown", welcome.shown())
 events["start-file"]()
 check("gone as a file starts", not welcome.shown() and drawn == "")
 
--- With the sample beside the plugins: its step, and the button copies it to Movies and shows it in Finder
+-- With the sample beside the plugins: its tile; pressed, it's copied to Movies, played here and the tour armed
 os.execute("mkdir -p '" .. tmp .. "/app/sample'")
 local f = io.open(tmp .. "/app/sample/" .. welcome.SAMPLE, "wb")
 f:write(string.rep("x", 5 * 1024 * 1024 + 7))
 f:close()
 welcome.show()
-check("sample step", has("No clip at hand? Try the sample dive") and has("Show the sample") and #welcome.steps() == 4)
-local function sample_detail()
-    for _, st in ipairs(welcome.steps()) do if st.button and st.button.id == "sample" then return st.detail end end
-end
-check("no compare line without its key", not sample_detail():find("as recorded.", 1, true))
-welcome.COMPARE_KEY = "C"
-check("compare line with its key", sample_detail():find("Hold C while it plays to see it as recorded.", 1, true) ~= nil)
-check("sample shown", welcome.show_sample())
+check("sample tile", has("Show me on a sample dive") and has("Half a minute of reef"))
+check("sample played", welcome.play_sample())
 local copied = tmp .. "/home/Movies/Action Footage Player/" .. welcome.SAMPLE
 local g = io.open(copied, "rb")
 check("copied whole", g and g:seek("end") == 5 * 1024 * 1024 + 7)
 if g then g:close() end
-local last = run[#run]
-check("shown in Finder", last[1] == "open" and last[2] == "-R" and last[3] == copied)
+check("loaded here", sent[#sent][1] == "loadfile" and sent[#sent][2] == copied and sent[#sent][3] == "replace")
+check("tour armed on it", armed == copied)
+check("not shown in Finder", not ran("open", "-R"))
 
--- The buttons: feedback goes to whoever handles afp-feedback; How opens the divers' page at the camera settings
-for _, st in ipairs(welcome.steps()) do
-    if st.button and st.button.id == "feedback" then st.button.cmd() end
-    if st.button and st.button.id == "how" then st.button.cmd() end
+-- Open my own clip: the system's file dialog, the clip picked loaded
+reply = function(args) if args[1] == "osascript" then return "/Volumes/CARD/DCIM/DJI_0001.MP4\n", 0 end return "", 0 end
+welcome.open_own()
+check("file dialog", ran("osascript") ~= nil and ran("osascript")[3]:find("choose file", 1, true) ~= nil)
+check("picked clip loaded", sent[#sent][1] == "loadfile" and sent[#sent][2] == "/Volumes/CARD/DCIM/DJI_0001.MP4")
+local n = #sent
+reply = function() return "", 1 end
+welcome.open_own()
+check("cancelled: nothing loaded", #sent == n)
+
+-- The links: the divers' page at the camera settings, feedback to whoever handles afp-feedback
+welcome.camera_settings()
+check("camera settings page", ran("open", "https://actionfootageplayer.ch/divers.html#setup") ~= nil)
+welcome.feedback()
+check("feedback message", sent[#sent][1] == "script-message" and sent[#sent][2] == "afp-feedback")
+
+-- The Mac app's setup.sh beside the plugins: the row, asked whether it's set already
+local setup = tmp .. "/app/setup.sh"
+local sf = io.open(setup, "w"); sf:write("#!/bin/sh\n"); sf:close()
+welcome.hide()
+reply = function(args) if args[2] == "is-default" then return "no\n", 0 end return "", 0 end
+welcome.show()
+check("asked is-default", ran(setup, "is-default") ~= nil and welcome.setup_state == "no")
+check("Set up row", has("Open my camera's clips here") and has("Double-click an MP4") and has("Set up"))
+-- Set up: setup.sh all; macOS's dialog still to confirm
+reply = function(args)
+    if args[2] == "all" then return "DJI's Rec.709 LUT: x\nActionFootagePlayer becomes the default app for MP4 videos once you confirm it in macOS's dialog\n", 0 end
+    return "", 0
 end
-check("feedback message", sent[#sent] and sent[#sent][1] == "script-message" and sent[#sent][2] == "afp-feedback")
-local opened = false
-for _, a in ipairs(run) do if a[1] == "open" and a[2] == "https://actionfootageplayer.ch/divers.html#setup" then opened = true end end
-check("How opens the divers' page", opened)
+welcome.set_up(welcome.render)
+check("ran setup all", ran(setup, "all") ~= nil)
+check("set, confirm in macOS", welcome.setup_state == "yes" and has("✓ Set") and has("Confirm it in macOS"))
+-- Asked again on another show: not (it's known)
+local runs = #run
+welcome.hide(); welcome.show()
+check("asked once", #run == runs)
+-- What went wrong, said under the row
+welcome.setup_state, welcome.setup_note = "no", nil
+reply = function(args)
+    if args[2] == "all" then return "Couldn't make ActionFootagePlayer the default app for MP4 videos\n", 1 end
+    return "", 0
+end
+welcome.set_up(welcome.render)
+check("failed, said", welcome.setup_state == "failed" and has("Couldn't make ActionFootagePlayer") and has("Set up"))
+-- Already the default when shown: set from the start
+package.loaded.welcome = nil
+reply = function(args) if args[2] == "is-default" then return "yes\n", 0 end return "", 0 end
+local w2 = require 'welcome'
+w2.show()
+check("already set", w2.setup_state == "yes" and w2.setup_button() == "✓ Set")
+w2.hide()
 
--- Windows: Explorer named, the sample to Videos
+-- Windows: the sample to Videos, no Set up row (its installer sets the app for MP4 videos)
 props.platform = "windows"
 package.loaded.welcome = nil
 check("Windows videos folder", (function()
     os.getenv = function(k) if k == "USERPROFILE" then return "C:\\Users\\a" end return real_getenv(k) end
     local w = require 'welcome'
-    return w.videos_dir() == "C:\\Users\\a\\Videos\\Action Footage Player"
+    return w.videos_dir() == "C:\\Users\\a\\Videos\\Action Footage Player" and w.setup_path() == nil
 end)())
 
 os.execute("rm -rf '" .. tmp .. "'")

@@ -1227,8 +1227,8 @@ as default), DJI's LUT and its shader (`dlogm/`), your own default preset if you
 ActionFootagePlayer is mpv itself, as an app of its own: the app's executable (`macos/player.sh`) starts the mpv it
 carries (`Contents/Helpers/`, or Homebrew's in an app built without it) with the plugins, as the app of the bundle (mpv's `MPVBUNDLE`), so it's ActionFootagePlayer in the Dock, with
 its icon, and gets the videos Finder opens with it. A video opened while one plays takes its place. mpv's own menu
-items still say mpv (About mpv, Quit mpv). The setup is offered from inside mpv (`macos/setup-offer.lua`), once
-it runs.
+items still say mpv (About mpv, Quit mpv). The setup is offered in the welcome card (its Set up row, `side-panel/welcome.lua`), not in a dialog;
+opened from the disk image before it ran, a dialog says to move the app to Applications first (`macos/setup-offer.lua`).
 
 ### Upgrading
 

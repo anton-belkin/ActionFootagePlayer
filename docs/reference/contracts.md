@@ -447,7 +447,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | footage_menu | `report` | `mpv/scripts/footage-menu/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 | footage_menu | `reveal` | `mpv/scripts/footage-menu/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 | footage_menu | `setup` | `mpv/scripts/footage-menu/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
-| gyroflow | `afp-compare` | `mpv/scripts/gyroflow/compare.lua` | `mpv/scripts/side-panel/simpleview.lua`, `tests/sidepanel_test.lua` |
+| gyroflow | `afp-compare` | `mpv/scripts/gyroflow/compare.lua` | `mpv/scripts/side-panel/simpleview.lua`, `mpv/scripts/side-panel/tour.lua`, `tests/sidepanel_test.lua`, `tests/tour_test.lua` |
 | gyroflow | `apply-view` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/workspace/viewsave.lua` |
 | gyroflow | `aspect` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/side-panel/main.lua`, `tests/sidepanel_test.lua` |
 | gyroflow | `assign-lens` | `mpv/scripts/gyroflow/measure.lua` | `tests/afp_motion_ipc.py` |
@@ -473,7 +473,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | gyroflow | `lens-estimate` | `mpv/scripts/gyroflow/measure.lua` | — |
 | gyroflow | `lens-find` | `mpv/scripts/gyroflow/measure.lua` | `tests/lens_dialog_ipc.py` |
 | gyroflow | `lens-forget` | `mpv/scripts/gyroflow/measure.lua` | `tests/lens_dialog_ipc.py` |
-| gyroflow | `lens-mode` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/simpleview.lua` |
+| gyroflow | `lens-mode` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/simpleview.lua`, `mpv/scripts/side-panel/tour.lua`, `tests/tour_test.lua` |
 | gyroflow | `lens-quick` | `mpv/scripts/gyroflow/measure.lua` | — |
 | gyroflow | `lens-try` | `mpv/scripts/gyroflow/measure.lua` | `tests/lens_dialog_ipc.py` |
 | gyroflow | `lens-use` | `mpv/scripts/gyroflow/measure.lua` | — |
@@ -494,7 +494,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | gyroflow | `reveal-last-export` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 | gyroflow | `rotate` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/side-panel/main.lua`, `mpv/scripts/workspace/viewsave.lua` |
 | gyroflow | `underwater` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simplehints.lua`, `mpv/scripts/side-panel/simpleview.lua` and 2 more |
-| gyroflow | `view` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleview.lua`, `tests/sidepanel_test.lua` |
+| gyroflow | `view` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleview.lua`, `mpv/scripts/side-panel/tour.lua` and 2 more |
 | highlights | `go` | `mpv/scripts/highlights/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 | highlights | `mark` | `mpv/scripts/highlights/main.lua` | `library/src/tests/live_e2e.rs` |
 | highlights | `notify-answer` | `mpv/scripts/side-panel/notify_client.lua` | — |
@@ -511,6 +511,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | side_panel | `popover` | `mpv/scripts/side-panel/main.lua` | `tests/lens_dialog_ipc.py` |
 | side_panel | `scrub` | `mpv/scripts/side-panel/main.lua` | — |
 | side_panel | `tab` | `mpv/scripts/side-panel/main.lua` | `mpv/scripts/workspace/common.lua`, `tests/afp_motion_ipc.py`, `tests/lens_dialog_ipc.py` |
+| side_panel | `tour` | `mpv/scripts/side-panel/tour.lua` | — |
 | side_panel | `welcome` | `mpv/scripts/side-panel/welcome.lua` | — |
 | view360 | `gesture` | `mpv/scripts/gyroflow/gestures.lua` | — |
 | view360 | `notify-answer` | `mpv/scripts/side-panel/notify_client.lua` | — |
@@ -566,7 +567,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | workspace | `view-revert` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/main.lua` |
 | workspace | `view-save` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 
-145 messages in 10 plugins. A message with no sender by name is sent by the panel's or menu's tables, a forwarding helper, or the Library's IPC with a computed name.
+146 messages in 10 plugins. A message with no sender by name is sent by the panel's or menu's tables, a forwarding helper, or the Library's IPC with a computed name.
 <!-- END GENERATED: script-messages -->
 ### user-data keys
 <!-- BEGIN GENERATED: user-data -->
@@ -625,14 +626,14 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | `dlogm/uw_ok` | `mpv/scripts/dlogm/main.lua` | `mpv/scripts/dlogm/uwcolor.lua` |
 | `footage_menu` | — | `mpv/scripts/side-panel/main.lua` |
 | `footage_menu/loaded` | `mpv/scripts/footage-menu/main.lua` | — |
-| `gyroflow` | — | `mpv/scripts/gyroflow/export.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/workspace/common.lua`, `mpv/scripts/workspace/main.lua` and 2 more |
+| `gyroflow` | — | `mpv/scripts/gyroflow/export.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/tour.lua`, `mpv/scripts/workspace/common.lua` and 3 more |
 | `gyroflow/ask_when_slow` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/aspect` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/available` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/chromatic` | `mpv/scripts/gyroflow/bundle.lua` | `mpv/scripts/gyroflow/export.lua` |
 | `gyroflow/chromatic_available` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/chromatic_skip` | `mpv/scripts/gyroflow/bundle.lua` | `mpv/scripts/gyroflow/export.lua` |
-| `gyroflow/compare` | `mpv/scripts/gyroflow/compare.lua` | `mpv/scripts/side-panel/simpleview.lua` |
+| `gyroflow/compare` | `mpv/scripts/gyroflow/compare.lua` | `mpv/scripts/side-panel/simpleview.lua`, `mpv/scripts/side-panel/tour.lua` |
 | `gyroflow/crop` | `mpv/scripts/gyroflow/crop.lua` | `mpv/scripts/gyroflow/denoise.lua`, `mpv/scripts/gyroflow/export.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/view360/main.lua` |
 | `gyroflow/defaults` | `mpv/scripts/gyroflow/bundle.lua` | `mpv/scripts/workspace/batch.lua`, `mpv/scripts/workspace/transform.lua` |
 | `gyroflow/denoise` | `mpv/scripts/gyroflow/bundle.lua` | — |
@@ -710,7 +711,7 @@ A key read with nothing listed as its writer is covered by a key above or below 
 | `AFP_360_WIDTH` | `vs-gyroflow/src/sphere360.rs` | `tools/sphere360/horizon.py` |
 | `AFP_ACTOR` | `library/src/journal.rs`, `mpv/scripts/workspace/journal.lua` | `tests/journal_mpv_test.sh`, `tests/journal_test.lua` |
 | `AFP_ARGS` | `tools/nas-helper/helper.py`, `tools/stream/afp_stream.py` | — |
-| `AFP_BATCH` | `library/src/batch.rs`, `library/src/main.rs`, `macos/player.sh`, `mpv/scripts/agent/main.lua` and 7 more | `tests/agent_test.lua` |
+| `AFP_BATCH` | `library/src/batch.rs`, `library/src/main.rs`, `macos/player.sh`, `mpv/scripts/agent/main.lua` and 8 more | `tests/agent_test.lua` |
 | `AFP_BIN` | `tools/nas-helper/helper.py`, `tools/stream/afp_stream.py` | — |
 | `AFP_BITRATE` | `tools/nas-helper/helper.py`, `tools/nas-helper/nas_settings.py`, `tools/stream/afp_stream.py` | — |
 | `AFP_CACHE` | `tools/nas-helper/helper.py`, `tools/stream/afp_stream.py` | — |
@@ -772,7 +773,6 @@ A key read with nothing listed as its writer is covered by a key above or below 
 | `AFP_RAW_OUT` | — | `tools/edgefill/afpchain.c`, `tools/edgefill/clip.sh`, `tools/edgefill/synth/run.py` |
 | `AFP_READ_MBPS` | `vs-gyroflow/src/prefetch.rs` | `tests/gpu_ahead_e2e.py` |
 | `AFP_SEGMENT` | `tools/nas-helper/helper.py`, `tools/nas-helper/nas_settings.py`, `tools/stream/afp_stream.py` | — |
-| `AFP_SETUP_MOVE` | `macos/player.sh`, `macos/setup-offer.lua` | — |
 | `AFP_SHARES` | `mpv/scripts/workspace/places.lua`, `tools/nas-helper/helper.py`, `tools/nas-helper/nas_settings.py` | — |
 | `AFP_SHOW` | — | `vs-gyroflow/tests/plain_lens.rs` |
 | `AFP_STREAM` | `tools/nas-helper/compose.yaml`, `tools/nas-helper/helper.py`, `tools/nas-helper/nas_settings.py` | — |
@@ -785,7 +785,7 @@ A key read with nothing listed as its writer is covered by a key above or below 
 | `AFP_VERSION` | `.github/workflows/release.yml`, `tools/nas-helper/compose.yaml` | — |
 | `AFP_WARP_TEMPLATE` | `vs-gyroflow/src/gpu_table.rs` | — |
 
-82 variables, found by name in code and comments (not docs/). Not variables: `AFP_NS`, an XML namespace constant (albums.rs); `AFP_RPU`, the afp-rpu path in dlogm/main.lua.
+81 variables, found by name in code and comments (not docs/). Not variables: `AFP_NS`, an XML namespace constant (albums.rs); `AFP_RPU`, the afp-rpu path in dlogm/main.lua.
 <!-- END GENERATED: env -->
 ### The settings' keys
 <!-- BEGIN GENERATED: settings-json -->

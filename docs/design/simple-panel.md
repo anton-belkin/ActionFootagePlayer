@@ -1,6 +1,6 @@
 # The Simple panel and the first run
 
-**Status:** agreed with Anton 2026-12-09; steps 1–5 built (#371, #372, #373, #374 and the quality steps' PR), the rest not yet. Prototype and the full tables: https://claude.ai/artifact/U9iEpfoCzaqY4BifrmpTgr
+**Status:** agreed with Anton 2026-12-09; steps 1–6 built (#371, #372, #373, #374, #375 and the welcome PR). Prototype and the full tables: https://claude.ai/artifact/U9iEpfoCzaqY4BifrmpTgr
 (v6). Build order and PRs at the end.
 
 The side panel gets a second mode, **Simple**, open by default; **All settings ›** switches to today's tabs. It is
@@ -163,4 +163,27 @@ gives hints, one at a time:
    - **"Step down?"** (quality.lua): frames dropping for more than 2 s at a step with one below it brings a card over
      the video: *Step down to Fast* · *Keep playing* · *Don't ask again*. Playback goes on. Off the steps, or without
      the side panel, the old list is shown with playback paused.
-6. **Welcome v2** on #358 and the tour.
+6. **Welcome v2 and the tour** (built, on #358). `side-panel/welcome.lua`: one card in the window when nothing plays,
+   no system dialog:
+
+   - two tiles: *Show me on a sample dive* (when the app carries the sample: copied to Movies › Action Footage Player,
+     played here at once, the tour started on it) and *Open my own clip…* (the system's file dialog; dropping a clip
+     on the window works as before);
+   - the row *Open my camera's clips here* with **Set up** (Mac app only): `setup.sh all` run from the card; whether
+     it's set already is asked of `setup.sh is-default` (read-only), so the row says **✓ Set**; what went wrong is said
+     under it. The first-launch setup dialog is gone: `setup-offer.lua` now only says to move the app out of the
+     disk image;
+   - links: *Camera settings for your next dive* (the divers' page), *Send feedback*.
+
+   `side-panel/tour.lua`: the sample loops, the panel opens on Simple, the clip is shown as recorded (colour and lens
+   on, stabilization and denoise off), and a coach card at the video's bottom left takes it in 7 steps, the part of
+   the panel each is about outlined (simpleview's `tour_hl`): turn the player on, press Stabilization, press Denoise
+   (these wait for the switch, then go on 0.9 s later), Stronger, the lights, Quality, your own dives (Set up again,
+   Done, Camera settings, Send feedback). *Skip the tour* and *Done* leave every switch on.
+
+   The panel shows by default now (`side_panel.conf` `shown=yes`), and Tab or × is remembered
+   (`~~state/afp-panel`).
+
+   **Open:** the sample's ISO is 236–400, under the Action 6 placeholder threshold (800), so its Denoise row says
+   "not needed" while steps 3–4 say the water is grainy. Either the threshold for under water comes down, or those
+   steps are reworded.

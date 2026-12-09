@@ -503,7 +503,7 @@ Read/written by `workspace/batch.lua` (and `renders.lua` `render_moments`) and `
   lens under water for a source that doesn't say, yes, no or auto). The Library reads it for a render's
   recipe (`renders.rs` `player_defaults`; `AFL_PLAYER_DEFAULTS` overrides), else works the defaults out of
   `gyroflow.conf` as the player would (`defaults_of`; shared cases `tests/gyroflow_conf_cases.json`).
-- **`setup-offered`:** an empty marker in `<player data>/` once the setup offer was answered (`macos/setup-offer.lua`) or the setup ran (`macos/setup.sh`); not written while the app runs from its disk image (`macos/player.sh`, `AFP_SETUP_MOVE`).
+- **`setup-offered`:** an empty marker in `<player data>/` once the setup ran (`macos/setup.sh`, from the welcome card's Set up or the menu's Set up again…; an older app also wrote it when its setup dialog was answered). Without it, `macos/player.sh` shows the move-to-Applications dialog when the app runs from its disk image (`macos/setup-offer.lua`), and DJI's LUT isn't fetched in the background.
 
 ## LUTs and looks
 

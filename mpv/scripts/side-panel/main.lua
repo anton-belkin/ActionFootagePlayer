@@ -16,7 +16,8 @@
 --   F8     playlist   the Playlist part (mpv's own F8 shows the playlist as text)
 --
 -- Options (~~/script-opts/side_panel.conf):
---   shown=no         the rail shows when the player starts (off: the video alone, Tab shows the panel)
+--   shown=yes        the panel shows when the player starts (no: the video alone, Tab shows the panel). Once Tab or ×
+--                    has shown or hidden it, that's remembered (~~state/afp-panel: shown or hidden) and wins
 --   open=yes         and the panel beside it
 --   tab=project      the part it opens on: project, clip, look, stabilization, quality, telemetry, dv, view360, support
 --
@@ -53,7 +54,7 @@ local lensdlg = require 'lensdialog'
 -- The usage trace's part here (docs/design/usage-trace.md): the tab shown, and "Something's wrong here" (Alt+b, the flag)
 local trace = require('trace').install(mp, J, notify)
 
-local o = { shown = false, open = true, tab = "simple" }
+local o = { shown = true, open = true, tab = "simple" }
 options.read_options(o, "side_panel")
 
 local C = ui.C
@@ -86,6 +87,23 @@ local FIELDS = { { "depth", "Depth" }, { "water", "In or out of water" }, { "pre
 -- The parts' names before (side_panel.conf's tab=, the other plugins' messages)
 local RENAMED = { clip = "source", stabilization = "transform", look = "output" }
 local shown, open, tab = o.shown, o.open, RENAMED[o.tab] or o.tab
+-- Shown or hidden as it was left (Tab, ×): ~~state/afp-panel says "shown" or "hidden"
+local PANEL_STATE = mp.command_native({ "expand-path", "~~state/afp-panel" })
+do
+    local f = PANEL_STATE and io.open(PANEL_STATE, "r")
+    if f then
+        local said = (f:read("*l") or ""):match("^%s*(%a+)")
+        f:close()
+        if said == "shown" then shown = true elseif said == "hidden" then shown = false end
+    end
+end
+-- The Library's tasks (AFP_BATCH) have no window to show it in
+if (os.getenv("AFP_BATCH") or "") ~= "" then shown = false end
+local function remember_shown()
+    if not PANEL_STATE or PANEL_STATE == "" then return end
+    local f = io.open(PANEL_STATE, "w")
+    if f then f:write(shown and "shown\n" or "hidden\n"); f:close() end
+end
 local scroll = {}
 local hover, hits = nil, {}
 -- The list open over the panel (its id: "export", a drop-down's), or nil; set_popover opens or closes it (defined with
@@ -1842,7 +1860,7 @@ local simple_closed -- the mouse let go once it's closed (capture, further down)
 local redraw_panel -- update, further down
 local simple = require('simpleview').new({
     state = state,
-    close = function() shown = false; simple_closed() end,
+    close = function() shown = false; remember_shown(); simple_closed() end,
     open_lens = function() lensdlg.open(); set_popover(lensdlg.ID) end,
     choose = function(name) tab, open = name, true end,
     passport = function() return passport(state("dlogm"), state("gyroflow"), state("dji_telemetry"), nil) end,
@@ -1861,6 +1879,15 @@ local hints = require('simplehints').new({
         mp.add_timeout(simple.LIT_FOR + 0.05, function() redraw_panel() end)
     end,
     state_file = mp.command_native({ "expand-path", "~~state/afp-simple-hints.json" }),
+})
+-- The tour over the sample dive (tour.lua; the welcome card's sample tile starts it): the panel kept open on Simple,
+-- the part each step is about outlined
+require('tour').init({
+    facts = function() return simple.facts() end,
+    open_panel = function() tab, open, shown = "simple", true, true end,
+    highlight = function(what) simple.tour_hl = what end,
+    open_row = function(a) if a then simple.open_row = a end end,
+    redraw = function() redraw_panel() end,
 })
 -- Each part's "these as the defaults" (Transform has its own, Use as default)
 local REMEMBER = { output = "script-message-to dlogm remember", quality = "script-message-to gyroflow remember-quality",
@@ -2333,6 +2360,7 @@ mp.register_event("playback-restart", function() render_bar() end)
 mp.add_key_binding("TAB", "toggle", function()
     shown = not shown
     if shown then open = true end
+    remember_shown()
     capture(false)
     update()
 end)
@@ -2397,6 +2425,10 @@ mp.register_script_message("dump", function(path, w, h, s, mx, my, hovered, prev
     -- The welcome card under them, when it shows (welcome.lua)
     if package.loaded.welcome.shown() then
         for _, e in ipairs(package.loaded.welcome.draw(w, h, area).events) do u.events[#u.events + 1] = e end
+    end
+    -- The tour's card, when it runs (tour.lua)
+    if package.loaded.tour.active() then
+        for _, e in ipairs(package.loaded.tour.draw(w, h, area).events) do u.events[#u.events + 1] = e end
     end
     for _, e in ipairs(notify.draw(w, h, area).events) do u.events[#u.events + 1] = e end
     local f = io.open(path, "w")
