@@ -34,7 +34,13 @@ function mp.set_property_native(name, v)
 end
 mp.set_property_number = mp.set_property_native
 function mp.observe_property(name, _, fn) table.insert(observers, { name = name, fn = fn }) end
-function mp.register_event(name, fn) events[name] = fn end
+-- Each event's handlers, all of them (the panel and its hints both hear file-loaded)
+local handlers = {}
+function mp.register_event(name, fn)
+    handlers[name] = handlers[name] or {}
+    table.insert(handlers[name], fn)
+    events[name] = function(...) for _, f in ipairs(handlers[name]) do f(...) end end
+end
 function mp.register_script_message(name, fn) messages[name] = fn end
 function mp.add_key_binding(key, name, fn) bindings[name] = { key = key, fn = fn } end
 function mp.add_forced_key_binding(key, name, fn) bindings[name] = { key = key, fn = fn, forced = true } end
@@ -638,6 +644,71 @@ panel = nil
 bindings.toggle.fn()
 redraw()
 expect("simple: Tab opens it again", find("simple:close") ~= nil, true)
+
+-- The hints over the video (simplehints.lua): a GoPro clip nobody has answered, the panel on another part
+local notify = require 'notify'
+local function hint() for _, c in ipairs(notify.state().cards) do if c.id == "simple:hint" then return c end end end
+-- Drawn again as a property changes (redraw() is a new file, which the hints start over with)
+local function refresh() mp.set_property_native("pause", true) end
+-- An answer as a click on the card's button gives it (× is "close")
+local function answer(button, checked)
+    local c = hint()
+    if c.check and c.check.on ~= checked then c.check.on = checked end
+    local id = button == "close" and ("hint-x:" .. c.id) or ("hint-b:" .. c.id .. ":" .. button)
+    for _, t in ipairs(notify.draw(1280, 800).hits) do if t.id == id then return t.cmd() end end
+    error("no " .. id)
+end
+mp.set_property_native("user-data/gyroflow", { available = true, motion = true, kind = "default", view = "normal", level = "medium",
+    lens_mode = "corrected", filter = "stabilized", underwater = "yes", water = false, in_camera = "HyperSmooth", denoise = false,
+    chromatic = false, chromatic_available = true, optical = false, unstabilized = false })
+mp.set_property_native("user-data/dji_telemetry", { available = false, iso = false, water = "unknown" })
+mp.set_property_native("user-data/dlogm", { log = false, curve = "", hdr = "", look = "" })
+mp.set_property_native("user-data/workspace", { path = "/footage/DJI_0001.MP4", input = {}, folder = {} })
+mp.set_property_native("user-data/afp/photo", false)
+messages.tab("output")
+now = 100
+events["file-loaded"]()
+expect("hints: none before the plugins have said", hint(), nil)
+now = 102
+refresh()
+expect("hints: the water question", hint() and hint().title, "Under water, behind a flat port?")
+expect("hints: remember for the folder, ticked", hint() and hint().check.on, true)
+messages.tab("simple")
+expect("hints: none while Simple is open (it asks there)", hint(), nil)
+messages.tab("output")
+expect("hints: back with the panel on another part", hint() ~= nil, true)
+answer("yes", true)
+expect("hints: Yes kept for the folder", ran_has("script-message-to workspace folder-set underwater yes"), true)
+expect("hints: …and for the clip", ran_has("script-message-to workspace input-keep underwater yes"), true)
+-- Answered: the lens isn't known any more, so what's missing is said as a gain
+mp.set_property_native("user-data/workspace", { path = "/footage/DJI_0001.MP4", input = { underwater = "yes" }, folder = { underwater = "yes" } })
+mp.set_property_native("user-data/gyroflow", { available = false, motion = false, kind = "", view = "normal", lens_mode = "corrected",
+    underwater = "yes", water = false, in_camera = false, denoise = false, optical = false, unstabilized = false })
+refresh()
+expect("hints: this clip can be improved", hint() and hint().title, "This clip can be improved")
+expect("hints: …a gain", hint() and hint().detail:find("Straighter", 1, true) ~= nil, true)
+answer("details", false)
+expect("hints: Details opens Simple", find("simple:close") ~= nil, true)
+expect("hints: …with Input data open", find("simple:lens") ~= nil, true)
+messages.tab("output")
+expect("hints: ignored for this clip", hint(), nil)
+-- A camera that records the water: no question while its telemetry hasn't said; asked once it says out of water
+mp.set_property_native("user-data/workspace", { path = "/footage/DJI_0001.MP4", input = {}, folder = {} })
+mp.set_property_native("user-data/gyroflow", { available = true, motion = true, kind = "default", view = "normal", lens_mode = "corrected",
+    filter = "stabilized", underwater = "auto", water = true, in_camera = "", denoise = false, optical = false, unstabilized = false })
+events["file-loaded"]()
+now = 110
+refresh()
+expect("hints: Action 6, telemetry not read yet", hint(), nil)
+mp.set_property_native("user-data/dji_telemetry", { available = true, iso = false, water = "out" })
+refresh()
+expect("hints: Action 6 out of water: in a housing?", hint() and hint().title, "Under water, behind a flat port?")
+answer("never", true)
+expect("hints: never again", hint(), nil)
+events["file-loaded"]()
+now = 120
+refresh()
+expect("hints: …for the next clip too", hint(), nil)
 
 print(("%d checks, %d failed"):format(checks, failures))
 os.exit(failures == 0 and 0 or 1)

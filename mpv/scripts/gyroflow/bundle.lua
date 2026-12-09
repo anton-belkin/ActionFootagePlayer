@@ -166,7 +166,12 @@ local function clip_settings(source)
         local own = (UNDERWATER_LABELS[i.underwater] and i.underwater ~= "project") and i.underwater or nil
         local f = folder().underwater
         local by_folder = not (source and source.water) and (f == "yes" or f == "no") and f or nil
-        S.underwater = own or by_folder or default_underwater
+        -- Nobody said, and the camera doesn't record the water: an action camera (its motion recorded, or its own
+        -- stabilization known) plays as under water, the Simple panel's hint asking (docs/design/simple-panel.md,
+        -- built for divers); gyroflow.conf's underwater=no or yes still decides where it's set
+        local unanswered = default_underwater == "auto" and source and not source.water
+                           and (source.kind ~= "lens" or source.in_camera ~= nil) and "yes" or nil
+        S.underwater = own or by_folder or unanswered or default_underwater
     end
     S.underwater_back = S.underwater ~= "no" and S.underwater or (has_project(source) and "project" or "auto")
 end

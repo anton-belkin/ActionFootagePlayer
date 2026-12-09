@@ -1835,6 +1835,7 @@ local PARTS = { project = project_part, playlist = playlist_part, source = sourc
                 view360 = view360_part }
 -- The Simple part (simpleview.lua, docs/design/simple-panel.md): × closes the whole panel, Tab opens it again
 local simple_closed -- the mouse let go once it's closed (capture, further down)
+local redraw_panel -- update, further down
 local simple = require('simpleview').new({
     state = state,
     close = function() shown = false; simple_closed() end,
@@ -1844,6 +1845,19 @@ local simple = require('simpleview').new({
     curve_name = function(id) return CURVE_NAMES[id] end,
 })
 PARTS.simple = simple.part
+-- Its hints over the video (simplehints.lua): the panel opened by them on Simple, what they ask about lit
+local hints = require('simplehints').new({
+    notify = notify,
+    facts = function() return simple.facts() end,
+    panel_open = function() return shown and open and tab == "simple" end,
+    open_panel = function(what)
+        tab, open, shown = "simple", true, true
+        simple.light_up(what)
+        redraw_panel()
+        mp.add_timeout(simple.LIT_FOR + 0.05, function() redraw_panel() end)
+    end,
+    state_file = mp.command_native({ "expand-path", "~~state/afp-simple-hints.json" }),
+})
 -- Each part's "these as the defaults" (Transform has its own, Use as default)
 local REMEMBER = { output = "script-message-to dlogm remember", quality = "script-message-to gyroflow remember-quality",
                    telemetry = "script-message-to dji_telemetry remember" }
@@ -2103,6 +2117,7 @@ local function render()
     mp.set_property_number("video-margin-ratio-right", d.w > 0 and width(s) / d.w or 0)
     render_bar()
     notify.set_panel_open(shown and open)
+    hints.update()
     trace.tab(shown and (open and tab or "closed") or "hidden")
 end
 
@@ -2124,6 +2139,7 @@ if mp.get_property_native("osc") then
 end
 
 local update = render
+redraw_panel = function() update() end
 redraw_flat = update
 
 -- The mouse: clicks and the wheel are the panel's and the bar's while it's over them, the player's elsewhere

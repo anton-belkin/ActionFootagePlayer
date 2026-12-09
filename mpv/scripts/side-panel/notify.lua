@@ -8,6 +8,11 @@
 --                           or none: one that moves, with the time so far), done (a tick, a few seconds), error
 --                           (stays until it's clicked or Esc), info (a short note, `seconds`), hide (the card goes)
 --                     quiet: a note the panel shows anyway (a key's toggle): none while the panel is open
+--                     hint: a question or a suggestion that stays until it's answered: buttons { { id, label,
+--                           primary, link } } (a link: small, at the left), check { label, on } (a box ticked by a
+--                           click), × at the top right. An answer (a button, or "close" for ×) hides it and goes back
+--                           with the box's state: to on_answer(button, checked) in this script (the Simple panel's
+--                           hints), else as `script-message-to <reply> notify-answer {id, button, checked}`
 --   ask <json>      the dialog: { id, reply, title, subtitle, value, suggestion, names, ok, ok_typed, placeholder }
 --                     answered with `script-message-to <reply> notify-answer <json>`, { id, text, cancelled }:
 --                     text is what was typed, trimmed ("" when nothing was: the asker takes its suggestion)
@@ -117,16 +122,70 @@ local function measure(c, w, s)
             for _, l in ipairs(ui.wrap(para, inner, 12, s)) do lines[#lines + 1] = l end
         end
     end
-    local max = c.kind == "error" and 5 or 2
+    local max = c.kind == "error" and 5 or c.kind == "hint" and 7 or 2
     while #lines > max do table.remove(lines) end
     local h = 40 + 16 * #lines
+    if c.kind == "hint" then return (h + (c.check and 26 or 0) + 40) * s, lines end
     if c.kind == "working" or c.kind == "done" then h = h + 12 end
     if c.kind == "error" then h = h + 18 end
     if #lines == 0 and c.kind == "info" then h = 38 end
     return h * s, lines
 end
 
+local answer_hint -- forward
+
+-- A hint: the card's place taken first (its buttons' over it win), then its words, the box and the buttons
+local function draw_hint(u, c, x, y, w)
+    local s = u.s
+    local h, lines = measure(c, w, s)
+    u:hit(x, y, w, h, c, function() end)
+    u:box(x + 1 * s, y + 3 * s, w, h, 12, "000000", { alpha = "A0" })
+    u:box(x, y, w, h, 12, C.panel, { border = 1 * s, border_color = C.accent, alpha = "08" })
+    local tx, ty = x + 16 * s, y + 20 * s
+    u:text(tx, ty, fit(c.title or "", w - 54 * s, 13, s, true), { size = 13, bold = true })
+    local xid = "hint-x:" .. c.id
+    u:text(x + w - 18 * s, ty, "×", { align = 5, size = 16, color = hover == xid and C.text or C.dim })
+    u:hit(x + w - 32 * s, y + 6 * s, 28 * s, 28 * s, xid, function() answer_hint(c, "close") end)
+    local yy = y + 38 * s
+    for _, l in ipairs(lines) do
+        u:text(tx, yy, l, { size = 12, color = C.label })
+        yy = yy + 16 * s
+    end
+    if c.check then
+        local cid = "hint-check:" .. c.id
+        local bs = 14 * s
+        local cy = yy + 4 * s
+        u:box(tx, cy - bs / 2, bs, bs, 3, c.check.on and C.accent or C.field, { border = 1 * s, border_color = c.check.on and C.accent or C.line })
+        if c.check.on then u:text(tx + bs / 2, cy, "✓", { align = 5, size = 10, bold = true, color = C.knob }) end
+        u:text(tx + bs + 8 * s, cy, c.check.label or "", { size = 12, color = hover == cid and C.text or C.label })
+        u:hit(tx - 4 * s, cy - 11 * s, bs + 16 * s + ui.text_width(c.check.label or "", 12, s), 22 * s, cid,
+              function() c.check.on = not c.check.on end)
+        yy = yy + 26 * s
+    end
+    -- The buttons from the right, the links from the left
+    local by = yy + 2 * s
+    local bx, lx = x + w - 14 * s, tx
+    u.hover = hover
+    for _, b in ipairs(c.buttons or {}) do
+        local bid = "hint-b:" .. c.id .. ":" .. tostring(b.id)
+        local function go() answer_hint(c, b.id) end
+        if b.link then
+            local lw = ui.text_width(b.label, 11.5, s)
+            u:text(lx, by + 14 * s, b.label, { size = 11.5, color = hover == bid and C.text or C.dim })
+            u:hit(lx - 3 * s, by, lw + 6 * s, 28 * s, bid, go)
+            lx = lx + lw + 14 * s
+        else
+            local bw = math.max(56 * s, ui.text_width(b.label, 12, s, b.primary) + 24 * s)
+            bx = bx - bw
+            u:button(bx, bw, by, bid, b.label, go, { primary = b.primary })
+            bx = bx - 6 * s
+        end
+    end
+    return h
+end
+
 local function draw_card(u, c, x, y, w, phase)
+    if c.kind == "hint" then return draw_hint(u, c, x, y, w) end
     local s = u.s
     local h, lines = measure(c, w, s)
     u:box(x + 1 * s, y + 3 * s, w, h, 12, "000000", { alpha = "A0" })
@@ -422,9 +481,14 @@ function M.notify(t)
     local c = at and cards[at] or { id = id or ("card" .. tostring(now())), started = now() }
     if c.kind ~= "working" and t.kind == "working" then c.started = now() end
     local kind = t.kind
-    if kind ~= "working" and kind ~= "done" and kind ~= "error" then kind = "info" end
+    if kind ~= "working" and kind ~= "done" and kind ~= "error" and kind ~= "hint" then kind = "info" end
     c.kind = kind
     c.title, c.detail, c.right, c.quiet = t.title, t.detail, t.right, t.quiet == true
+    if kind == "hint" then
+        c.buttons = type(t.buttons) == "table" and t.buttons or {}
+        c.check = type(t.check) == "table" and { label = t.check.label, on = t.check.on == true } or nil
+        c.on_answer, c.reply = type(t.on_answer) == "function" and t.on_answer or nil, t.reply
+    end
     c.share = tonumber(t.share)
     if c.kind == "done" then c.till = now() + (tonumber(t.seconds) or DONE_SECONDS)
     elseif c.kind == "info" then c.till = now() + math.max(1.5, tonumber(t.seconds) or INFO_SECONDS)
@@ -449,6 +513,17 @@ end
 
 function M.hide(id)
     M.notify({ id = id, kind = "hide" })
+end
+
+-- A hint answered: it goes, and the answer goes back to whoever asked
+answer_hint = function(c, button)
+    local checked = c.check and c.check.on or false
+    M.hide(c.id)
+    journal_note("hint", { n = c.title, button = button, checked = checked or nil })
+    if c.on_answer then c.on_answer(button, checked)
+    elseif c.reply then
+        mp.commandv("script-message-to", c.reply, "notify-answer", utils.format_json({ id = c.id, button = button, checked = checked }))
+    end
 end
 
 -- The panel open: the quiet notes aren't shown (the panel shows what they'd say)

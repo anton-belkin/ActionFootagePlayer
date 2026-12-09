@@ -1,6 +1,6 @@
 # The Simple panel and the first run
 
-**Status:** agreed with Anton 2026-12-09; steps 1 and 2 built (PRs #371 and the Simple view's), the rest not yet. Prototype and the full tables: https://claude.ai/artifact/U9iEpfoCzaqY4BifrmpTgr
+**Status:** agreed with Anton 2026-12-09; steps 1–3 built (#371, #372 and the hints' PR), the rest not yet. Prototype and the full tables: https://claude.ai/artifact/U9iEpfoCzaqY4BifrmpTgr
 (v6). Build order and PRs at the end.
 
 The side panel gets a second mode, **Simple**, open by default; **All settings ›** switches to today's tabs. It is
@@ -121,7 +121,13 @@ gives hints, one at a time:
    four rows with their switches. `user-data/dji_telemetry/water` (in/out/unknown, seen while playing) answers Auto.
    Until step 3's hints ask, an unanswered clip plays as it did (above water where the camera doesn't say), and the
    panel says so. Not yet: Quality steps (5), Export's Whole clip · A part, the Colour row's HDR · SDR.
-3. **Hint cards:** buttons and a checkbox in notify.lua; the two hints.
+3. **Hint cards** (built): notify.lua's `hint` kind (buttons, links, a box, ×, the answer back to the asker);
+   `side-panel/simplehints.lua` shows the two hints, one at a time, 1.5 s after a clip opens, none while Simple is
+   open or for a photo; a camera that records the water is heard first (its telemetry), asked only once it says
+   "out of water". × and Ignore hold for the clip this session; Don't ask again on this computer
+   (`~~state/afp-simple-hints.json`). With the hints, an unanswered clip from an action camera (motion recorded or its
+   own stabilization known; not a drone) **plays as under water** (gyroflow bundle.lua), where gyroflow.conf leaves
+   `underwater=auto`. gyroflow-export's Auto (the Library's renders) still keeps the preset's for unanswered clips.
 4. **Behaviour:** in-camera stabilization kept in air by default (HERO12/13 too); lens correction alone for clips
    the camera steadied behind a flat port; denoise without motion data for them (⚠ check first).
 5. **Quality steps** and "Step down?".

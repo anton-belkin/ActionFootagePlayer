@@ -15,6 +15,7 @@ not (Anton didn't want progress drawn on the panel's buttons).
 | done | a green tick, a full green bar | 3 s (an export 5 s); a click closes it |
 | error | red, the reason under it | until it's clicked or Esc |
 | info | a short line (a key's toggle, "Renamed to …", "Mark the part first") | 1.5–4 s; the ones of 2 s or less (what the panel shows anyway) not while the panel is open |
+| hint | an accent border; buttons at the right, small links at the left, a box to tick, × (the Simple panel's hints, docs/design/simple-panel.md) | until it's answered: the answer goes back to whoever asked, with the box's state |
 
 Cards stack (at most four shown), and nothing wipes another: each has an id, and only the same id changes it.
 

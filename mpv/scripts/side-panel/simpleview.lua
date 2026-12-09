@@ -18,7 +18,13 @@ M.LAMP = { on = "6ACB4F", warn = "3BC6F5", lim = "0B9EF5", nn = "9AB58F", off = 
 local AMBER = "0B9EF5"
 
 function M.new(env)
-    local v = { open_row = nil, input_open = false }
+    local v = { open_row = nil, input_open = false, lit = nil, LIT_FOR = 4 }
+    -- What a hint opened the panel for ("water": the question, "input": Input data, opened), lit for a few seconds
+    function v.light_up(what)
+        v.lit = { what = what, till = mp.get_time() + v.LIT_FOR }
+        if what == "input" then v.input_open = true end
+    end
+    local function lit(what) return v.lit and v.lit.what == what and mp.get_time() < v.lit.till end
     local function st(name) local t = env.state(name); return type(t) == "table" and t or {} end
 
     -- What the model needs, from the plugins' user-data
@@ -152,7 +158,7 @@ function M.new(env)
         end
         y = y + 6 * s
         -- The block's card, drawn last once its height is known, put under what's drawn in it
-        u:box(x, top, w, y - top, 10, C.card, { border = 1 * s, border_color = ask and AMBER or C.line })
+        u:box(x, top, w, y - top, 10, C.card, { border = (lit("water") and 2 or 1) * s, border_color = lit("water") and C.accent or ask and AMBER or C.line })
         table.insert(u.events, h0 + 1, table.remove(u.events))
         return y
     end
@@ -163,7 +169,8 @@ function M.new(env)
         local items, green = model.input(f)
         local id = "simple:input"
         local h = 34 * s
-        if u:hovered(id) then u:box(x - 6 * s, y, w + 12 * s, h, 6, C.card) end
+        if lit("input") then u:box(x - 6 * s, y, w + 12 * s, h, 6, C.card, { border = 2 * s, border_color = C.accent })
+        elseif u:hovered(id) then u:box(x - 6 * s, y, w + 12 * s, h, 6, C.card) end
         lamp(u, x + 5 * s, y + h / 2, green and "on" or "warn")
         u:text(x + 18 * s, y + h / 2, "Input data", { size = 13, bold = true })
         u:text(x + w - 18 * s, y + h / 2, green and "Enough" or "Something's missing", { size = 12, align = 6, color = green and C.dim or M.LAMP.warn })
