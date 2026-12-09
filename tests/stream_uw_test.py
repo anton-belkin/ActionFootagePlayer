@@ -192,9 +192,10 @@ class Stream(unittest.TestCase):
             for x in self.render(args_of(), look=look)[1].args:
                 if x.startswith("-") and len(x) > 1 and not re.match(r"^-?\d", x):
                     self.assertIn(x, takes, f"afp-render doesn't take {x}")
-        # afp-render sets the parameters the shader has
+        # afp-render sets the shader's uw_* numbers, afp-uw's per frame (afp_recorded, the player's as-recorded switch
+        # for h, stays at its default 0: the stream never shows a clip as recorded)
         with open(os.path.join(ROOT, "shaders", "underwater_hlg.glsl")) as f:
-            params = re.findall(r"^//!PARAM (\w+)", f.read(), re.M)
+            params = re.findall(r"^//!PARAM (uw_\w+)", f.read(), re.M)
         m = re.search(r"UW_PARAMS\[6\] = \{([^}]*)\}", src)
         self.assertEqual(re.findall(r'"(\w+)"', m.group(1)), params)
 
