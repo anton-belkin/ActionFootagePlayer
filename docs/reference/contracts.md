@@ -504,7 +504,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | side_panel | `ask` | `mpv/scripts/side-panel/notify.lua` | `mpv/scripts/side-panel/notify_client.lua` |
 | side_panel | `bar` | `mpv/scripts/side-panel/main.lua` | `mpv/scripts/agent/main.lua` |
 | side_panel | `dump` | `mpv/scripts/side-panel/main.lua` | `tests/afp_motion_ipc.py`, `tests/lens_dialog_ipc.py`, `tests/scrub_ipc.py` |
-| side_panel | `notify` | `mpv/scripts/side-panel/notify.lua` | `mpv/scripts/side-panel/notify_client.lua` |
+| side_panel | `notify` | `mpv/scripts/side-panel/notify.lua` | `mpv/scripts/side-panel/notify_client.lua`, `mpv/scripts/side-panel/tour.lua` |
 | side_panel | `notify-answer` | `mpv/scripts/side-panel/trace.lua` | — |
 | side_panel | `part-a` | `mpv/scripts/side-panel/main.lua` | `mpv/scripts/side-panel/main.lua` |
 | side_panel | `part-b` | `mpv/scripts/side-panel/main.lua` | `mpv/scripts/side-panel/main.lua` |
