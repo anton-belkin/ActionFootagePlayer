@@ -52,8 +52,8 @@
 -- first Dolby Vision in HDR with the app's mpv, the hdr look without it), on an SDR screen in the SDR look last chosen
 -- (at first Dolby Vision as macOS shows it with the app's mpv, mpv's tone mapping without it).
 -- Choosing a look (Ctrl+s, Ctrl+h, the menu) makes it what files start in on that kind of screen, for the rest of the
--- session; an SDR look chosen on either becomes the SDR screen's. `remember` keeps both in dlogm.conf. A file keeps
--- its look when its window goes to a screen of the other kind.
+-- session; an SDR look chosen on either becomes the SDR screen's. `remember` keeps both in dlogm.conf. A file goes to
+-- that screen's look when its window goes to a screen of the other kind, unless its look was chosen by hand.
 --
 -- Keys (rebind with `<key> script-binding dlogm/<name>` in input.conf):
 --   Ctrl+s  sdr    the next look this file has: hdr, Dolby Vision in HDR and in SDR, mpv's tone mapping, NBCU's and the
@@ -866,8 +866,11 @@ local function next_curve()
     end
 end
 
--- The window on another screen: the file keeps its look (only what the panel says about the screen changes); a
--- screen macOS hasn't been asked about yet (just connected) is asked about first
+-- The window on a screen of the other kind: the file takes that screen's look (an SDR screen's DV SDR becomes Dolby
+-- Vision in HDR on an HDR one), unless a look or curve was chosen for it by hand (Ctrl+s, Ctrl+h, L, the menu): that
+-- one stays, and only what the panel says about the screen changes. (Until 2026-12-10 every file kept its look:
+-- Anton dragged the window to his HDR screen and HDR never came on.) A screen macOS hasn't been asked about yet (just
+-- connected) is asked about first
 follow_screen = function()
     if not screens then return end
     local name = window_screen()
@@ -877,6 +880,10 @@ follow_screen = function()
     end
     if not base or screen() == shown_for then return end
     shown_for = screen()
+    if not touched and curve then
+        local want = resolve(chosen[screen()])
+        if want ~= current and apply(want) then return mp.msg.info("on this screen: " .. label(current)) end
+    end
     publish()
 end
 mp.observe_property("display-names", "native", follow_screen)

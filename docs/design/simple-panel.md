@@ -203,6 +203,15 @@ gives hints, one at a time:
      the sample, paused at 8 s in Wide: Lens, Stabilization, Denoise and Colour each off and on again come back to the
      same frame, still paused.
    - **Stabilization** on again went to Crop (`view normal`) from Wide: now `view on`, the view it was in.
+   - **Second round (Anton, same day, on the installed build):**
+     - Dragged to the HDR screen, the clip stayed in DV SDR ("D-Log M to SDR"): a file kept its look on another
+       screen by design (2026-11-04). Now it takes that screen's look unless one was chosen for it by hand.
+     - The master switch ran the picture on: as recorded is the newest decoded frame, the denoise's `after` frames
+       past the one shown. Paused, the clip is sought to the shown frame first, and back the ring starts again there.
+     - Denoise on (Stronger too) or Lens on with stabilization off, paused: the new ring wasn't filled, as nothing
+       had to be sought, so the picture stayed uncleaned until it played. Filled now; and a switch landing during a
+       fill re-pauses, as a seek does (mpv kept the steps left and ran on).
+     - Checked in a window, paused at 8 s with Stronger: the three come back to the frame they were on, cleaned.
    - The header, the clip's line, the rows' chevrons, **Show expert settings** and the AUTO icon: above.
 
    The sample's ISO is 236–400, under the old placeholder (800), so its Denoise row said "not needed" while steps 3–4

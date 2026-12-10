@@ -74,7 +74,8 @@ function M.start()
         dn_publish()
     end
     -- Frame steps and the fill: paused, with the denoise's frames after the shown one (not crop mode)
-    local function dn_stepping() return dn.delay > 0 and dn.after > 0 and S.gpu ~= nil and S.gpu.shader ~= nil end
+    -- (not while the clip's shown as recorded: compare.lua skips the warp's passes, the ring isn't fed)
+    local function dn_stepping() return dn.delay > 0 and dn.after > 0 and S.gpu ~= nil and S.gpu.shader ~= nil and not dn.compare end
     local function dn_seek(t)
         dn_own_seek = t
         mp.commandv("seek", string.format("%.6f", t), "absolute+exact")
@@ -182,17 +183,52 @@ function M.start()
             dn.delay = delay
         end
         if restart then
-            -- The ring is empty again: what was asked of it goes, the frame on screen is sought to (and filled again)
+            -- The ring is empty again: what was asked of it goes, the frame on screen is sought to (and filled again).
+            -- Frames being played for a fill stop too, paused again: mpv keeps the steps not played through a seek,
+            -- and the picture ran on a few frames past the one it was on (as in the seek event, below)
+            local stepping = dn_busy and dn_busy.kind == "frames"
             dn_cancel()
+            if stepping then mp.set_property_native("pause", true) end
             dn_set_show(nil)
             local t = mp.get_property_number("time-pos")
-            if before and t and mp.get_property_native("pause") and fps and math.abs(t - before) > 0.25 / fps then
+            local paused = mp.get_property_native("pause")
+            if before and t and paused and fps and math.abs(t - before) > 0.25 / fps then
                 mp.commandv("seek", string.format("%.6f", before), "absolute+exact")
                 t = before
+            elseif paused and dn_stepping() then
+                -- Already on it (the denoise or the warp just turned on, nothing behind before): no seek, so no
+                -- playback-restart to fill it from; filled now, else the paused picture stayed uncleaned until it
+                -- played (Anton 2026-12-10: Denoise on, paused, Stronger not there)
+                dn_schedule_fill(DN_FILL_AFTER_SEEK)
             end
             dn.restart = t
         end
         dn_publish()
+    end
+    -- As recorded on or off (compare.lua), paused with the denoise behind the newest frame: as recorded is the newest
+    -- decoded, `after` frames past the one shown, so the clip is sought to the shown one first and done() switches it
+    -- once that's there; back, the ring starts again on it and is filled (Anton 2026-12-10: the master switch ran the
+    -- picture on a few frames). Elsewhere done() at once
+    W.dn_compare = function(on, done)
+        local x = (not dn.compare) and dn_shown() or nil
+        dn.compare = on
+        if on then
+            local t = mp.get_property_number("time-pos")
+            local fps = S.current_source and tonumber(S.current_source.fps)
+            if x and t and fps and dn.delay > 0 and mp.get_property_native("pause") and math.abs(t - x) > 0.25 / fps then
+                dn_cancel()
+                dn.compare_done = done
+                dn_seek(x)
+                return
+            end
+            return done()
+        end
+        done()
+        -- Paused: a new ring on the frame it's on, filled around it (its frames weren't fed meanwhile)
+        if dn.delay > 0 and mp.get_property_native("pause") then
+            dn_new_ring()
+            dn_sync(mp.get_property_number("time-pos"))
+        end
     end
     mp.register_event("seek", function()
         -- Ours: told apart once it's there (playback-restart)
@@ -208,6 +244,11 @@ function M.start()
     end)
     mp.register_event("playback-restart", function()
         dn.restart = mp.get_property_number("time-pos")
+        if dn.compare_done then
+            local done = dn.compare_done
+            dn.compare_done = nil
+            done()
+        end
         if dn_own_seek then
             local fps = S.current_source and tonumber(S.current_source.fps) or 60
             local ours = dn.restart and math.abs(dn.restart - dn_own_seek) < 0.5 / fps
@@ -276,6 +317,7 @@ function M.start()
         end
     end)
     mp.register_event("end-file", function()
+        dn.compare, dn.compare_done = false, nil
         dn_cancel()
         dn_own_seek, dn.clear_show = nil, false
         if dn.show then dn_set_show(nil) end
