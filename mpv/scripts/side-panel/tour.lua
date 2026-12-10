@@ -1,7 +1,7 @@
 -- The tour (docs/design/simple-panel.md, step 6): the sample dive made better one step at a time, in the Simple panel.
 -- The welcome card's sample tile arms it (M.arm) and plays the sample; as that file loads, the panel opens on Simple,
 -- the clip is shown as the camera recorded it (the player off; colour on, stabilization, lens and denoise off) and a
--- coach card at the video's bottom left says what to do, step by step ("N OF 8"), with the part of the panel it's about
+-- coach card at the video's bottom left says what to do, step by step ("N OF 10"), with the part of the panel it's about
 -- outlined (simpleview's v.tour_hl). Steps that ask for a switch wait for it: once it's on, the next comes 0.9 s later.
 -- The sample (its first 12 s since 2026-12-10) loops, in the tour or not (M.init). Skip the tour, or the last step's Done, leaves every switch on.
 --
@@ -52,6 +52,13 @@ M.STEPS = {
     { title = "If it stutters",
       text = "On a slower computer pick Fast. It stays steady and in colour; Denoise goes first, and its light turns amber.",
       hl = "quality" },
+    { title = "The camera's mark",
+      text = "The yellow mark on the bar below the video is where the camera's button was pressed while it recorded. "
+             .. "Click it to go there." },
+    { title = "Keep the best of it",
+      text = "Save photo keeps the frame on screen as a photo; Export clip, a part of the clip as a video. Both as they "
+             .. "play here: in colour, steady and clean.",
+      hl = "keep" },
     { title = "Your own dives",
       text = function() return "Set the camera to log and turn its stabilization off, and every dive plays like this. "
                                .. "The sample stays in " .. folder_words() .. "." end,

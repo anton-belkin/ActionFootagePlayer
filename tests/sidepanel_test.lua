@@ -757,6 +757,38 @@ refresh()
 expect("expert on: the rail back", find("rail:simple") ~= nil, true)
 expect("expert on: still on Simple", find("simple:expert") ~= nil, true)
 
+-- Telemetry, the fifth row: its switch is the overlay's; open, Depth (under water) · Photo · Speed
+mp.set_property_native("user-data/dji_telemetry", { available = true, visible = true, water = "in", model = "Osmo Action 6",
+    shown = { depth = true, exposure = false, speed = false } })
+refresh()
+expect("tele: a fifth row", find("simple:row:tele") ~= nil, true)
+click("simple:on:tele")
+expect("tele: the overlay's switch", last_ran(), "script-binding dji_telemetry/toggle")
+click("simple:row:tele")
+refresh()
+expect("tele: Depth, Photo, Speed", find("simple:tele:dh") and find("simple:tele:photo") and find("simple:tele:speed") and true, true)
+click("simple:tele:photo")
+expect("tele: the photo line", last_ran(), "script-message-to dji_telemetry field exposure yes")
+click("simple:row:tele")
+refresh()
+
+-- Saving: Reset to defaults while nothing's changed; Save changes · Undo changes once something is
+local ws0 = props["user-data/workspace"]
+mp.set_property_native("user-data/workspace", setmetatable({ changes = false }, { __index = ws0 }))
+refresh()
+expect("save: Reset to defaults when nothing's changed", find("simple:defaults") ~= nil and find("simple:save") == nil, true)
+click("simple:defaults")
+expect("save: defaults played", last_ran(), "script-message-to workspace changes-defaults")
+mp.set_property_native("user-data/workspace", setmetatable({ changes = true }, { __index = ws0 }))
+refresh()
+expect("save: Save and Undo once changed", find("simple:save") ~= nil and find("simple:undo") ~= nil and find("simple:defaults") == nil, true)
+click("simple:save")
+expect("save: saved", last_ran(), "script-message-to workspace changes-save")
+click("simple:undo")
+expect("save: undone", last_ran(), "script-message-to workspace changes-undo")
+mp.set_property_native("user-data/workspace", ws0)
+refresh()
+
 -- Show panel on startup: Simple's switch under the expert one, off and on again
 expect("startup: its switch, on", find("simple:startup") ~= nil, true)
 click("simple:startup")

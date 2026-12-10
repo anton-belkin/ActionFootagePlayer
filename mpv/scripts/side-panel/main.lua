@@ -1921,6 +1921,8 @@ local hints = require('simplehints').new({
     end,
     state_file = mp.command_native({ "expand-path", "~~state/afp-simple-hints.json" }),
 })
+-- Unsaved changes asked about at the clip's end, before the next clip and before the window closes (unsaved.lua)
+require('unsaved').init({ notify = notify, expert = function() return expert end })
 -- The tour over the sample dive (tour.lua; the welcome card's sample tile starts it): the panel kept open on Simple,
 -- the part each step is about outlined
 require('tour').init({

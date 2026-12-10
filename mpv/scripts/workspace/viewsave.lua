@@ -37,11 +37,30 @@ local function view_status()
     return transform.status(state.saved, current_view(), g.kind == "project")
 end
 
+-- The Simple panel's explicit save (docs/design/simple-panel.md, "Saving"): what this clip opens with, its saved
+-- transform or else the app's defaults; changes: what plays differs from it, or the input from what's saved
+local function defaults_view()
+    local d = mp.get_property_native("user-data/gyroflow/defaults")
+    if type(d) ~= "table" then return nil end
+    return (transform.complete(d, transform.session(mp.get_property_native)))
+end
+local function baseline() return state.saved or defaults_view() end
+local input_status
+local function changes()
+    if not state.loaded then return false end
+    local g = mp.get_property_native("user-data/gyroflow") or {}
+    local b = baseline()
+    if b and type(g) == "table" and g.available and transform.status(b, current_view(), g.kind == "project") == "changed" then return true end
+    return input_status() == "changed"
+end
+M.changes = changes
+
 local function publish_view(force)
     local status = state.loaded and view_status() or nil
+    local ch = changes()
     state.view_from = state.view and state.view_target or "session"
-    if force or status ~= state.view_status or state.auto_save ~= auto_save then
-        state.view_status, state.auto_save = status, auto_save
+    if force or status ~= state.view_status or state.auto_save ~= auto_save or ch ~= state.changes then
+        state.view_status, state.auto_save, state.changes = status, auto_save, ch
         publish()
     end
 end
@@ -137,7 +156,7 @@ local function input_pack(from)
     end
     return pack
 end
-local function input_status()
+input_status = function()
     if not state.input_now then return state.input and "saved" or "none" end
     local saved = input_pack(state.input)
     for _, k in ipairs(INPUT_ORDER) do
@@ -156,6 +175,7 @@ function M.input_set(key, value)
     state.input_now = state.input_now or input_pack(state.input)
     state.input_now[key] = value
     state.input_status = input_status()
+    state.changes = changes()
     publish()
 end
 function M.input_save()
@@ -170,6 +190,7 @@ function M.input_save()
     if not ok then return mp.osd_message("Couldn't save the input in the source's file: " .. tostring(err), 4) end
     state.input, state.input_now = pack, nil
     state.input_status = input_status()
+    state.changes = changes()
     publish()
     mp.osd_message("Input saved in the source's file: for all its moments and clips", 2)
 end
@@ -188,6 +209,7 @@ function M.input_keep(key, value)
     state.input[key] = value
     if state.input_now then state.input_now[key] = value end
     state.input_status = input_status()
+    state.changes = changes()
     publish()
 end
 
@@ -206,6 +228,34 @@ function M.input_revert()
         end
     end
     mp.osd_message("Input as saved", 1.5)
+end
+
+-- The Simple panel's three (docs/design/simple-panel.md, "Saving"). changes-save: the transform and the input as they
+-- play written where Save writes (the clip's own file); changes-undo: back to what it opened with (saved, else the
+-- defaults); changes-defaults: the app's defaults played (a change to save, or to undo)
+function M.changes_save()
+    if not changes() then return end
+    local g = mp.get_property_native("user-data/gyroflow") or {}
+    local b = baseline()
+    if type(g) == "table" and g.available and (not state.saved or transform.status(b, current_view(), g.kind == "project") == "changed") then
+        if not state.view_target then return mp.osd_message("Not saved: this file isn't a source", 2) end
+        local v = current_view()
+        if not write_bundle(v, false) then return end
+        if not state.fresh then state.view = copy(v) end
+    end
+    if input_status() == "changed" then M.input_save() end
+    state.changes = changes()
+    publish_view(true)
+    mp.osd_message("Changes saved for this clip", 2)
+end
+function M.changes_undo()
+    local b = baseline()
+    if b then mp.commandv("script-message-to", "gyroflow", "apply-view", utils.format_json(b)) end
+    if state.input_now then M.input_revert() end
+end
+function M.changes_defaults()
+    local d = defaults_view()
+    if d then mp.commandv("script-message-to", "gyroflow", "apply-view", utils.format_json(d)) end
 end
 
 -- A moment stabilized on its own or with its clip: written into it (and its project's trim range), played again

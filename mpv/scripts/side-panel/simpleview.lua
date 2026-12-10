@@ -58,6 +58,7 @@ function M.new(env)
             turn = g.motion == true and not optical and not g.unstabilized,
             measured = optical,
             iso = type(t.iso) == "table" and t.iso or nil,
+            telemetry = t.available == true,
             master = mp.get_property_native("user-data/gyroflow/compare") ~= true,
             quality = type(g.quality_step) == "string" and g.quality_step or nil,
         }
@@ -75,8 +76,9 @@ function M.new(env)
             lens = g.lens_mode ~= "as-recorded",
             stab = g.view ~= "off",
             dn = g.denoise == true,
+            tele = t.visible == true,
         }
-        return f, { g = g, d = d, t = t, c = c, uw = uw }
+        return f, { g = g, d = d, t = t, c = c, uw = uw, ws = here and ws or {} }
     end
 
     local function lamp(u, cx, cy, kind)
@@ -174,7 +176,7 @@ function M.new(env)
         return y
     end
 
-    local INPUT_LABELS = { lens = "Lens", motion = "Motion" }
+    local INPUT_LABELS = { lens = "Lens", motion = "Motion", telemetry = "Telemetry" }
     local function input_data(u, x, w, y, f, raw)
         local s = u.s
         local items, green = model.input(f)
@@ -191,9 +193,13 @@ function M.new(env)
         if not v.input_open then return y + 4 * s end
         for _, it in ipairs(items) do
             local cy = y + 10 * s
-            u:text(x + 18 * s, cy, it.bad and "!" or "✓", { size = 13, bold = true, align = 5, color = it.bad and M.LAMP.warn or M.LAMP.on })
+            local none = it.id == "telemetry" and not it.bad and not it.have
+            u:text(x + 18 * s, cy, it.bad and "!" or none and "–" or "✓", { size = 13, bold = true, align = 5,
+                                                                        color = it.bad and M.LAMP.warn or none and C.dim or M.LAMP.on })
             local what
-            if it.id == "lens" then
+            if it.id == "telemetry" then
+                what = it.have and ((raw.t.model and raw.t.model ~= "") and ("from the " .. raw.t.model) or "in the file") or "none in this file"
+            elseif it.id == "lens" then
                 what = f.zoom_varies and "changes as it goes: not supported yet"
                        or f.lens and ((raw.g.lens and raw.g.lens.name) or "known") or "not known"
             else
@@ -224,9 +230,12 @@ function M.new(env)
         elseif a == "lens" then return "script-message-to gyroflow lens-mode " .. (f.on.lens and "as-recorded" or "corrected")
         -- (on: the view it was in, Wide or Crop; "normal" put a Wide clip in Crop)
         elseif a == "stab" then return "script-message-to gyroflow view " .. (f.on.stab and "off" or "on")
+        elseif a == "tele" then return "script-binding dji_telemetry/toggle"
         end
         return "script-binding gyroflow/still"
     end
+    -- Under water as it plays (the file says so, the answer, or unanswered and played as under water)
+    local function under_water(f, raw) return model.flat(f) or raw.t.water == "in" or f.plays_flat == true end
     -- What a row that works says it does. Colour: the look the file is in (dlogm's look), whatever the screen: an HDR
     -- look stays HDR on an SDR screen, macOS tones it down (Anton 2026-12-10: "to SDR" for Dolby Vision in HDR read
     -- as EDR being off)
@@ -239,6 +248,14 @@ function M.new(env)
         lens = function() return "Straightened" end,
         stab = function(raw) return (raw.g.view == "wide" and "Wide" or "Crop") .. " · " .. (LEVELS[raw.g.level] or "Medium") end,
         dn = function(raw) return raw.g.denoise_strong and "Cleaned · stronger" or "Cleaned" end,
+        tele = function(raw, f)
+            local shown = type(raw.t.shown) == "table" and raw.t.shown or {}
+            local out = {}
+            if shown.depth or shown.height or shown.altitude then out[#out + 1] = under_water(f, raw) and "Depth" or "Height" end
+            if shown.exposure then out[#out + 1] = "Photo" end
+            if shown.speed then out[#out + 1] = "Speed" end
+            return #out > 0 and table.concat(out, " · ") or "Shown"
+        end,
     }
 
     local function inside(u, x, w, y, a, f, raw)
@@ -274,6 +291,25 @@ function M.new(env)
                 y = u:switch(x, w, y + 4 * s, "simple:horizon", "Lock the horizon", raw.g.horizon_lock == "yes",
                              "script-message-to gyroflow horizon-lock " .. (raw.g.horizon_lock == "yes" and "no" or "yes"), nil, not f.on.stab)
             end
+        elseif a == "tele" then
+            -- Three of the overlay's lines (the rest in the expert settings' Telemetry): depth under water, height
+            -- above it (a drone's, else the altitude); the photo's exposure (ISO, shutter, aperture, EV, white
+            -- balance, one line); the speed
+            local shown = type(raw.t.shown) == "table" and raw.t.shown or {}
+            local function fields(list, on)
+                return function()
+                    for _, k in ipairs(list) do mp.commandv("script-message-to", "dji_telemetry", "field", k, on and "yes" or "no") end
+                end
+            end
+            local uw = under_water(f, raw)
+            local dh = shown.depth or shown.height or shown.altitude
+            local dh_on = uw and { "depth" } or { "height", "altitude" }
+            local off = not f.on.tele or not f.telemetry
+            y = u:switch(x, w, y, "simple:tele:dh", uw and "Depth" or "Height", dh == true,
+                         dh and fields({ "depth", "height", "altitude" }, false) or fields(dh_on, true), nil, off)
+            y = u:switch(x, w, y, "simple:tele:photo", "Photo (ISO, shutter, aperture)", shown.exposure == true,
+                         fields({ "exposure" }, not shown.exposure), nil, off)
+            y = u:switch(x, w, y, "simple:tele:speed", "Speed", shown.speed == true, fields({ "speed" }, not shown.speed), nil, off)
         elseif a == "dn" then
             if f.iso then
                 local m = math.floor(f.iso.at / 60)
@@ -352,6 +388,19 @@ function M.new(env)
             if v.tour_hl == "row:" .. a then outline(u, x, w, top, y) end
         end
         if v.tour_hl == "rows" then outline(u, x, w, rows_top, y) end
+        -- Saving (docs/design/simple-panel.md, "Saving"): once something differs from what the clip opened with (its
+        -- saved settings, else the defaults), Save changes · Undo changes; otherwise Reset to defaults
+        if raw.ws.path then
+            local half = (w - 8 * s) / 2
+            y = y + 8 * s
+            if raw.ws.changes == true then
+                u:button(x, half, y, "simple:save", "Save changes", "script-message-to workspace changes-save", { primary = true })
+                y = u:button(x + half + 8 * s, half, y, "simple:undo", "Undo changes", "script-message-to workspace changes-undo")
+            else
+                y = u:button(x, w, y, "simple:defaults", "Reset to defaults", "script-message-to workspace changes-defaults")
+            end
+            y = y + 2 * s
+        end
         u:divider(x, w, y + 2 * s)
         local q_top = y + 4 * s
         y = quality(u, x, w, y + 10 * s, f)
@@ -359,8 +408,10 @@ function M.new(env)
         u:divider(x, w, y + 4 * s)
         y = y + 12 * s
         local half = (w - 8 * s) / 2
+        local keep_top = y
         u:button(x, half, y, "simple:photo", "Save photo", "script-message-to gyroflow photo")
         y = u:button(x + half + 8 * s, half, y, "simple:export", "Export clip", "script-binding gyroflow/export")
+        if v.tour_hl == "keep" then outline(u, x, w, keep_top - 4 * s, y - 2 * s) end
         -- Expert settings: the rail of all the parts beside the panel (main.lua), as last left
         if env.expert then
             u:divider(x, w, y + 10 * s)

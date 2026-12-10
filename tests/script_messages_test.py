@@ -48,6 +48,7 @@ DYNAMIC_BINDINGS = {
     '"rate-" .. n': "rate-",                    # workspace: 0-5 stars
     '"report-drag-" .. i': "report-drag-",      # agent: the report's mouse buttons
     '"notify-dlg-" .. k[1]': "notify-dlg-",     # side-panel/notify.lua: the dialog's keys
+    '"unsaved-" .. i': "unsaved-",              # side-panel/unsaved.lua: the keys that leave a clip, while it has changes
     'b[2]': None,                               # gestures.lua: its own table's names, <prefix>-key-<what> (below)
 }
 
