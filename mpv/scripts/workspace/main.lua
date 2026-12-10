@@ -261,6 +261,11 @@ mp.register_script_message("moment-alone", viewsave.moment_alone)
 mp.register_script_message("autoplay", viewsave.autoplay)
 mp.register_script_message("view-own", viewsave.view_own)
 mp.observe_property("user-data/gyroflow", "native", viewsave.view_changed)
+-- What shows over the picture (the Simple panel's saving): Colour, the telemetry overlay and its lines
+for _, p in ipairs({ "user-data/dlogm/color_off", "user-data/dlogm/log", "user-data/dji_telemetry/visible",
+                     "user-data/dji_telemetry/fields", "user-data/dji_telemetry/available" }) do
+    mp.observe_property(p, "native", viewsave.show_now)
+end
 mp.observe_property("user-data/uwcolor", "native", viewsave.view_changed)
 mp.register_event("file-loaded", viewsave.loaded)
 mp.register_script_message("moments-alone", momentlist.moments_alone)

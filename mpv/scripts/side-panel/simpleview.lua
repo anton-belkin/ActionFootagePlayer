@@ -76,7 +76,8 @@ function M.new(env)
             lens = g.lens_mode ~= "as-recorded",
             stab = g.view ~= "off",
             dn = g.denoise == true,
-            tele = t.visible == true,
+            -- shown, where there's some, or switched on for this clip (then "on, but none": yellow)
+            tele = t.visible == true and (t.available == true or t.asked == true),
         }
         return f, { g = g, d = d, t = t, c = c, uw = uw, ws = here and ws or {} }
     end
@@ -230,7 +231,8 @@ function M.new(env)
         elseif a == "lens" then return "script-message-to gyroflow lens-mode " .. (f.on.lens and "as-recorded" or "corrected")
         -- (on: the view it was in, Wide or Crop; "normal" put a Wide clip in Crop)
         elseif a == "stab" then return "script-message-to gyroflow view " .. (f.on.stab and "off" or "on")
-        elseif a == "tele" then return "script-binding dji_telemetry/toggle"
+        elseif a == "tele" then
+            return "script-message-to dji_telemetry show " .. (f.on.tele and '{"visible":false}' or '{"visible":true}')
         end
         return "script-binding gyroflow/still"
     end
@@ -252,6 +254,7 @@ function M.new(env)
             local shown = type(raw.t.shown) == "table" and raw.t.shown or {}
             local out = {}
             if shown.depth or shown.height or shown.altitude then out[#out + 1] = under_water(f, raw) and "Depth" or "Height" end
+            if shown.water then out[#out + 1] = "In water" end
             if shown.exposure then out[#out + 1] = "Photo" end
             if shown.speed then out[#out + 1] = "Speed" end
             return #out > 0 and table.concat(out, " · ") or "Shown"
@@ -292,9 +295,9 @@ function M.new(env)
                              "script-message-to gyroflow horizon-lock " .. (raw.g.horizon_lock == "yes" and "no" or "yes"), nil, not f.on.stab)
             end
         elseif a == "tele" then
-            -- Three of the overlay's lines (the rest in the expert settings' Telemetry): depth under water, height
-            -- above it (a drone's, else the altitude); the photo's exposure (ISO, shutter, aperture, EV, white
-            -- balance, one line); the speed
+            -- Four of the overlay's lines (the rest in the expert settings' Telemetry): depth under water, height
+            -- above it (a drone's, else the altitude); in or out of water; the photo's exposure (ISO, shutter,
+            -- aperture, EV, white balance, one line); the speed
             local shown = type(raw.t.shown) == "table" and raw.t.shown or {}
             local function fields(list, on)
                 return function()
@@ -307,6 +310,8 @@ function M.new(env)
             local off = not f.on.tele or not f.telemetry
             y = u:switch(x, w, y, "simple:tele:dh", uw and "Depth" or "Height", dh == true,
                          dh and fields({ "depth", "height", "altitude" }, false) or fields(dh_on, true), nil, off)
+            y = u:switch(x, w, y, "simple:tele:water", "In or out of water", shown.water == true,
+                         fields({ "water" }, not shown.water), nil, off)
             y = u:switch(x, w, y, "simple:tele:photo", "Photo (ISO, shutter, aperture)", shown.exposure == true,
                          fields({ "exposure" }, not shown.exposure), nil, off)
             y = u:switch(x, w, y, "simple:tele:speed", "Speed", shown.speed == true, fields({ "speed" }, not shown.speed), nil, off)

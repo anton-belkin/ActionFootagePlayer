@@ -6,7 +6,10 @@
 -- The master switch (as recorded) isn't a change. With the expert settings on, nothing is asked: their own Save,
 -- Auto save and session stay as they were.
 --
--- What it can't stop: a clip opened from the Library or Finder while one plays, Cmd+Q from the menu.
+-- A clip opened from Finder or the Library while one with changes plays (or files dropped on the window) is asked about
+-- too: mpv's own handling of opened files (input-builtin-drag-and-drop) is off while there are changes, and they're
+-- taken from dropped-files here, as mpv would (input/dnd.c). Quitting from the menu (Cmd+Q) and the Dock icon puts
+-- the window's close key, CLOSE_WIN (mpv patch 0017), so it's asked about as the close button is.
 --
 --   require('unsaved').init(env), from main.lua: env.notify (notify.lua), env.expert()
 
@@ -18,6 +21,7 @@ local env = nil
 local asking = false
 local keep_before = nil   -- keep-open before it was set to stop at the clip's end, while there are changes
 local bound = false
+local builtin_before = nil   -- input-builtin-drag-and-drop before it was turned off, while there are changes
 
 local function changes()
     if env.expert() then return false end
@@ -72,7 +76,52 @@ end
 local KEYS = { { "CLOSE_WIN", "quit" }, { "q", "quit" }, { "Q", "quit-watch-later" }, { ">", "playlist-next" },
                { "<", "playlist-prev" }, { "ENTER", "playlist-next" }, { "NEXT", "playlist-next" }, { "PREV", "playlist-prev" } }
 
--- While there are changes: the clip stops at its end (keep-open), and the keys that leave it ask first
+-- Opened or dropped files, as mpv's own handling does (input/dnd.c): subtitles added, else loaded in its place
+-- (replace) or after it
+local SUB_EXTS = { srt = true, ass = true, ssa = true, vtt = true, sub = true, sup = true, idx = true, lrc = true }
+local function all_subtitles(files)
+    for _, f in ipairs(files) do
+        if not SUB_EXTS[(f:match("%.([^./\\]+)$") or ""):lower()] then return false end
+    end
+    return true
+end
+local function load_dropped(d)
+    local files, action = d.files, d.action
+    local mode = mp.get_property("drag-and-drop") or "auto"
+    if mode == "no" then return end
+    if mode ~= "auto" then action = mode end
+    if all_subtitles(files) then
+        for _, f in ipairs(files) do mp.commandv("osd-auto", "sub-add", f) end
+    elseif action == "insert-next" then
+        for i = #files, 1, -1 do mp.commandv("osd-auto", "loadfile", files[i], i > 1 and "insert-next" or "insert-next-play") end
+    else
+        for i, f in ipairs(files) do mp.commandv("osd-auto", "loadfile", f, (i == 1 and action == "replace") and "replace" or "append-play") end
+    end
+end
+-- mpv 0.40 and later: dropped-files, and its own handling can be turned off
+local has_dropped = nil
+local function dnd_supported()
+    if has_dropped == nil then
+        has_dropped = false
+        for _, p in ipairs(mp.get_property_native("property-list") or {}) do
+            if p == "dropped-files" then has_dropped = true end
+        end
+    end
+    return has_dropped
+end
+local last_drop = nil
+local function dropped(_, d)
+    if type(d) ~= "table" or type(d.files) ~= "table" or #d.files == 0 or d.time == last_drop then return end
+    last_drop = d.time
+    if builtin_before == nil then return end   -- mpv's own took them
+    local replaces = d.action == "replace" or (mp.get_property("drag-and-drop") or "auto") == "replace"
+    -- (subtitles are added to it, files after it are queued: it stays)
+    if not replaces or all_subtitles(d.files) or not changes() then return load_dropped(d) end
+    M.ask(function() load_dropped(d) end)
+end
+
+-- While there are changes: the clip stops at its end (keep-open), the keys that leave it ask first, and so do files
+-- opened over it
 local function follow()
     local ch = changes()
     if ch and keep_before == nil then
@@ -83,6 +132,17 @@ local function follow()
         if asking then asking, pending = false, nil; env.notify.notify({ id = M.ID, kind = "hide" }) end
         mp.set_property("keep-open", keep_before)
         keep_before = nil
+    end
+    -- (an mpv without dropped-files, older than 0.40: its own handling stays)
+    if ch and builtin_before == nil then
+        local b = mp.get_property("input-builtin-drag-and-drop")
+        if b and dnd_supported() then
+            builtin_before = b
+            mp.set_property("input-builtin-drag-and-drop", "no")
+        end
+    elseif not ch and builtin_before ~= nil then
+        mp.set_property("input-builtin-drag-and-drop", builtin_before)
+        builtin_before = nil
     end
     if ch ~= bound then
         bound = ch
@@ -109,11 +169,17 @@ function M.init(e)
     env = e
     mp.observe_property("user-data/workspace", "native", follow)
     mp.observe_property("eof-reached", "bool", at_end)
+    mp.observe_property("dropped-files", "native", dropped)
     -- A clip opened another way meanwhile: the question goes with the one it was about
     mp.register_event("end-file", function()
         if asking then asking, pending = false, nil; env.notify.notify({ id = M.ID, kind = "hide" }) end
-        -- What was tried on this clip doesn't follow to the next (gyroflow's session, back to the defaults)
-        if not env.expert() then mp.commandv("script-message-to", "gyroflow", "session-reset") end
+        -- What was tried on this clip doesn't follow to the next: gyroflow's session, the log conversion and the
+        -- telemetry overlay back to the defaults (a clip's saved ones come as it opens: the workspace's show)
+        if not env.expert() then
+            mp.commandv("script-message-to", "gyroflow", "session-reset")
+            mp.commandv("script-message-to", "dlogm", "color", "on")
+            mp.commandv("script-message-to", "dji_telemetry", "reset")
+        end
     end)
 end
 

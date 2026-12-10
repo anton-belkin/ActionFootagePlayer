@@ -6,7 +6,8 @@ package.path = "mpv/scripts/side-panel/?.lua;" .. package.path
 local failures = 0
 local function check(name, ok) if not ok then failures = failures + 1; print("FAIL " .. name) end end
 
-local props = { path = "/m/a.mp4", ["keep-open"] = "no", ["playlist-pos"] = 0, ["playlist-count"] = 2 }
+local props = { path = "/m/a.mp4", ["keep-open"] = "no", ["playlist-pos"] = 0, ["playlist-count"] = 2,
+                ["input-builtin-drag-and-drop"] = "yes", ["property-list"] = { "path", "dropped-files" } }
 local observers, events, bindings, ran, timers = {}, {}, {}, {}, {}
 local mp = {}
 function mp.get_property(k) local v = props[k]; return v ~= nil and tostring(v) or nil end
@@ -84,6 +85,26 @@ bindings.q.fn()
 check("then q asks again", last_card().title == "Save the changes to this clip?")
 last_card().on_answer("cancel")
 
+-- Files opened over it (Finder, the Library): mpv's own handling off while there are changes; asked, then loaded
+ran = {}
+ws(false)
+check("drop: mpv's own while clean", props["input-builtin-drag-and-drop"] == "yes")
+ws(true)
+check("drop: taken over with changes", props["input-builtin-drag-and-drop"] == "no")
+observers["dropped-files"](nil, { time = 7, action = "replace", files = { "/m/b.mp4", "/m/c.mp4" } })
+check("drop: asked", last_card().title == "Save the changes to this clip?" and not has("osd-auto loadfile /m/b.mp4 replace"))
+last_card().on_answer("discard")
+check("drop: then loaded as mpv would", has("osd-auto loadfile /m/b.mp4 replace") and has("osd-auto loadfile /m/c.mp4 append-play"))
+ws(false)
+check("drop: mpv's own again", props["input-builtin-drag-and-drop"] == "yes")
+ran = {}
+ws(true)
+observers["dropped-files"](nil, { time = 8, action = "append", files = { "/m/d.mp4" } })
+check("drop: appended without asking", has("osd-auto loadfile /m/d.mp4 append-play"))
+observers["dropped-files"](nil, { time = 9, action = "replace", files = { "/m/b.srt" } })
+check("drop: subtitles added", has("osd-auto sub-add /m/b.srt"))
+ws(false)
+
 -- The last clip with keep-open=yes: stays at its end after the answer
 ran = {}
 ws(false)
@@ -97,6 +118,7 @@ check("last clip, keep-open yes: stays", not has("playlist-next force") and prop
 ran = {}
 events["end-file"]()
 check("end-file: session reset", has("script-message-to gyroflow session-reset"))
+check("end-file: colour and telemetry back", has("script-message-to dlogm color on") and has("script-message-to dji_telemetry reset"))
 expert = true
 ran = {}
 events["end-file"]()

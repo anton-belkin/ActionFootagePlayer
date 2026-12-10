@@ -238,9 +238,17 @@ gives hints, one at a time:
      changes* under the rows; with nothing changed, *Reset to defaults* (the defaults played: a change to save or
      undo). Before the clip goes with changes (its end: keep-open always while there are any; q, Q, the window's
      close button, > < Enter, the media keys), it pauses and asks "Save the changes to this clip?" Save · Don't save ·
-     Cancel (unsaved.lua). The master switch isn't a change; the Colour switch and the telemetry's aren't saved with
-     the clip yet. With the expert settings on nothing is asked: their own Save, Auto save and session stay.
-     Not caught: a clip opened from the Library or Finder over one that plays, Cmd+Q.
+     Cancel (unsaved.lua). The master switch isn't a change. With the expert settings on nothing is asked: their own Save, Auto save and session stay.
+     Also caught (round 5): a clip opened from Finder or the Library over one with changes (mpv's own handling of
+     opened files, `input-builtin-drag-and-drop`, is off while there are changes; unsaved.lua takes `dropped-files`
+     and loads them as mpv would after the answer; subtitles and files queued after it aren't asked about), and
+     Cmd+Q, the Dock icon's Quit and logging out (mpv patch 0017 puts CLOSE_WIN for them).
+   - **What shows is saved too (round 5):** the clip's file keeps `show` beside `view`: `color` (log clips: the
+     conversion on or off) and `telemetry` / `telemetry_fields` (the overlay and its lines, "auto": each clip's
+     own; where the file has telemetry). Counted in the changes, written by Save, put back by Undo and Reset to
+     defaults, applied as the clip opens; at a clip's end (expert settings off) Colour goes back on and the overlay
+     to dji_telemetry.conf's defaults (`reset`). The Telemetry row's switch sets the overlay outright (`show`), so it
+     can be switched on where there's none: only then is it yellow (`asked`). A fourth line, *In or out of water*.
    - **Tour:** two more steps before the last, *The camera's mark* (the yellow mark on the bar where the camera's
      button was pressed; the sample's mark moved to 8 s, inside the 12 s) and *Keep the best of it* (Save photo,
      Export clip, outlined): 10 steps.

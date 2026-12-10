@@ -38,9 +38,14 @@
 --                              goes after the others
 --   remember                   these, and whether it shows, as the defaults in dji_telemetry.conf (the fields
 --                              only once picked: until then each clip gets its own, as without fields=)
+--   show <json>                { visible, fields }: whether it shows and which fields, together (fields: a list,
+--                              or "auto": the defaults, fields= else each clip's own). The clip's saved `show`
+--                              (the workspace plugin's, docs/design/simple-panel.md "Saving")
+--   reset                      back to the defaults: visible= and fields= of the options
 -- The state is in user-data/dji_telemetry/ for the menu: available (the file has telemetry it reads), model (the
--- camera's, as its telemetry says), visible,
--- position, units, and shown/<field> for each field; subtitles: { count (the file's subtitle tracks), camera (one is
+-- camera's, as its telemetry says), visible, asked (switched on for this clip: the Simple panel's light is yellow
+-- then when there's none), fields (the list shown, or "auto" while each clip gets its own), defaults ({ visible,
+-- fields } of the options), position, units, and shown/<field> for each field; subtitles: { count (the file's subtitle tracks), camera (one is
 -- the camera's data), shown (one shows now), camera_shown (that one) }.
 --
 -- Options (~~/script-opts/dji_telemetry.conf):
@@ -251,6 +256,8 @@ do
 end
 
 local visible = o.visible
+-- Switched on (or a field picked) since this clip opened: a clip without telemetry is then "on, but none"
+local asked = false
 local track = nil
 -- The highest ISO seen so far while playing, and at what time: { max, at } (false: none seen). The Simple panel's
 -- Denoise light (docs/design/simple-panel.md): watched as the clip plays, never searched for in the whole file
@@ -263,8 +270,12 @@ local shown = nil
 
 -- For the right-click menu (the footage-menu plugin)
 local function publish()
+    local defaults = {}
+    for name in o.fields:gmatch("[^,%s]+") do defaults[#defaults + 1] = name end
     local state = { available = track ~= nil, model = track and track.model or "", visible = visible, position = corner,
-                    units = imperial and "imperial" or "metric", iso = iso_seen, water = water_seen }
+                    units = imperial and "imperial" or "metric", iso = iso_seen, water = water_seen, asked = asked,
+                    fields = per_clip and "auto" or fields,
+                    defaults = { visible = o.visible, fields = #defaults > 0 and defaults or "auto" } }
     for k, v in pairs(state) do mp.set_property_native("user-data/dji_telemetry/" .. k, v) end
     local on = {}
     for _, name in ipairs(fields) do on[name] = true end
@@ -465,7 +476,7 @@ end)
 
 mp.register_event("end-file", function()
     stop_reading()
-    track, shown, iso_seen, water_seen = nil, nil, false, "unknown"
+    track, shown, iso_seen, water_seen, asked = nil, nil, false, "unknown", false
     overlay:remove()
     publish()
 end)
@@ -615,7 +626,7 @@ mp.register_script_message("field", function(name, on)
         return
     end
     set_fields(names)
-    per_clip, visible = false, true
+    per_clip, visible, asked = false, true, true
     -- Values it didn't read are read now: the file is read again
     local reread = false
     for _, v in ipairs(wanted) do
@@ -657,6 +668,33 @@ local function save_options(values)
     f:close()
     return true
 end
+
+-- Whether it shows and which fields, together: the clip's saved `show`, the Simple panel's Undo and Reset
+local function apply_show(s)
+    if type(s) ~= "table" then return end
+    if s.visible ~= nil then visible = s.visible == true; asked = visible end
+    if s.fields == "auto" then
+        local names = {}
+        for name in o.fields:gmatch("[^,%s]+") do names[#names + 1] = name end
+        per_clip = #names == 0
+        if not per_clip then set_fields(names) elseif track then set_fields(own_fields()) end
+    elseif type(s.fields) == "table" then
+        per_clip = false
+        set_fields(s.fields)
+    end
+    local reread = false
+    for _, v in ipairs(wanted) do
+        if not read_for[v] then reread = true end
+    end
+    if reread and track then load() else shown = nil; update() end
+    publish()
+end
+mp.register_script_message("show", function(json) apply_show(utils.parse_json(json or "")) end)
+mp.register_script_message("reset", function()
+    apply_show({ visible = o.visible, fields = "auto" })
+    asked = false
+    publish()
+end)
 
 mp.register_script_message("remember", function()
     local saved = save_options({ fields = per_clip and "" or table.concat(fields, ","),
