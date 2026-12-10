@@ -8,8 +8,8 @@
 --                                        the temporal denoise
 --   denoise     off         off          light (a clip with Stronger:      full
 --                                        full's frames, denoise.lua)
---   edges       background  the frame's  what was last seen there          the same
---                           edge spread
+--   edges       the frame's edge spread   what was last seen there          the same
+--               (never black: Anton 2026-12-10, the cheapest that continues the picture)
 --   fringes     left        left         taken out                         taken out
 
 local M = {}
@@ -19,7 +19,7 @@ M.LABEL = { fastest = "Fastest", fast = "Fast", balanced = "Balanced", best = "B
 M.DEFAULT = "balanced"
 
 local SETS = {
-    fastest  = { resolution = "720",     temporal_denoise = "off",   edges = "off",    chromatic_skip = "yes" },
+    fastest  = { resolution = "720",     temporal_denoise = "off",   edges = "smooth", chromatic_skip = "yes" },
     fast     = { resolution = "1080",    temporal_denoise = "off",   edges = "smooth", chromatic_skip = "yes" },
     balanced = { resolution = "auto",    temporal_denoise = "light", edges = "sphere", chromatic_skip = "no" },
     best     = { resolution = "display", temporal_denoise = "full",  edges = "sphere", chromatic_skip = "no" },

@@ -1896,6 +1896,13 @@ local simple = require('simpleview').new({
     choose = function(name) tab, open = name, true end,
     expert = function() return expert end,
     set_expert = function(on) set_expert(on) end,
+    -- The lens's projections, as the Transform part's Lens drop-down has them (without As recorded: the row's switch)
+    lens_rows = function(g)
+        local rows, chosen = lens_rows(g, g.kind == "project")
+        local out = {}
+        for _, r in ipairs(rows) do if r.kind ~= "as-recorded" then out[#out + 1] = r end end
+        return out, chosen
+    end,
     on_startup = function() return on_startup end,
     set_on_startup = function(on) set_on_startup(on) end,
     curve_name = function(id) return CURVE_NAMES[id] end,

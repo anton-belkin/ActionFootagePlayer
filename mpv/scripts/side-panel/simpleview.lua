@@ -248,16 +248,32 @@ function M.new(env)
                 y = u:caption(x, w, y, f.on.color and "The green and brown taken out, the water blue" or "As the camera recorded it")
             end
         elseif a == "lens" then
-            y = u:switch(x, w, y, "simple:fringes", "Take out colour fringes", raw.g.chromatic == true, "script-message-to gyroflow chromatic toggle",
+            -- The projection the lens is corrected into (Linear, the fisheyes; over a Gyroflow project its own first)
+            if env.lens_rows and raw.g.available == true then
+                local rows, chosen = env.lens_rows(raw.g)
+                y = u:select_row(x, w, y + 2 * s, "simple:projection", "Projection", rows, chosen ~= "as-recorded" and chosen or nil,
+                                 { disabled = not f.on.lens, field = math.floor(w * 0.56) })
+            end
+            y = u:switch(x, w, y, "simple:fringes", "Reduce colour fringes", raw.g.chromatic == true, "script-message-to gyroflow chromatic toggle",
                          nil, not raw.g.chromatic_available)
             -- Left as recorded at Fast and Fastest (the clip's own switch stays as it is)
             if raw.g.chromatic_skip == true and raw.g.chromatic == true then
                 y = u:caption(x, w, y - 4 * s, "Off at " .. (QUALITY[f.quality] or "this") .. " quality", { color = AMBER })
             end
         elseif a == "stab" then
+            -- Crop: zoomed in so no edge shows; Wide: the whole picture, the edges filled. Taken from the view it's in, or
+            -- was in before it was turned off
+            local view = raw.g.view ~= "off" and raw.g.view or raw.g.last_view or "normal"
+            y = u:segmented(x, w, y, "simple:view", { { "Crop", "script-message-to gyroflow view normal" }, { "Wide", "script-message-to gyroflow view wide" } },
+                            view == "wide" and 2 or 1, not f.on.stab) + 6 * s
             local lv = { weak = 1, medium = 2, strong = 3 }
             y = u:segmented(x, w, y, "simple:level", { { "Weak", "script-message-to gyroflow level weak" }, { "Medium", "script-message-to gyroflow level medium" },
                                                        { "Strong", "script-message-to gyroflow level strong" } }, lv[raw.g.level], not f.on.stab)
+            -- Horizon lock, where the motion has gravity in it (gyro data; not measured from the picture, not a project's)
+            if raw.g.motion and type(raw.g.optical) ~= "table" and raw.g.kind ~= "project" then
+                y = u:switch(x, w, y + 4 * s, "simple:horizon", "Lock the horizon", raw.g.horizon_lock == "yes",
+                             "script-message-to gyroflow horizon-lock " .. (raw.g.horizon_lock == "yes" and "no" or "yes"), nil, not f.on.stab)
+            end
         elseif a == "dn" then
             if f.iso then
                 local m = math.floor(f.iso.at / 60)

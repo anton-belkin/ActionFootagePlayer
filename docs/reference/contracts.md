@@ -468,7 +468,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | gyroflow | `export-start` | `mpv/scripts/gyroflow/export.lua` | — |
 | gyroflow | `forget-lens` | `mpv/scripts/gyroflow/measure.lua` | — |
 | gyroflow | `gesture` | `mpv/scripts/gyroflow/gestures.lua` | — |
-| gyroflow | `horizon-lock` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `tests/afp_motion_ipc.py` |
+| gyroflow | `horizon-lock` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleview.lua`, `tests/afp_motion_ipc.py` and 1 more |
 | gyroflow | `lens` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/side-panel/main.lua`, `tests/sidepanel_test.lua` |
 | gyroflow | `lens-dialog` | `mpv/scripts/gyroflow/measure.lua` | `tests/lens_dialog_ipc.py` |
 | gyroflow | `lens-estimate` | `mpv/scripts/gyroflow/measure.lua` | — |
@@ -657,6 +657,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | `gyroflow/in_camera` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/kind` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/last_export` | `mpv/scripts/gyroflow/export.lua` | — |
+| `gyroflow/last_view` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/lens` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/lens_job` | `mpv/scripts/gyroflow/measure.lua` | — |
 | `gyroflow/lens_mode` | `mpv/scripts/gyroflow/bundle.lua` | — |

@@ -65,7 +65,7 @@ Inside: Output *HDR · SDR* (SDR is the NBCU conversion; HDR greyed on an SDR sc
 ### Lens correction
 
 Needed only under water behind a flat port. Labs DIVE straightens it in the camera: not needed. It works without
-stabilization (`lens-mode corrected` with `view off`). Inside: *Take out colour fringes*. A clip the camera steadied
+stabilization (`lens-mode corrected` with `view off`). Inside: *Projection* (Linear, Fisheye 1–4; a Gyroflow project's own first) and *Reduce colour fringes*. A clip the camera steadied
 behind a flat port, with no motion data, has its lens corrected alone by default (step 4). ⚠ Still to check on such
 clips: the camera moved its picture off the lens's centre, so the port's bending may need the camera's turn too.
 
@@ -223,6 +223,10 @@ gives hints, one at a time:
      - The panel is away while the welcome card shows; the next file brings it back as it was.
      - "Show panel on startup" switch under "Show expert settings" (~~state/afp-panel); Tab, × and the menu no longer
        change it. The right-click menu has "Show panel" first, ticked while it shows (put into select.lua's menu-data).
+   - **Fourth round (Anton, after the merge):** "Reduce colour fringes"; Stabilization has Crop · Wide (the view
+     it's in, or was in when off) above Weak · Medium · Strong, and "Lock the horizon" where the motion has gravity in
+     it (gyro data, not a project's, not measured from the picture); Lens correction has the Projection drop-down;
+     Fastest fills the edges with the frame's edge spread (smooth), as Fast does, never black.
    - The header, the clip's line, the rows' chevrons, **Show expert settings** and the AUTO icon: above.
 
    The sample's ISO is 236–400, under the old placeholder (800), so its Denoise row said "not needed" while steps 3–4

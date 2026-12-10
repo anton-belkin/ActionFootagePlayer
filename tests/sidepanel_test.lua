@@ -615,9 +615,32 @@ expect("simple: stabilization's switch", last_ran(), "script-message-to gyroflow
 click("simple:row:stab")
 redraw()
 expect("simple: a row opens", find("simple:level:1") ~= nil, true)
+expect("simple: Crop chosen, Wide offered", find("simple:view:2") ~= nil, true)
+click("simple:view:2")
+expect("simple: Wide", last_ran(), "script-message-to gyroflow view wide")
+expect("simple: the horizon lock (gyro data)", find("simple:horizon") ~= nil, true)
+click("simple:horizon")
+expect("simple: horizon locked", last_ran(), "script-message-to gyroflow horizon-lock yes")
 click("simple:row:lens")
 redraw()
 expect("simple: one row open at a time", find("simple:level:1") == nil and find("simple:fringes") ~= nil, true)
+expect("simple: the projection", find("simple:projection") ~= nil, true)
+click("simple:projection")
+mp.set_property_native("pause", true)
+local fish
+for _, h in ipairs(panel.hits) do if h.popover and h.id:find("stereographic", 1, true) then fish = h end end
+expect("simple: the projections offered", fish ~= nil, true)
+if fish then click(fish.id); expect("simple: a fisheye picked", last_ran(), "script-message-to gyroflow lens stereographic") end
+redraw()
+-- Measured from the picture: no horizon to lock
+local g0 = props["user-data/gyroflow"]
+mp.set_property_native("user-data/gyroflow", setmetatable({ optical = { in_water = true } }, { __index = g0 }))
+click("simple:row:stab")
+redraw()
+expect("simple: optical motion: no horizon lock", find("simple:horizon"), nil)
+mp.set_property_native("user-data/gyroflow", g0)
+click("simple:row:stab")
+redraw()
 
 -- No lens known and no motion data: Input data says what to do, in a fixed order
 mp.set_property_native("user-data/gyroflow", { available = false, motion = false, kind = "", view = "normal", lens_mode = "corrected", underwater = "yes", water = false,
