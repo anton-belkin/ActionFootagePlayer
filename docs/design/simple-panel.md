@@ -249,6 +249,11 @@ gives hints, one at a time:
      defaults, applied as the clip opens; at a clip's end (expert settings off) Colour goes back on and the overlay
      to dji_telemetry.conf's defaults (`reset`). The Telemetry row's switch sets the overlay outright (`show`), so it
      can be switched on where there's none: only then is it yellow (`asked`). A fourth line, *In or out of water*.
+   - **Telemetry lines (Anton, same day):** switched off, the overlay goes (it stayed: `show` forgot what it had
+     drawn before taking it away). Inside, only the lines the clip has: the plugin always reads the values of
+     depth, altitude, height, water, exposure and speed, and publishes `has` once the clip is read; none: "Nothing
+     more to pick in this clip". The lines are checkboxes at the left (Ui:checkbox, 24 px a row), not switches: what to show, apart
+     from the improvements' switches above them.
    - **Tour:** two more steps before the last, *The camera's mark* (the yellow mark on the bar where the camera's
      button was pressed; the sample's mark moved to 8 s, inside the 12 s) and *Keep the best of it* (Save photo,
      Export clip, outlined): 10 steps.

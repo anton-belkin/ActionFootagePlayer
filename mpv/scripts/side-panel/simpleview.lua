@@ -305,16 +305,26 @@ function M.new(env)
                 end
             end
             local uw = under_water(f, raw)
+            -- Only the lines this clip has (the plugin's has, once it's read): depth under water, height above it
+            local has = type(raw.t.has) == "table" and raw.t.has or {}
             local dh = shown.depth or shown.height or shown.altitude
             local dh_on = uw and { "depth" } or { "height", "altitude" }
+            local dh_has = uw and has.depth or (not uw and (has.height or has.altitude))
             local off = not f.on.tele or not f.telemetry
-            y = u:switch(x, w, y, "simple:tele:dh", uw and "Depth" or "Height", dh == true,
-                         dh and fields({ "depth", "height", "altitude" }, false) or fields(dh_on, true), nil, off)
-            y = u:switch(x, w, y, "simple:tele:water", "In or out of water", shown.water == true,
-                         fields({ "water" }, not shown.water), nil, off)
-            y = u:switch(x, w, y, "simple:tele:photo", "Photo (ISO, shutter, aperture)", shown.exposure == true,
-                         fields({ "exposure" }, not shown.exposure), nil, off)
-            y = u:switch(x, w, y, "simple:tele:speed", "Speed", shown.speed == true, fields({ "speed" }, not shown.speed), nil, off)
+            local any = false
+            local function line(id, label, on, cmd)
+                any = true
+                y = u:checkbox(x, w, y, "simple:tele:" .. id, label, on == true, cmd, off)
+            end
+            if dh_has then
+                line("dh", uw and "Depth" or "Height", dh, dh and fields({ "depth", "height", "altitude" }, false) or fields(dh_on, true))
+            end
+            if has.water then line("water", "In or out of water", shown.water, fields({ "water" }, not shown.water)) end
+            if has.exposure then line("photo", "Photo (ISO, shutter, aperture)", shown.exposure, fields({ "exposure" }, not shown.exposure)) end
+            if has.speed then line("speed", "Speed", shown.speed, fields({ "speed" }, not shown.speed)) end
+            if not any then
+                y = u:caption(x, w, y, f.telemetry and "Nothing more to pick in this clip" or "None in this file")
+            end
         elseif a == "dn" then
             if f.iso then
                 local m = math.floor(f.iso.at / 60)

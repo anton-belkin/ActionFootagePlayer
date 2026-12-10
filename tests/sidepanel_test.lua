@@ -759,7 +759,7 @@ expect("expert on: still on Simple", find("simple:expert") ~= nil, true)
 
 -- Telemetry, the fifth row: its switch is the overlay's; open, Depth (under water) · Photo · Speed
 mp.set_property_native("user-data/dji_telemetry", { available = true, visible = true, water = "in", model = "Osmo Action 6",
-    shown = { depth = true, exposure = false, speed = false } })
+    shown = { depth = true, exposure = false, speed = false }, has = { depth = true, water = true, exposure = true, speed = true } })
 refresh()
 expect("tele: a fifth row", find("simple:row:tele") ~= nil, true)
 click("simple:on:tele")
@@ -771,6 +771,11 @@ click("simple:tele:water")
 expect("tele: the water line", last_ran(), "script-message-to dji_telemetry field water yes")
 click("simple:tele:photo")
 expect("tele: the photo line", last_ran(), "script-message-to dji_telemetry field exposure yes")
+-- Only the lines this clip has: no speed, no water here
+mp.set_property_native("user-data/dji_telemetry", { available = true, visible = true, water = "in", model = "HERO12",
+    shown = { depth = true }, has = { depth = true, exposure = true } })
+refresh()
+expect("tele: only its lines", find("simple:tele:dh") and find("simple:tele:photo") and not find("simple:tele:speed") and not find("simple:tele:water") and true, true)
 click("simple:row:tele")
 refresh()
 
