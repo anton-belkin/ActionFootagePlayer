@@ -113,6 +113,21 @@ check("step 7: own dives", tour.step() == 7 and panel.hl == nil and has("Movies 
                            and has("Done") and has("Camera settings") and has("Send feedback") and not has("Skip the tour"))
 check("no Set up row without setup.sh", not has("Open my camera's clips here"))
 
+-- With the Set up row: the buttons stay inside the card as the row grows (a line added under it after Set up)
+local row_h = 64
+local W = package.loaded.welcome
+W.setup_path = function() return "/app/setup.sh" end
+W.draw_setup_row = function(u, rx, rw, ry) u:box(rx, ry, rw, row_h, 10, "000000"); return ry + row_h end
+local function hit(u, id) for _, t in ipairs(u.hits) do if t.id == id then return t end end end
+for _, hgt in ipairs({ 64, 94 }) do
+    row_h = hgt
+    local u = tour.draw(1600, 900, { x0 = 0, y0 = 28, x1 = 1260, y1 = 834, s = 1 })
+    local card, done = hit(u, "tour:card"), hit(u, "tour:done")
+    check("Done inside the card (row " .. hgt .. ")", card and done and done.y0 >= card.y0 and done.y1 <= card.y1)
+    check("card bottom kept (row " .. hgt .. ")", card and math.abs(card.y1 - (834 - 100)) < 0.5)
+end
+W.setup_path = function() return nil end
+
 -- Done: every switch on (they are), the tour gone
 sent = {}
 tour.stop(true)

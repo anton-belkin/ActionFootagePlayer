@@ -180,44 +180,47 @@ function M.draw(w, h, a)
     local setup = st.last and welcome and welcome.setup_path() ~= nil
     local bs = buttons(st)
     local wait_line = st.wait and not st.button
-    -- Its height, laid out first
-    local ch = (13 + 14 + 22) * s + 18 * s * (#lines + #acts) + 10 * s
-    if setup then ch = ch + 92 * s end
-    ch = ch + 28 * s + 12 * s
     local x = a.x0 + 14 * s
-    -- Above the bar, and above the telemetry's lines at the video's bottom left (dji-telemetry)
+    -- Its content from y down; returns the card's height
+    local function body(u, y)
+        local yy = y + 13 * s + 6 * s
+        u:text(x + p, yy, string.format("%d OF %d", step, #M.STEPS), { size = 11, color = C.dim })
+        yy = yy + 20 * s
+        u:text(x + p, yy, st.title, { size = 15, bold = true })
+        yy = yy + 22 * s
+        for _, l in ipairs(lines) do u:text(x + p, yy, l, { size = 12.5, color = C.label }); yy = yy + 18 * s end
+        for _, l in ipairs(acts) do u:text(x + p, yy, l, { size = 12.5, bold = true }); yy = yy + 18 * s end
+        yy = yy + 4 * s
+        if setup then
+            yy = welcome.draw_setup_row(u, x + p, iw, yy, "tour:", M.render) + 10 * s
+        end
+        local bx = x + p
+        for _, b in ipairs(bs) do
+            local bw = ui.text_width(b.label, 12, s, b.primary) + 26 * s
+            u:button(bx, bw, yy, b.id, b.label, b.cmd, { primary = b.primary })
+            bx = bx + bw + 8 * s
+        end
+        if wait_line then
+            u:text(bx, yy + 14 * s, waiting and "Done!" or "Waiting for your click…", { size = 12, color = waiting and M.GREEN or C.dim })
+        end
+        if not st.last then
+            local label = "Skip the tour"
+            local tw = ui.text_width(label, 12, s)
+            local sx = x + cw - p - tw
+            u:text(sx, yy + 14 * s, label, { size = 12, color = u:hovered("tour:skip") and C.text or C.dim })
+            u:box(sx, yy + 21 * s, tw, math.max(1, s), 0, u:hovered("tour:skip") and C.text or C.dim)
+            u:hit(sx - 4 * s, yy, tw + 8 * s, 28 * s, "tour:skip", function() M.stop(true) end)
+        end
+        return yy + 28 * s + 12 * s - y
+    end
+    -- Measured first (a line added under Set up makes it taller), then drawn over its box. Its bottom stays put:
+    -- above the bar, and above the telemetry's lines at the video's bottom left (dji-telemetry)
+    local ch = body(ui.new(s), 0)
     local y = math.max(a.y0 + 8 * s, a.y1 - 100 * s - ch)
     u:box(x + 2 * s, y + 4 * s, cw, ch, 14, "000000", { alpha = "80" })
     u:box(x, y, cw, ch, 14, C.panel, { border = 1 * s, border_color = C.line })
     u:hit(x, y, cw, ch, "tour:card", function() end)
-    local yy = y + 13 * s + 6 * s
-    u:text(x + p, yy, string.format("%d OF %d", step, #M.STEPS), { size = 11, color = C.dim })
-    yy = yy + 20 * s
-    u:text(x + p, yy, st.title, { size = 15, bold = true })
-    yy = yy + 22 * s
-    for _, l in ipairs(lines) do u:text(x + p, yy, l, { size = 12.5, color = C.label }); yy = yy + 18 * s end
-    for _, l in ipairs(acts) do u:text(x + p, yy, l, { size = 12.5, bold = true }); yy = yy + 18 * s end
-    yy = yy + 4 * s
-    if setup then
-        yy = welcome.draw_setup_row(u, x + p, iw, yy, "tour:", M.render) + 10 * s
-    end
-    local bx = x + p
-    for _, b in ipairs(bs) do
-        local bw = ui.text_width(b.label, 12, s, b.primary) + 26 * s
-        u:button(bx, bw, yy, b.id, b.label, b.cmd, { primary = b.primary })
-        bx = bx + bw + 8 * s
-    end
-    if wait_line then
-        u:text(bx, yy + 14 * s, waiting and "Done!" or "Waiting for your click…", { size = 12, color = waiting and M.GREEN or C.dim })
-    end
-    if not st.last then
-        local label = "Skip the tour"
-        local tw = ui.text_width(label, 12, s)
-        local sx = x + cw - p - tw
-        u:text(sx, yy + 14 * s, label, { size = 12, color = u:hovered("tour:skip") and C.text or C.dim })
-        u:box(sx, yy + 21 * s, tw, math.max(1, s), 0, u:hovered("tour:skip") and C.text or C.dim)
-        u:hit(sx - 4 * s, yy, tw + 8 * s, 28 * s, "tour:skip", function() M.stop(true) end)
-    end
+    body(u, y)
     return u
 end
 M.GREEN = "6CCB5F"
