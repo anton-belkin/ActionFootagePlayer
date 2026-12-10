@@ -36,8 +36,11 @@ local function when_saved(go)
     end)
 end
 
--- The question; go() is what was about to happen (on to the next clip, the window closed)
+-- The question; go() is what was about to happen (on to the next clip, the window closed). Asked again while it's
+-- up (the clip's end, then q): one card, and the latest wins
+local pending = nil
 function M.ask(go)
+    pending = go
     if asking then return end
     asking = true
     mp.set_property_native("pause", true)
@@ -46,7 +49,8 @@ function M.ask(go)
         detail = "Saved, it plays like this every time it's opened.",
         buttons = { { id = "cancel", label = "Cancel" }, { id = "discard", label = "Don't save" }, { id = "save", label = "Save", primary = true } },
         on_answer = function(button)
-            asking = false
+            local go = pending
+            asking, pending = false, nil
             if button == "save" then
                 mp.commandv("script-message-to", "workspace", "changes-save")
                 when_saved(go)
@@ -74,7 +78,9 @@ local function follow()
     if ch and keep_before == nil then
         keep_before = mp.get_property("keep-open") or "no"
         if keep_before ~= "always" then mp.set_property("keep-open", "always") end
-    elseif not ch and keep_before ~= nil and not asking then
+    elseif not ch and keep_before ~= nil then
+        -- Saved or undone from the panel while the card is up: nothing left to ask, it stays where it is
+        if asking then asking, pending = false, nil; env.notify.notify({ id = M.ID, kind = "hide" }) end
         mp.set_property("keep-open", keep_before)
         keep_before = nil
     end
@@ -105,7 +111,7 @@ function M.init(e)
     mp.observe_property("eof-reached", "bool", at_end)
     -- A clip opened another way meanwhile: the question goes with the one it was about
     mp.register_event("end-file", function()
-        if asking then asking = false; env.notify.notify({ id = M.ID, kind = "hide" }) end
+        if asking then asking, pending = false, nil; env.notify.notify({ id = M.ID, kind = "hide" }) end
         -- What was tried on this clip doesn't follow to the next (gyroflow's session, back to the defaults)
         if not env.expert() then mp.commandv("script-message-to", "gyroflow", "session-reset") end
     end)

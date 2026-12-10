@@ -65,6 +65,25 @@ bindings.q.fn()
 last_card().on_answer("discard")
 check("don't save: undone and quit", has("script-message-to workspace changes-undo") and has("quit"))
 
+-- The card up at the end, then q: one card, and q's quit wins; undone from the panel meanwhile: the card goes
+ran = {}
+ws(true)
+local before = #cards
+observers["eof-reached"](nil, true)
+bindings.q.fn()
+check("end then q: one card", #cards == before + 1)
+last_card().on_answer("discard")
+check("end then q: q wins", has("quit") and not has("playlist-next force"))
+ran = {}
+ws(true)
+observers["eof-reached"](nil, true)
+ws(false)
+check("undone from the panel: card hidden", last_card().kind == "hide" and props["keep-open"] == "no")
+ws(true)
+bindings.q.fn()
+check("then q asks again", last_card().title == "Save the changes to this clip?")
+last_card().on_answer("cancel")
+
 -- The last clip with keep-open=yes: stays at its end after the answer
 ran = {}
 ws(false)
