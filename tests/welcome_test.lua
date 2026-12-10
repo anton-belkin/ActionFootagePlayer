@@ -31,6 +31,7 @@ function mp.add_timeout(_, fn)
     timeouts[#timeouts + 1] = t
     return t
 end
+function mp.set_property_native(name, v) props[name] = v end
 function mp.get_script_directory() return tmp .. "/app/plugins/side-panel" end
 function mp.commandv(...) sent[#sent + 1] = { ... } end
 function mp.command_native(c) run[#run + 1] = c.args; if c.args[1] == "mkdir" then os.execute("mkdir -p '" .. c.args[3] .. "'") end end
@@ -117,6 +118,17 @@ if g then g:close() end
 check("loaded here", sent[#sent][1] == "loadfile" and sent[#sent][2] == copied and sent[#sent][3] == "replace")
 check("tour armed on it", armed == copied)
 check("not shown in Finder", not ran("open", "-R"))
+
+-- Idle in the app's empty window (force-window, a Mac): it goes first, the clip loads a moment later in a window of
+-- its own (HDR and the Dolby Vision layer engage only on a new window; in the old one the picture blinked)
+props["idle-active"], props["force-window"] = true, true
+timeouts = {}
+local before = #sent
+welcome.load("/m/a.MP4")
+check("empty window closed first", props["force-window"] == false and #sent == before)
+fire()
+check("then loaded", sent[#sent][1] == "loadfile" and sent[#sent][2] == "/m/a.MP4")
+props["idle-active"] = false
 
 -- Open my own clip: the system's file dialog, the clip picked loaded
 reply = function(args) if args[1] == "osascript" then return "/Volumes/CARD/DCIM/DJI_0001.MP4\n", 0 end return "", 0 end

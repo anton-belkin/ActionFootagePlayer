@@ -133,13 +133,27 @@ function M.copy_sample()
     return to
 end
 
+-- A clip loaded from the card. On a Mac the card's empty window goes first and the clip gets a window of its own:
+-- its HDR (and the Dolby Vision look's own video layer) only engages cleanly on a window that comes up with the video.
+-- Turned on in the empty window, already on screen, the picture blinked between grey and its colours the whole time
+-- it played. force-window off while idle closes the window now (mpv keeps it once a file is loading, so
+-- finder-launch.lua's start-file is too late for this); files after it each get a window of their own, as there
+function M.load(path)
+    if platform == "darwin" and mp.get_property_native("idle-active") and mp.get_property_native("force-window") then
+        mp.set_property_native("force-window", false)
+        mp.add_timeout(0.05, function() mp.commandv("loadfile", path, "replace") end)
+    else
+        mp.commandv("loadfile", path, "replace")
+    end
+end
+
 -- The sample tile: copied, played here, the tour started on it (tour.lua, as it loads)
 function M.play_sample()
     local path = M.copy_sample()
     if not path then return false end
     local tour = package.loaded.tour
     if tour then tour.arm(path) end
-    mp.commandv("loadfile", path, "replace")
+    M.load(path)
     return true
 end
 
@@ -158,7 +172,7 @@ end
 function M.open_own()
     run_async(pick_command(), function(out, status)
         local path = out:match("[^\r\n]+$")
-        if status == 0 and path and path ~= "" then mp.commandv("loadfile", path, "replace") end
+        if status == 0 and path and path ~= "" then M.load(path) end
     end)
 end
 
