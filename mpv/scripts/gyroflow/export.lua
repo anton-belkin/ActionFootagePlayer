@@ -294,6 +294,8 @@ end
 --                             tone mapping isn't in gyroflow-export
 local function as_it_looks(st, how)
     local look, curve = mp.get_property_native("user-data/dlogm/look"), mp.get_property_native("user-data/dlogm/curve")
+    -- The log conversion off (the Simple part's Colour switch): as with look off
+    if mp.get_property_native("user-data/dlogm/color_off") == true then look = "off" end
     -- With the dlogm plugin's log curve, Ctrl+l's included, or none when log is off (L) or the clip isn't log; without
     -- the plugin gyroflow-export reads the curve from the metadata as it does
     if look == "off" or curve == "" then st.curve = "none" elseif curve then st.curve = curve end
@@ -712,6 +714,8 @@ local function gpu_frame()
     -- photo has them out, gyroflow-export's
     if mp.get_property_native("user-data/gyroflow/chromatic_skip") == true and mp.get_property_native("user-data/gyroflow/chromatic") == true then return nil end
     local look, curve = mp.get_property_native("user-data/dlogm/look"), mp.get_property_native("user-data/dlogm/curve")
+    -- Nor with the log conversion off (the Colour switch): gyroflow-export makes it as with look off
+    if mp.get_property_native("user-data/dlogm/color_off") == true then return nil end
     local hlg = (mp.get_property("video-params/gamma") or "") == "hlg"
     if not (HLG_LOOKS[look] and (curve and curve ~= "" or hlg)) then return nil end
     local file = utils.join_path(platform.temp_dir(), string.format("afp-photo-%d-%d.png", utils.getpid(), photos))

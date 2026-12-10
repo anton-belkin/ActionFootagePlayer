@@ -150,14 +150,15 @@ compare.set(true)
 expect("log alone: the card", last_card().detail:match("^[^\n]*"), "Without the colour")
 compare.set(false)
 
--- The shaders. Every look template declares afp_recorded (DYNAMIC, default 0, no comment after its value) and
--- branches on it in its pass
+-- The shaders. Every look template declares afp_recorded and afp_color_off (the Simple part's Colour switch: dlogm's
+-- color) (DYNAMIC, default 0, no comment after their values) and branches on either in its pass
 local function read(path) local h = assert(io.open(path, "rb")); local s = h:read("*a"); h:close(); return s end
 for _, path in ipairs({ "shaders/log_hlg.glsl.in", "shaders/dlogm_hlg.glsl.in", "shaders/dlogm_lut3d.glsl.in", "shaders/underwater_hlg.glsl" }) do
     local s = read(path)
     expect(path .. ": declares afp_recorded", s:find("//!PARAM afp_recorded\n//!TYPE DYNAMIC int\n//!MINIMUM 0\n//!MAXIMUM 1\n0\n\n//!", 1, true) ~= nil, true)
+    expect(path .. ": declares afp_color_off", s:find("//!PARAM afp_color_off\n//!TYPE DYNAMIC int\n//!MINIMUM 0\n//!MAXIMUM 1\n0\n\n//!", 1, true) ~= nil, true)
     local pass = s:match("//!HOOK MAIN.*$") or ""
-    expect(path .. ": branches on it in its pass", pass:find("if (afp_recorded != 0)", 1, true) ~= nil, true)
+    expect(path .. ": branches on either in its pass", pass:find("if (afp_recorded != 0 || afp_color_off != 0)", 1, true) ~= nil, true)
 end
 print(("%d checks, %d failures"):format(checks, failures))
 os.exit(failures == 0 and 0 or 1)

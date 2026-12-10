@@ -1,9 +1,10 @@
--- The side panel's Simple part (docs/design/simple-panel.md): the clip's line with Tab and ×, the player's switch
--- with the water question, Input data, and the four aspects with their lights. What it says comes from simple.lua (the
--- model); the facts are gathered here from what the plugins publish, and every control runs their own messages.
+-- The side panel's Simple part (docs/design/simple-panel.md): the header ("Auto") with Tab and ×, the player's switch
+-- with the water question, Input data, the four aspects with their lights, Quality, and the expert settings' switch
+-- (the rail of all the parts). What it says comes from simple.lua (the model); the facts are gathered here from what
+-- the plugins publish, and every control runs their own messages.
 --
 --   local view = require('simpleview').new({ state = state, keys = function() return keys end, close = fn,
---                                            open_lens = fn, choose = fn, passport = fn })
+--                                            open_lens = fn, choose = fn, expert = fn, set_expert = fn })
 --   view.part(u, x, w, y) -> y; view.header(u, px, pw, t0, hh); view.facts() -> the model's facts
 
 local mp = require 'mp'
@@ -18,6 +19,8 @@ M.LAMP = { on = "6ACB4F", warn = "3BC6F5", lim = "0B9EF5", nn = "9AB58F", off = 
 local AMBER = "0B9EF5"
 local QUALITY = { fastest = "Fastest", fast = "Fast", balanced = "Balanced", best = "Best" }
 local QUALITY_ORDER = { "fastest", "fast", "balanced", "best" }
+-- The header's words
+M.TITLE, M.SUBTITLE = "Auto", "set up for each clip"
 
 function M.new(env)
     -- tour_hl: what the tour outlines (tour.lua): "master", "row:<aspect>", "rows", "quality"
@@ -67,7 +70,7 @@ function M.new(env)
         f.iso_threshold = model.threshold(t.model, model.steadied(f), model.flat(f))
         local uw = c.uw == true or d.curve == "uw"
         f.on = {
-            color = f.log and (d.look or "") ~= "off" or (not f.log and uw),
+            color = f.log and (d.look or "") ~= "off" and d.color_off ~= true or (not f.log and uw),
             -- the switches as set, whether or not they can work: a switch is never locked, the light says
             lens = g.lens_mode ~= "as-recorded",
             stab = g.view ~= "off",
@@ -94,7 +97,8 @@ function M.new(env)
     local function run(...) local a = { ... }; return function() mp.commandv(unpack(a)) end end
     local outline -- the tour's outline (further down)
 
-    -- The header: the clip's name, and at the right Tab (how it opens again) and × (closes the panel)
+    -- The header: what the part is (Auto: set up for each clip by itself; the clip's name is the window's title), and
+    -- at the right Tab (how it opens again) and × (closes the panel)
     function v.header(u, px, pw, t0, hh)
         local s = u.s
         local cy = t0 + hh / 2 * s
@@ -108,10 +112,11 @@ function M.new(env)
         u:shape("m " .. at(r - 1.2 * s, -r) .. " l " .. at(r, -r + 1.2 * s) .. " " .. at(-r + 1.2 * s, r) .. " " .. at(-r, r - 1.2 * s), col)
         u:hit(bx - 2 * s, cy - 12 * s, 24 * s, 24 * s, "simple:close", env.close)
         local kw = u:kbd(bx - 6 * s, cy, "Tab")
-        local name = mp.get_property("filename/no-ext") or "Action Footage Player"
-        local room = pw - 2 * 16 * s - kw - 40 * s
-        while #name > 4 and ui.text_width(name, 14, s, true) > room do name = name:sub(1, -6) .. "…" end
-        u:text(px + 16 * s, cy, name, { size = 14, bold = true })
+        u:text(px + 16 * s, cy, M.TITLE, { size = 14, bold = true })
+        local room = pw - 2 * 16 * s - kw - 40 * s - ui.text_width(M.TITLE, 14, s, true) - 8 * s
+        if ui.text_width(M.SUBTITLE, 11, s) <= room then
+            u:text(px + 16 * s + ui.text_width(M.TITLE, 14, s, true) + 8 * s, cy + 1 * s, M.SUBTITLE, { size = 11, color = C.dim })
+        end
     end
 
     -- The player's switch and, in the same block, the one question cameras don't answer
@@ -213,10 +218,12 @@ function M.new(env)
     -- Each aspect: its switch's command, given whether it's on
     local function toggle(a, f, raw)
         if a == "color" then
-            if f.log then return f.on.color and "script-binding dlogm/off" or "script-binding dlogm/hdr" end
+            -- Log: the conversion off and on, the look and the screen's HDR kept (dlogm's color)
+            if f.log then return "script-message-to dlogm color " .. (f.on.color and "off" or "on") end
             return "script-message-to dlogm uw-set uw toggle"
         elseif a == "lens" then return "script-message-to gyroflow lens-mode " .. (f.on.lens and "as-recorded" or "corrected")
-        elseif a == "stab" then return "script-message-to gyroflow view " .. (f.on.stab and "off" or "normal")
+        -- (on: the view it was in, Wide or Crop; "normal" put a Wide clip in Crop)
+        elseif a == "stab" then return "script-message-to gyroflow view " .. (f.on.stab and "off" or "on")
         end
         return "script-binding gyroflow/still"
     end
@@ -267,6 +274,10 @@ function M.new(env)
         if u:hovered(id) then u:box(x - 6 * s, y, w - 40 * s, h, 6, C.card) end
         lamp(u, x + 5 * s, y + 14 * s, l.lamp ~= "" and l.lamp or "off")
         u:text(x + 18 * s, y + 14 * s, model.NAMES[a], { size = 13, bold = true })
+        -- A chevron after the names, one column for the four: the row opens (Anton 2026-12-10: nothing said so)
+        local names_w = 0
+        for _, n in pairs(model.NAMES) do names_w = math.max(names_w, ui.text_width(n, 13, s, true)) end
+        u:chevron(x + 18 * s + names_w + 12 * s, y + 14 * s, open, u:hovered(id) and C.text or C.dim)
         local text = l.text
         while #text > 4 and ui.text_width(text, 11, s) > w - 70 * s do text = text:sub(1, -6) .. "…" end
         u:text(x + 18 * s, y + 31 * s, text, { size = 11, color = l.lamp == "warn" and M.LAMP.warn or C.dim })
@@ -290,12 +301,12 @@ function M.new(env)
     end
 
     -- Quality: Fastest · Fast · Balanced · Best (gyroflow's steps.lua), and what the step leaves off. Off the steps
-    -- (set one by one in All settings) none is picked
+    -- (set one by one in the expert settings) none is picked
     local OFF = { fastest = "denoise, colour fringes off", fast = "denoise, colour fringes off" }
     local function quality(u, x, w, y, f)
         local s = u.s
         u:text(x, y + 10 * s, "Quality", { size = 13, bold = true })
-        local note = f.quality and (OFF[f.quality] or "everything on") or "set in All settings"
+        local note = f.quality and (OFF[f.quality] or "everything on") or "set one by one"
         u:text(x + w, y + 10 * s, note, { size = 11, align = 6, color = OFF[f.quality] and AMBER or C.dim })
         local opts = {}
         local at
@@ -310,12 +321,7 @@ function M.new(env)
         local s = u.s
         if not mp.get_property("path") then return u:caption(x, w, y, "Nothing plays") end
         local f, raw = v.facts()
-        if env.passport then
-            local line = env.passport()
-            if (f.in_camera or "") ~= "" then line = line .. " · " .. f.in_camera:gsub("^EIS: ", "") end
-            y = u:caption(x, w, y - 4 * s, line)
-        end
-        y = master(u, x, w, y + 4 * s, f)
+        y = master(u, x, w, y, f)
         y = input_data(u, x, w, y + 10 * s, f, raw)
         u:divider(x, w, y)
         y = y + 4 * s
@@ -335,7 +341,12 @@ function M.new(env)
         local half = (w - 8 * s) / 2
         u:button(x, half, y, "simple:photo", "Save photo", "script-message-to gyroflow photo")
         y = u:button(x + half + 8 * s, half, y, "simple:export", "Export clip", "script-binding gyroflow/export")
-        y = link(u, x, y + 6 * s, "simple:all", "All settings ›", function() env.choose("source") end)
+        -- Expert settings: the rail of all the parts beside the panel (main.lua), as last left
+        if env.expert then
+            u:divider(x, w, y + 10 * s)
+            local on = env.expert()
+            y = u:switch(x, w, y + 16 * s, "simple:expert", "Show expert settings", on, function() env.set_expert(not on) end)
+        end
         return y
     end
 

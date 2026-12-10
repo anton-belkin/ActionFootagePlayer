@@ -37,6 +37,9 @@ function M.start()
     -- fill's seek, frames to play after it, until_) }; own_seek: the time a seek of ours goes to, until it's there (a
     -- seek landing elsewhere was someone else's: theirs came last); steps waiting behind it
     local dn_busy, dn_own_seek, dn_queue, dn_fill_timer = nil, nil, 0, nil
+    -- Frames played for a step or the fill (frame-step N unpauses mpv): paused for the viewer all the same; the table
+    -- ahead (gpupath.lua) mustn't take it for playing
+    W.dn_frames_playing = function() return dn_busy ~= nil and dn_busy.kind == "frames" end
     local function dn_publish()
         mp.set_property_native("user-data/gyroflow/gpu_delay", { delay = dn.delay, restart = dn.restart or -1, show = dn.show or -1 })
     end

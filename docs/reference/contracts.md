@@ -429,6 +429,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | dji_telemetry | `position` | `mpv/scripts/dji-telemetry/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 | dji_telemetry | `remember` | `mpv/scripts/dji-telemetry/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 | dji_telemetry | `units` | `mpv/scripts/dji-telemetry/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
+| dlogm | `color` | `mpv/scripts/dlogm/main.lua` | `mpv/scripts/side-panel/simpleview.lua` |
 | dlogm | `curve` | `mpv/scripts/dlogm/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/workspace/viewsave.lua` |
 | dlogm | `denoise` | `mpv/scripts/dlogm/main.lua` | — |
 | dlogm | `dv-neutral` | `mpv/scripts/dlogm/main.lua` | `mpv/scripts/side-panel/main.lua` |
@@ -504,6 +505,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | side_panel | `ask` | `mpv/scripts/side-panel/notify.lua` | `mpv/scripts/side-panel/notify_client.lua` |
 | side_panel | `bar` | `mpv/scripts/side-panel/main.lua` | `mpv/scripts/agent/main.lua` |
 | side_panel | `dump` | `mpv/scripts/side-panel/main.lua` | `tests/afp_motion_ipc.py`, `tests/lens_dialog_ipc.py`, `tests/scrub_ipc.py` |
+| side_panel | `expert` | `mpv/scripts/side-panel/main.lua` | — |
 | side_panel | `notify` | `mpv/scripts/side-panel/notify.lua` | `mpv/scripts/side-panel/notify_client.lua`, `mpv/scripts/side-panel/tour.lua` |
 | side_panel | `notify-answer` | `mpv/scripts/side-panel/trace.lua` | — |
 | side_panel | `part-a` | `mpv/scripts/side-panel/main.lua` | `mpv/scripts/side-panel/main.lua` |
@@ -567,7 +569,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | workspace | `view-revert` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/main.lua` |
 | workspace | `view-save` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 
-146 messages in 10 plugins. A message with no sender by name is sent by the panel's or menu's tables, a forwarding helper, or the Library's IPC with a computed name.
+148 messages in 10 plugins. A message with no sender by name is sent by the panel's or menu's tables, a forwarding helper, or the Library's IPC with a computed name.
 <!-- END GENERATED: script-messages -->
 ### user-data keys
 <!-- BEGIN GENERATED: user-data -->
@@ -603,6 +605,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | `dji_telemetry/visible` | `mpv/scripts/dji-telemetry/main.lua` | — |
 | `dji_telemetry/water` | `mpv/scripts/dji-telemetry/main.lua` | — |
 | `dlogm` | — | `mpv/scripts/gyroflow/compare.lua`, `mpv/scripts/gyroflow/export.lua`, `mpv/scripts/gyroflow/main.lua`, `mpv/scripts/sdr-check/main.lua` and 1 more |
+| `dlogm/color_off` | `mpv/scripts/dlogm/main.lua` | `mpv/scripts/gyroflow/export.lua` |
 | `dlogm/curve` | `mpv/scripts/dlogm/main.lua` | `mpv/scripts/dlogm/uwcolor.lua`, `mpv/scripts/gyroflow/export.lua` |
 | `dlogm/denoise` | `mpv/scripts/dlogm/main.lua` | — |
 | `dlogm/dv` | `mpv/scripts/dlogm/main.lua` | — |

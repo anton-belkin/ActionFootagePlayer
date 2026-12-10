@@ -104,6 +104,30 @@ local function remember_shown()
     local f = io.open(PANEL_STATE, "w")
     if f then f:write(shown and "shown\n" or "hidden\n"); f:close() end
 end
+-- Expert settings: the rail of parts (Source, Transform, Output...) beside the panel. Off, only the Simple part shows,
+-- without the rail, always open; its "Show expert settings" switch turns them on. As it was left, for the app
+-- (~~state/afp-expert: on or off)
+local EXPERT_STATE = mp.command_native({ "expand-path", "~~state/afp-expert" })
+local expert = false
+do
+    local f = EXPERT_STATE and io.open(EXPERT_STATE, "r")
+    if f then
+        expert = (f:read("*l") or ""):match("^%s*(%a+)") == "on"
+        f:close()
+    end
+    -- Without them it starts on Simple, whatever side_panel.conf's tab says
+    if not expert then tab = "simple" end
+end
+local function set_expert(on)
+    expert = on and true or false
+    if not expert then tab, open = "simple", true end
+    if not EXPERT_STATE or EXPERT_STATE == "" then return end
+    local f = io.open(EXPERT_STATE, "w")
+    if f then f:write(expert and "on\n" or "off\n"); f:close() end
+end
+-- The rail's width (none without expert settings), and whether the panel beside it is open (always, without them)
+local function rail_w() return expert and RAIL or 0 end
+local function is_open() return open or not expert end
 local scroll = {}
 local hover, hits = nil, {}
 -- The list open over the panel (its id: "export", a drop-down's), or nil; set_popover opens or closes it (defined with
@@ -153,9 +177,9 @@ local function icon(u, name, cx, cy, color)
     local stroke = { fill = false, border = 1.5 * s }
     local function at(x, y) return string.format("%.1f %.1f", cx + x * s, cy + y * s) end
     if name == "simple" then
-        -- The Simple part: three lights in a column
-        for i = -1, 1 do u:shape(ui.circle_path(cx - 5 * s, cy + i * 6 * s, 2.2 * s), color) end
-        for i = -1, 1 do u:box(cx - 1 * s, cy + i * 6 * s - 0.75 * s, 8 * s, 1.5 * s, 0, color) end
+        -- The Simple part: AUTO, as a camera's mode dial says it, in a rounded frame
+        u:shape(ui.rrect_path(cx - 13 * s, cy - 7 * s, 26 * s, 14 * s, 3.5 * s), color, { fill = false, border = 1.3 * s })
+        u:text(cx, cy + 0.3 * s, "AUTO", { align = 5, size = 8.5, bold = true, color = color })
     elseif name == "project" then
         -- A folder: its tab, and its body
         u:shape("m " .. at(-9, -6) .. " l " .. at(-3.5, -6) .. " " .. at(-1.5, -4) .. " " .. at(9, -4) .. " " .. at(9, 6.5) .. " " .. at(-9, 6.5)
@@ -1863,7 +1887,8 @@ local simple = require('simpleview').new({
     close = function() shown = false; remember_shown(); simple_closed() end,
     open_lens = function() lensdlg.open(); set_popover(lensdlg.ID) end,
     choose = function(name) tab, open = name, true end,
-    passport = function() return passport(state("dlogm"), state("gyroflow"), state("dji_telemetry"), nil) end,
+    expert = function() return expert end,
+    set_expert = function(on) set_expert(on) end,
     curve_name = function(id) return CURVE_NAMES[id] end,
 })
 PARTS.simple = simple.part
@@ -1898,7 +1923,7 @@ local DOCKED = { source = true, output = true }
 -- How wide it is, in pixels, at scale s
 local function width(s)
     if not shown then return 0 end
-    return (open and RAIL + PANEL or RAIL) * s
+    return (is_open() and rail_w() + PANEL or rail_w()) * s
 end
 
 -- macOS shows the window's title bar over the video's top when the mouse moves there: the panel starts below it
@@ -1916,14 +1941,14 @@ local function draw(w, h, s, hovered, final)
         if popover then set_popover(nil) end
         return u
     end
-    local rx = w - RAIL * s
+    local rx = w - rail_w() * s
     -- What shows of the scrolled area, once it's drawn
     local seen = nil
     local t0 = (platform == "darwin" and not mp.get_property_native("fullscreen") and mp.get_property_native("border") ~= false)
                and TITLE_BAR * s or 0
 
-    if open then
-        local px = w - (RAIL + PANEL) * s
+    if is_open() then
+        local px = w - (rail_w() + PANEL) * s
         u:box(px, 0, PANEL * s, h, 0, C.panel)
         local x, cw = px + PAD * s, (PANEL - 2 * PAD) * s
         -- The header: the part's name, and the arrow that leaves the rail; Simple's has the clip's name, Tab and ×
@@ -1935,7 +1960,8 @@ local function draw(w, h, s, hovered, final)
         local function at(x, y) return string.format("%.1f %.1f", ax + x * s, cy + y * s) end
         u:shape("m " .. at(-3, -4.6) .. " l " .. at(-1.9, -5.7) .. " " .. at(3.4, 0) .. " " .. at(-1.9, 5.7) .. " " .. at(-3, 4.6)
                 .. " " .. at(1.2, 0), u:hovered("collapse") and C.text or C.dim)
-        u:hit(ax - 12 * s, t0 + 10 * s, 24 * s, 24 * s, "collapse", function() open = false end)
+        -- (without the rail: back to Simple)
+        u:hit(ax - 12 * s, t0 + 10 * s, 24 * s, 24 * s, "collapse", function() if expert then open = false else tab = "simple" end end)
         end
         u:divider(px, PANEL * s, t0 + HEADER * s)
 
@@ -2004,7 +2030,8 @@ local function draw(w, h, s, hovered, final)
         end
     end
 
-    -- The rail
+    -- The rail, with expert settings
+    if expert then
     u:box(rx, 0, RAIL * s, h, 0, C.rail)
     u:box(rx, 0, math.max(1, s), h, 0, C.divider)
     local function rail_button(i, name, label, cmd, active, y)
@@ -2020,6 +2047,7 @@ local function draw(w, h, s, hovered, final)
     rail_button(0, "support", "Support", function() choose("support") end, open and tab == "support", h - (8 + 36) * s)
     -- With the usage trace on: "Something's wrong here" above it
     if trace.on() then rail_button(0, "mark", "Something's wrong here", function() trace.drop("panel") end, false, h - (8 + 36 + 44) * s) end
+    end
     -- The list open over it all; closed when what it's for isn't there any more (another tab, the export started)
     local where
     if popover == lensdlg.ID then
@@ -2055,7 +2083,7 @@ local remaining = false
 
 -- Below the video, always there, while the panel's open; else over it
 local function docked()
-    return shown and open and not bar_never
+    return shown and is_open() and not bar_never
 end
 
 local function bar_shown()
@@ -2149,7 +2177,7 @@ local function render()
     render_bar()
     notify.set_panel_open(shown and open)
     hints.update()
-    trace.tab(shown and (open and tab or "closed") or "hidden")
+    trace.tab(shown and (is_open() and tab or "closed") or "hidden")
 end
 
 local function hit_at(x, y)
@@ -2376,6 +2404,12 @@ end
 mp.register_script_message("tab", function(name)
     name = RENAMED[name] or name
     if PARTS[name] then tab, open, shown = name, true, true; reveal_playlist(); update() end
+end)
+
+-- The expert settings (the rail of all the parts): on, off or toggle (toggle when none), as Simple's switch does
+mp.register_script_message("expert", function(v)
+    if v == "on" then set_expert(true) elseif v == "off" then set_expert(false) else set_expert(not expert) end
+    update()
 end)
 
 mp.register_script_message("popover", function(id)

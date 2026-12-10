@@ -94,7 +94,9 @@ function M.toggle_key()
     if S.stab_off then show("normal") else show(S.view == "normal" and "wide" or "off") end
 end
 
+-- normal, wide, off, or on: back to the view it was in before off (the Simple part's Stabilization switch)
 function M.view(v)
+    if v == "on" then v = S.view or "wide" end
     if v == "normal" or v == "wide" or v == "off" then show(v) end
 end
 

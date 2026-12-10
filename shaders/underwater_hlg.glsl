@@ -44,6 +44,12 @@
 //!MAXIMUM 1
 0
 
+//!PARAM afp_color_off
+//!TYPE DYNAMIC int
+//!MINIMUM 0
+//!MAXIMUM 1
+0
+
 //!PARAM uw_hp
 //!TYPE DYNAMIC float
 //!MINIMUM 1.0
@@ -77,7 +83,7 @@ vec4 hook() {
     // linear Rec.2020, SDR white = 1
     vec3 cam = pow(max(c.rgb, 0.0), vec3(2.4)) * M709_2020;
     // As recorded (the gyroflow plugin's compare.lua): the camera's colour, none of the correction
-    if (afp_recorded != 0) {
+    if (afp_recorded != 0 || afp_color_off != 0) {
         vec3 r = clamp(cam * SDR_WHITE, 0.0, 1.0);
         return vec4(hlg(r.r), hlg(r.g), hlg(r.b), c.a);
     }

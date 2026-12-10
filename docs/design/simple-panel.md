@@ -3,14 +3,16 @@
 **Status:** agreed with Anton 2026-12-09; steps 1–6 built (#371, #372, #373, #374, #375 and the welcome PR). Prototype and the full tables: https://claude.ai/artifact/U9iEpfoCzaqY4BifrmpTgr
 (v6). Build order and PRs at the end.
 
-The side panel gets a second mode, **Simple**, open by default; **All settings ›** switches to today's tabs. It is
+The side panel gets a second mode, **Simple**, open by default; the switch **Show expert settings** brings the rail of
+today's tabs beside it (since Anton's first feedback, 2026-12-10: before, an **All settings ›** link). It is
 built for the diver's first evening (the first persona): say honestly what the player can improve in
 this clip, what it needs for that, and ask only the one question cameras don't answer.
 
 ## Top to bottom
 
-1. **The clip's line:** file name, camera, log or not, the camera's stabilization mode. On the right `Tab` and ×: ×
-   closes the panel, `Tab` next to it says how to open it again.
+1. **The header:** **Auto** *set up for each clip* (the part's name: the player sets it up by itself). On the right
+   `Tab` and ×: × closes the panel, `Tab` next to it says how to open it again. (Before the first feedback: the file
+   name and a line with the camera, log and stabilization mode; both said nothing about what the panel does.)
 2. **Action Footage Player** block.
    - Its switch shows the clip as recorded when off (the `h` compare, #363).
    - Its lower half is the question **Under water?** *behind a flat port* · `Yes · No`. Air and a dome port bend
@@ -27,10 +29,13 @@ this clip, what it needs for that, and ask only the one question cameras don't a
      changes as it goes (HyperSmooth AutoBoost, RockSteady+): "not supported yet" and what to set next dive.
    - Motion: *Estimate the motion from the picture* (no gyro: HERO4, RockSteady, unknown cameras) or *Measure
      HyperSmooth's turn* (HERO7, #346). Both wait for the lens.
-4. **Four rows with a light**, one open at a time: **Colour, Lens correction, Stabilization, Denoise.**
+4. **Four rows with a light**, one open at a time: **Colour, Lens correction, Stabilization, Denoise.** A chevron
+   after each name says it opens.
 5. **Quality:** Fastest · Fast · Balanced · Best (no Auto); "Step down?" when frames drop.
 6. **Save photo** (the whole frame) and **Export clip** (*Whole clip · A part* with Start here / End here).
-7. **All settings ›**.
+7. **Show expert settings** (a switch): on, the rail of all the parts (Source, Transform, Output…) is beside the panel,
+   the Simple part one of them, its icon **AUTO**; off, Simple alone, without the rail, always open. As last left, for
+   the app (`~~state/afp-expert`); off at first. Script message `side_panel expert on|off|toggle`.
 
 ## The lights
 
@@ -155,7 +160,7 @@ gives hints, one at a time:
    | colour fringes (`chromatic_skip`) | left | left | taken out | taken out |
 
    - The step isn't stored. It's read back from those settings and published as `user-data/gyroflow/quality_step`. A
-     setting changed in All settings leaves no step picked: the panel says "set in All settings".
+     setting changed in the expert settings leaves no step picked: the panel says "set one by one".
    - The default `temporal_denoise` is now light, so the defaults are Balanced (**confirmed by Anton 2026-12-10**). Library renders take the same default
      from registry.json. A gyroflow.conf that says full keeps full.
    - Light with Stronger runs full's 5 frames, in the player (denoise.lua) and in gyroflow-export.
@@ -184,6 +189,21 @@ gives hints, one at a time:
 
    The panel shows by default now (`side_panel.conf` `shown=yes`), and Tab or × is remembered
    (`~~state/afp-panel`).
+
+   **First feedback (Anton 2026-12-10, on the sample):**
+   - **Colour** off and on again left the window dark: the switch ran L's off (the target changes, the screen leaves
+     HDR) and then Ctrl+h (the hdr look, kept as the screen's choice), not the look it was in. Now it's dlogm's
+     `color off|on`: the log conversion alone, through the look shaders' as-recorded branch (`afp_color_off`, as
+     compare's `afp_recorded`), the look and the screen's mode kept, at the next frame, nothing reloaded. An export
+     or photo with it off is made as with look off.
+   - **The frame moved on** with each switch, paused. A switch writes a new warp; its table arrives while the denoise
+     refills its frames around the paused one, which plays them unpaused (frame-step N). The table kept ahead of
+     playback (gpupath.lua) took that for playing, held it to wait for the motion data and, letting go, unpaused: the
+     clip played on. Those frames count as paused now (denoise.lua's `W.dn_frames_playing`). Checked in a window on
+     the sample, paused at 8 s in Wide: Lens, Stabilization, Denoise and Colour each off and on again come back to the
+     same frame, still paused.
+   - **Stabilization** on again went to Crop (`view normal`) from Wide: now `view on`, the view it was in.
+   - The header, the clip's line, the rows' chevrons, **Show expert settings** and the AUTO icon: above.
 
    The sample's ISO is 236–400, under the old placeholder (800), so its Denoise row said "not needed" while steps 3–4
    say the water is grainy. **Anton 2026-12-10: lower the threshold.** Under water it's now 200 for every camera

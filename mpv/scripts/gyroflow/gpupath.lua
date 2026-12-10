@@ -288,7 +288,11 @@ function gpu_ahead.tick()
     if not tp then return end
     local offset = g.request.time_offset or 0
     local la, lb = mp.get_property_number("ab-loop-a"), mp.get_property_number("ab-loop-b")
-    local s = { pos = tp + offset, duration = g.duration, paused = mp.get_property_native("pause") and not gpu_ahead.held,
+    -- Paused counts the denoise's frames played for a step or its fill (frame-step N: mpv plays them unpaused). Taken
+    -- for playing, a new shader's table (a switch in the panel, paused) held them for it and, let go, unpaused: the
+    -- clip played on from a paused picture (Anton 2026-12-10: the frame moved on with each switch)
+    local stepping = W.dn_frames_playing and W.dn_frames_playing()
+    local s = { pos = tp + offset, duration = g.duration, paused = (mp.get_property_native("pause") or stepping) and not gpu_ahead.held,
                 covers = g.covers, settled = g.settled, busy = gpu_ahead.busy == g.shader,
                 loop = (la and lb) and { a = la + offset, b = lb + offset } or nil }
     local want = gpu_ahead.policy.next(s)

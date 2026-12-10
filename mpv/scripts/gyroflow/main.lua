@@ -53,7 +53,7 @@
 --                     next to it, it plays stabilized with it
 --
 -- Script messages (`script-message-to gyroflow <message>`, what the right-click menu runs; the footage-menu plugin):
---   view normal|wide|off    the stabilization on, on with the wider view, or off for this clip
+--   view normal|wide|off|on  the stabilization on, on with the wider view, off for this clip, or on in the view it was in
 --   level weak|medium|strong  the level (Ctrl+k)
 --   horizon-lock yes|no|project|toggle   lock the horizon, or not, or leave it to the project
 --   underwater yes|auto|project|no  the lens under water, as the camera says, as the project says, or above water

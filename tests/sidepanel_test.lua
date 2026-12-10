@@ -67,6 +67,9 @@ local tl = require 'timeline'
 local new = ui.new
 
 dofile("mpv/scripts/side-panel/main.lua")
+-- With the expert settings on (the rail of all the parts), the Output tab as side_panel.conf says
+messages["expert"]("on")
+messages["tab"]("output")
 
 local failures, checks = 0, 0
 local function expect(what, got, want)
@@ -90,7 +93,7 @@ ui.new = function(s)
     local u = new(s)
     local hit = u.hit
     u.hit = function(self, x, y, w, h, id, cmd)
-        if type(id) == "string" and id:find("^rail:") then panel = self end
+        if type(id) == "string" and (id:find("^rail:") or id:find("^simple:")) then panel = self end
         if id == "bar:track" then track = { x0 = x, y0 = y, x1 = x + w, y1 = y + h } end
         return hit(self, x, y, w, h, id, cmd)
     end
@@ -709,6 +712,18 @@ events["file-loaded"]()
 now = 120
 refresh()
 expect("hints: …for the next clip too", hint(), nil)
+
+-- Expert settings off: Simple alone, without the rail, the Simple part's switch at its bottom; on again, the rail
+messages["tab"]("output")
+messages["expert"]("off")
+refresh()
+expect("expert off: no rail", find("rail:simple"), nil)
+expect("expert off: Simple shown, its switch off", find("simple:expert") ~= nil, true)
+expect("expert off: the panel at the window's edge", find("simple:expert") and find("simple:expert").x1 > 1280 - 20, true)
+click("simple:expert")
+refresh()
+expect("expert on: the rail back", find("rail:simple") ~= nil, true)
+expect("expert on: still on Simple", find("simple:expert") ~= nil, true)
 
 print(("%d checks, %d failed"):format(checks, failures))
 os.exit(failures == 0 and 0 or 1)
