@@ -269,6 +269,17 @@ function M.quality_step(step)
 end
 
 
+-- The session's bundle back to the defaults (session-reset): with the Simple panel's explicit save, a clip opens with
+-- what's saved for it or the defaults, never with what was tried on the one before (docs/design/simple-panel.md,
+-- "Saving"). The side panel sends it as a clip ends, when the expert settings are off
+function M.session_reset()
+    local s, d = W.session, defaults_bundle()
+    if type(s) ~= "table" or type(d) ~= "table" then return end
+    for k in pairs(s) do s[k] = nil end
+    for k, v in pairs(d) do s[k] = v end
+    publish()
+end
+
 function M.remember()
     local b = as_plays()
     local saved = platform.save_options("gyroflow", {

@@ -1,0 +1,82 @@
+From 30b6e8e08b524d47e031f74ca395e59b93ae0925 Mon Sep 17 00:00:00 2001
+From: Anton Belkin <anton.belkin@icloud.com>
+Date: Thu, 10 Dec 2026 17:55:42 +0100
+Subject: [PATCH] mac: quit from the menu and the Dock icon as the window's
+ close button
+
+The app's Quit menu item, the Dock icon's Quit and the system's quit
+event (logging out) ran "quit" at once. They now put the CLOSE_WIN key,
+as the window's close button does: its default binding is quit, so
+nothing changes unless a script binds CLOSE_WIN, to ask about unsaved
+changes first.
+---
+ osdep/mac/application.swift  |  5 +++--
+ osdep/mac/input_helper.swift | 10 ++++++++++
+ osdep/mac/menu_bar.swift     |  7 ++++++-
+ 3 files changed, 19 insertions(+), 3 deletions(-)
+
+diff --git a/osdep/mac/application.swift b/osdep/mac/application.swift
+index e2bdd599f..5b9268dd5 100644
+--- a/osdep/mac/application.swift
++++ b/osdep/mac/application.swift
+@@ -69,8 +69,9 @@ class Application: NSApplication, NSApplicationDelegate {
+ 
+     // quit from App icon, external quit from NSWorkspace
+     @objc func handleQuit(event: NSAppleEventDescriptor?, replyEvent: NSAppleEventDescriptor?) {
+-        // send quit to core, terminates mpv_main called in playbackThread,
+-        if !appHub.input.command("quit") {
++        // send quit to core, terminates mpv_main called in playbackThread, as the window's close button: through
++        // what's bound to CLOSE_WIN (quit by default), so a script can ask first
++        if !appHub.input.closeWindow() {
+             appHub.log.warning("Could not properly shut down mpv")
+             exit(1)
+         }
+diff --git a/osdep/mac/input_helper.swift b/osdep/mac/input_helper.swift
+index 358458852..20c696afd 100644
+--- a/osdep/mac/input_helper.swift
++++ b/osdep/mac/input_helper.swift
+@@ -178,6 +178,16 @@ class InputHelper: NSObject {
+         }
+     }
+ 
++    // The window's close button, as a key: what's bound to CLOSE_WIN runs (quit by default, or a script's binding
++    // that asks first, about unsaved changes say). Quitting the app from its menu or its Dock icon goes this way too
++    @discardableResult @objc func closeWindow() -> Bool {
++        lock.withLock {
++            guard let input = input else { return false }
++            mp_input_put_key(input, MP_KEY_CLOSE_WIN)
++            return true
++        }
++    }
++
+     @discardableResult @objc func command(_ cmd: String) -> Bool {
+         lock.withLock {
+             guard let input = input else { return false }
+diff --git a/osdep/mac/menu_bar.swift b/osdep/mac/menu_bar.swift
+index 0d1eb358d..a1055364a 100644
+--- a/osdep/mac/menu_bar.swift
++++ b/osdep/mac/menu_bar.swift
+@@ -121,7 +121,7 @@ class MenuBar: NSObject, EventSubscriber {
+             Config(name: "Show All", action: #selector(NSApp.unhideAllApplications(_:))),
+             Config(type: .separator),
+             Config(name: "Quit and Remember Position", action: #selector(command(_:)), target: self, command: "quit-watch-later"),
+-            Config(name: "Quit mpv", key: "q", action: #selector(command(_:)), target: self, command: "quit")
++            Config(name: "Quit mpv", key: "q", action: #selector(quit(_:)), target: self, command: "quit")
+         ]
+ 
+         let fileMenuConfigs = [
+@@ -352,6 +352,11 @@ class MenuBar: NSObject, EventSubscriber {
+         appHub.input.open(files: [file])
+     }
+ 
++    // Quit: as the window's close button, so a script bound to CLOSE_WIN can ask first
++    @objc func quit(_ menuItem: MenuItem) {
++        if !appHub.input.closeWindow() { command(menuItem) }
++    }
++
+     @objc func command(_ menuItem: MenuItem) {
+         guard let menuConfig = menuItem.config else { return }
+         appHub.input.command(menuConfig.command)
+-- 
+2.54.0 (Apple Git-157)
+

@@ -37,11 +37,71 @@ local function view_status()
     return transform.status(state.saved, current_view(), g.kind == "project")
 end
 
+-- The Simple panel's explicit save (docs/design/simple-panel.md, "Saving"): what this clip opens with, its saved
+-- transform or else the app's defaults; changes: what plays differs from it, or the input from what's saved
+local function defaults_view()
+    local d = mp.get_property_native("user-data/gyroflow/defaults")
+    if type(d) ~= "table" then return nil end
+    return (transform.complete(d, transform.session(mp.get_property_native)))
+end
+local function baseline() return state.saved or defaults_view() end
+
+-- What shows over the picture, saved with the clip beside its transform (`show` in its file): color, the log
+-- conversion (log clips only: the dlogm plugin's color off); telemetry and telemetry_fields, the overlay and its lines
+-- ("auto": each clip's own), where the file has telemetry. Only the clip's own file keeps it (a source)
+local function current_show()
+    local d = mp.get_property_native("user-data/dlogm") or {}
+    local t = mp.get_property_native("user-data/dji_telemetry") or {}
+    local s = {}
+    if type(d) == "table" and d.log == true then s.color = d.color_off ~= true end
+    if type(t) == "table" and t.available == true then
+        s.telemetry = t.visible == true
+        s.telemetry_fields = t.fields or "auto"
+    end
+    return s
+end
+local function defaults_show()
+    local t = mp.get_property_native("user-data/dji_telemetry") or {}
+    local def = type(t) == "table" and type(t.defaults) == "table" and t.defaults or {}
+    return { color = true, telemetry = def.visible ~= false, telemetry_fields = def.fields or "auto" }
+end
+local function show_baseline()
+    local b = defaults_show()
+    for k, v in pairs(type(state.show) == "table" and state.show or {}) do b[k] = v end
+    return b
+end
+local function show_changed()
+    if state.view_target ~= "source" then return false end
+    local b = show_baseline()
+    for k, v in pairs(current_show()) do
+        if utils.format_json(v) ~= utils.format_json(b[k]) then return true end
+    end
+    return false
+end
+local function apply_show(s)
+    if type(s) ~= "table" then return end
+    if s.color ~= nil then mp.commandv("script-message-to", "dlogm", "color", s.color and "on" or "off") end
+    if s.telemetry ~= nil or s.telemetry_fields ~= nil then
+        mp.commandv("script-message-to", "dji_telemetry", "show", utils.format_json({ visible = s.telemetry, fields = s.telemetry_fields }))
+    end
+end
+M.show_changed, M.current_show = show_changed, current_show
+local input_status
+local function changes()
+    if not state.loaded then return false end
+    local g = mp.get_property_native("user-data/gyroflow") or {}
+    local b = baseline()
+    if b and type(g) == "table" and g.available and transform.status(b, current_view(), g.kind == "project") == "changed" then return true end
+    return input_status() == "changed" or show_changed()
+end
+M.changes = changes
+
 local function publish_view(force)
     local status = state.loaded and view_status() or nil
+    local ch = changes()
     state.view_from = state.view and state.view_target or "session"
-    if force or status ~= state.view_status or state.auto_save ~= auto_save then
-        state.view_status, state.auto_save = status, auto_save
+    if force or status ~= state.view_status or state.auto_save ~= auto_save or ch ~= state.changes then
+        state.view_status, state.auto_save, state.changes = status, auto_save, ch
         publish()
     end
 end
@@ -137,7 +197,7 @@ local function input_pack(from)
     end
     return pack
 end
-local function input_status()
+input_status = function()
     if not state.input_now then return state.input and "saved" or "none" end
     local saved = input_pack(state.input)
     for _, k in ipairs(INPUT_ORDER) do
@@ -156,6 +216,7 @@ function M.input_set(key, value)
     state.input_now = state.input_now or input_pack(state.input)
     state.input_now[key] = value
     state.input_status = input_status()
+    state.changes = changes()
     publish()
 end
 function M.input_save()
@@ -170,6 +231,7 @@ function M.input_save()
     if not ok then return mp.osd_message("Couldn't save the input in the source's file: " .. tostring(err), 4) end
     state.input, state.input_now = pack, nil
     state.input_status = input_status()
+    state.changes = changes()
     publish()
     mp.osd_message("Input saved in the source's file: for all its moments and clips", 2)
 end
@@ -188,6 +250,7 @@ function M.input_keep(key, value)
     state.input[key] = value
     if state.input_now then state.input_now[key] = value end
     state.input_status = input_status()
+    state.changes = changes()
     publish()
 end
 
@@ -206,6 +269,42 @@ function M.input_revert()
         end
     end
     mp.osd_message("Input as saved", 1.5)
+end
+
+-- The Simple panel's three (docs/design/simple-panel.md, "Saving"). changes-save: the transform and the input as they
+-- play written where Save writes (the clip's own file); changes-undo: back to what it opened with (saved, else the
+-- defaults); changes-defaults: the app's defaults played (a change to save, or to undo)
+function M.changes_save()
+    if not changes() then return end
+    local g = mp.get_property_native("user-data/gyroflow") or {}
+    local b = baseline()
+    if type(g) == "table" and g.available and (not state.saved or transform.status(b, current_view(), g.kind == "project") == "changed") then
+        if not state.view_target then return mp.osd_message("Not saved: this file isn't a source", 2) end
+        local v = current_view()
+        if not write_bundle(v, false) then return end
+        if not state.fresh then state.view = copy(v) end
+    end
+    if input_status() == "changed" then M.input_save() end
+    if show_changed() then
+        local s = current_show()
+        local ok, err = sidecar.update(state.clip, function(d) d.show = s; stamp(d) end)
+        if not ok then return mp.osd_message("Couldn't save: " .. tostring(err), 4) end
+        state.show = copy(s)
+    end
+    state.changes = changes()
+    publish_view(true)
+    mp.osd_message("Changes saved for this clip", 2)
+end
+function M.changes_undo()
+    local b = baseline()
+    if b then mp.commandv("script-message-to", "gyroflow", "apply-view", utils.format_json(b)) end
+    if state.input_now then M.input_revert() end
+    if state.view_target == "source" then apply_show(show_baseline()) end
+end
+function M.changes_defaults()
+    local d = defaults_view()
+    if d then mp.commandv("script-message-to", "gyroflow", "apply-view", utils.format_json(d)) end
+    apply_show(defaults_show())
 end
 
 -- A moment stabilized on its own or with its clip: written into it (and its project's trim range), played again
@@ -288,7 +387,17 @@ local function view_changed()
     publish_view()
 end
 M.view_changed = view_changed
+-- The clip's saved show, as it opens (what isn't saved stays as it was: the Simple panel puts the defaults back as a
+-- clip ends)
+local function show_now(_, _)
+    if state.loaded then
+        local ch = changes()
+        if ch ~= state.changes then state.changes = ch; publish() end
+    end
+end
+M.show_now = show_now
 function M.loaded()
+    if state.view_target == "source" and type(state.show) == "table" then apply_show(state.show) end
     settle_bundle()
     autosave_fresh()
     publish_view(true)

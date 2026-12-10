@@ -65,7 +65,7 @@ Inside: Output *HDR · SDR* (SDR is the NBCU conversion; HDR greyed on an SDR sc
 ### Lens correction
 
 Needed only under water behind a flat port. Labs DIVE straightens it in the camera: not needed. It works without
-stabilization (`lens-mode corrected` with `view off`). Inside: *Take out colour fringes*. A clip the camera steadied
+stabilization (`lens-mode corrected` with `view off`). Inside: *Projection* (Linear, Fisheye 1–4; a Gyroflow project's own first) and *Reduce colour fringes*. A clip the camera steadied
 behind a flat port, with no motion data, has its lens corrected alone by default (step 4). ⚠ Still to check on such
 clips: the camera moved its picture off the lens's centre, so the port's bending may need the camera's turn too.
 
@@ -223,6 +223,35 @@ gives hints, one at a time:
      - The panel is away while the welcome card shows; the next file brings it back as it was.
      - "Show panel on startup" switch under "Show expert settings" (~~state/afp-panel); Tab, × and the menu no longer
        change it. The right-click menu has "Show panel" first, ticked while it shows (put into select.lua's menu-data).
+   - **Fourth round (Anton, after the merge):** "Reduce colour fringes"; Stabilization has Crop · Wide (the view
+     it's in, or was in when off) above Weak · Medium · Strong, and "Lock the horizon" where the motion has gravity in
+     it (gyro data, not a project's, not measured from the picture); Lens correction has the Projection drop-down;
+     Fastest fills the edges with the frame's edge spread (smooth), as Fast does, never black.
+   - **Telemetry (Anton, same day):** a fifth row, *Telemetry*, last: its switch is the overlay's (dji-telemetry's
+     `toggle`, for this clip and the next). Open: *Depth* under water / *Height* above it (a drone's height, else the
+     altitude), *Photo* (the exposure line: ISO, shutter, aperture, EV, white balance) and *Speed*; the rest stays in
+     the expert settings. Input data lists *Telemetry* third: ✓ when the file has it, a dash when it hasn't and it's
+     off (never yellow), ! when it's switched on and there's none. Lacking telemetry is never a hint: nothing to do.
+   - **Saving (Anton, same day): explicit.** A clip opens with what's saved for it (`<clip>.afp.json`), else the
+     defaults; nothing tried on one clip follows to the next (gyroflow `session-reset` at each clip's end). What
+     differs from that (the transform and the input: user-data/workspace `changes`) shows *Save changes* · *Undo
+     changes* under the rows; with nothing changed, *Reset to defaults* (the defaults played: a change to save or
+     undo). Before the clip goes with changes (its end: keep-open always while there are any; q, Q, the window's
+     close button, > < Enter, the media keys), it pauses and asks "Save the changes to this clip?" Save · Don't save ·
+     Cancel (unsaved.lua). The master switch isn't a change. With the expert settings on nothing is asked: their own Save, Auto save and session stay.
+     Also caught (round 5): a clip opened from Finder or the Library over one with changes (mpv's own handling of
+     opened files, `input-builtin-drag-and-drop`, is off while there are changes; unsaved.lua takes `dropped-files`
+     and loads them as mpv would after the answer; subtitles and files queued after it aren't asked about), and
+     Cmd+Q, the Dock icon's Quit and logging out (mpv patch 0017 puts CLOSE_WIN for them).
+   - **What shows is saved too (round 5):** the clip's file keeps `show` beside `view`: `color` (log clips: the
+     conversion on or off) and `telemetry` / `telemetry_fields` (the overlay and its lines, "auto": each clip's
+     own; where the file has telemetry). Counted in the changes, written by Save, put back by Undo and Reset to
+     defaults, applied as the clip opens; at a clip's end (expert settings off) Colour goes back on and the overlay
+     to dji_telemetry.conf's defaults (`reset`). The Telemetry row's switch sets the overlay outright (`show`), so it
+     can be switched on where there's none: only then is it yellow (`asked`). A fourth line, *In or out of water*.
+   - **Tour:** two more steps before the last, *The camera's mark* (the yellow mark on the bar where the camera's
+     button was pressed; the sample's mark moved to 8 s, inside the 12 s) and *Keep the best of it* (Save photo,
+     Export clip, outlined): 10 steps.
    - The header, the clip's line, the rows' chevrons, **Show expert settings** and the AUTO icon: above.
 
    The sample's ISO is 236–400, under the old placeholder (800), so its Denoise row said "not needed" while steps 3–4

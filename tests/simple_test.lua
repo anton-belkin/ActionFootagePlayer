@@ -46,7 +46,7 @@ local DRONE = { log = true, curve = true, water = "air", can_auto = true, gimbal
 local PROJECT = copy(A6, { project = true })
 
 -- Osmo Action 6 without a housing: everything on and working, nothing asked
-check("a6 lamps", lamps(A6), "on on on on")
+check("a6 lamps", lamps(A6), "on on on on off")
 check("a6 input", input(A6), "ok ok green")
 check("a6 no hint", S.hint(A6), nil)
 check("a6 auto offered", S.auto_offered(A6), true)
@@ -55,62 +55,62 @@ check("a6 auto offered", S.auto_offered(A6), true)
 check("a6box asks", S.ask_water(A6BOX), true)
 check("a6box auto offered", S.auto_offered(A6BOX), true)
 check("a6box hint", S.hint(A6BOX).kind, "water")
-check("a6box plays flat", lamps(A6BOX), "on on on on")
+check("a6box plays flat", lamps(A6BOX), "on on on on off")
 check("a6box water hint shut", S.hint(A6BOX, { water = true }), nil)
 
 -- RockSteady under water: lens and motion lacking; denoise works without motion data (the camera steadied it)
-check("a6eis lamps", lamps(A6EIS), "on warn warn warn")
+check("a6eis lamps", lamps(A6EIS), "on warn warn warn off")
 check("a6eis input", input(A6EIS), "! ! yellow")
 local h = S.hint(A6EIS)
 check("a6eis hint", h.kind, "missing")
 check("a6eis gain lens", h.lines[1], "Steadier and straighter and cleaner once the player knows the lens: it can find it for you.")
 check("a6eis gain motion", h.lines[2], "Steadier once the camera's motion is measured from the picture.")
-check("a6eis lens found, measured", lamps(copy(A6EIS, { lens = true, measured = true })), "on on on on")
+check("a6eis lens found, measured", lamps(copy(A6EIS, { lens = true, measured = true })), "on on on on off")
 -- above water the camera's stabilization is right: nothing to do
-check("a6eis air", lamps(copy(A6EIS, { answer = "no" })), "on nn nn warn")
+check("a6eis air", lamps(copy(A6EIS, { answer = "no" })), "on nn nn warn off")
 check("a6eis air input", input(copy(A6EIS, { answer = "no" })), "! ok yellow")
 
 -- GoPro HERO12 HyperSmooth: asked (no Auto); under water steadied again (#345); in air left to the camera
 check("gp12 asks", S.ask_water(GP12), true)
 check("gp12 no auto", S.auto_offered(GP12), false)
-check("gp12 yes", lamps(copy(GP12, { answer = "yes" })), "on on on on")
-check("gp12 no", lamps(copy(GP12, { answer = "no" })), "on nn nn on")
+check("gp12 yes", lamps(copy(GP12, { answer = "yes" })), "on on on on off")
+check("gp12 no", lamps(copy(GP12, { answer = "no" })), "on nn nn on off")
 check("gp12 stab why", S.light(copy(GP12, { answer = "no" }), "stab").text, "Not needed · Steadied in the camera (HyperSmooth)")
 
 -- AutoBoost: under water the lens changes as it goes, not supported; above water the camera's is kept
 local ab = copy(GP12AB, { answer = "yes" })
-check("gp12ab yes", lamps(ab), "on warn warn nn")
+check("gp12ab yes", lamps(ab), "on warn warn nn off")
 check("gp12ab stab text", S.light(ab, "stab").text, "Not working · lens changes as it goes")
 check("gp12ab gain", S.hint(ab).lines[1], "Steadier and straighter next dive, with HyperSmooth On instead of AutoBoost.")
-check("gp12ab no", lamps(copy(GP12AB, { answer = "no" })), "on nn nn nn")
+check("gp12ab no", lamps(copy(GP12AB, { answer = "no" })), "on nn nn nn off")
 check("gp12ab no hint", S.hint(copy(GP12AB, { answer = "no" })), nil)
 
 -- Labs DIVE: the camera straightened and steadied it for water; the colour still wants the underwater correction
-check("dive lamps", lamps(GP12DIVE), "on nn nn on")
+check("dive lamps", lamps(GP12DIVE), "on nn nn on off")
 check("dive not asked", S.ask_water(GP12DIVE), false)
 
 -- HERO7 HyperSmooth under water: its turn isn't recorded, to be measured (#346)
 local g7 = copy(GP7, { answer = "yes" })
-check("gp7 lamps", lamps(g7), "on warn on nn")
+check("gp7 lamps", lamps(g7), "on warn on nn off")
 check("gp7 input", input(g7), "ok ! yellow")
 check("gp7 gain", S.hint(g7).lines[1], "Steadier once the camera's turn is measured.")
-check("gp7 measured", lamps(copy(g7, { measured = true })), "on on on nn")
+check("gp7 measured", lamps(copy(g7, { measured = true })), "on on on nn off")
 
 -- HERO4: no gyro, no ISO
 local h4 = copy(HERO4, { answer = "yes" })
-check("hero4 lamps", lamps(h4), "on warn on nn")
+check("hero4 lamps", lamps(h4), "on warn on nn off")
 check("hero4 dn why", S.light(h4, "dn").text, "Not needed · ISO not in the file")
 check("hero4 gain", S.gains(h4, "25 s")[1], "Steadier once the camera's motion is measured from the picture, about 25 s.")
 
 -- An unknown camera that looks like log: pick the curve; lens and motion lacking
 local u = copy(UNKNOWN, { answer = "yes" })
-check("unknown lamps", lamps(u), "warn warn warn nn")
+check("unknown lamps", lamps(u), "warn warn warn nn off")
 check("unknown colour text", S.light(u, "color").text, "Not working · pick the curve")
 check("unknown curve picked", S.light(copy(u, { curve = true }), "color").lamp, "on")
 check("unknown input", input(u), "! ! yellow")
 
 -- A drone: nothing needed; switching stabilization on asks for the motion, measured it works, "though not needed"
-check("drone lamps", lamps(DRONE), "on nn nn nn")
+check("drone lamps", lamps(DRONE), "on nn nn nn off")
 check("drone not asked", S.ask_water(DRONE), false)
 local d = copy(DRONE, { on = { stab = true } })
 check("drone stab on", S.light(d, "stab").lamp, "warn")
@@ -120,7 +120,7 @@ check("doing", S.light(A6, "stab", "Crop · Medium").text, "Crop · Medium")
 check("drone stab off again", input(copy(d, { on = { stab = false } })), "ok ok green")
 
 -- A Gyroflow project owns the lens and the motion, and the water
-check("project lamps", lamps(PROJECT), "on on on on")
+check("project lamps", lamps(PROJECT), "on on on on off")
 check("project not asked", S.ask_water(copy(PROJECT, { water = false })), false)
 
 -- A non-log clip above water is already in colour; under water it gets the underwater colour

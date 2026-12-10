@@ -249,7 +249,7 @@ function publish()
     local state = {
         available = S.current_source ~= nil, kind = S.current_source and S.current_source.kind or "",
         project = has_project(S.current_source) and S.current_source.project or "",
-        view = S.stab_off and "off" or S.view, level = S.level,
+        view = S.stab_off and "off" or S.view, last_view = S.view, level = S.level,
         -- The motion data to stabilize with (a project, or the clip's own), and the lens: corrected or as recorded, and
         -- what the warp does (stabilized, recorded, only: the lens alone; "" none)
         motion = S.current_source ~= nil and S.current_source.kind ~= "lens", lens_mode = S.lens_mode, filter = filter_lens() or "",

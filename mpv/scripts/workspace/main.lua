@@ -77,6 +77,8 @@
 --   view_target     where Save writes: moment, preview or source (absent: nowhere); view_from: where the playing
 --                   bundle is defined (those, or session); view_status: saved, changed, none; auto_save; fresh (Auto
 --                   save wrote it as it opened: it plays as the session's to its end); autoplay
+--   changes         the Simple panel's explicit save: what plays differs from what the clip opens with (its saved
+--                   transform, else the defaults; its saved input): changes-save, changes-undo, changes-defaults
 -- Without this plugin, the gyroflow plugin looks next to the clip itself, which is the same place for now.
 --
 -- The transform and the input (the side panel's Source and Transform): view-save, view-revert, view-auto (Auto save),
@@ -240,6 +242,9 @@ mp.register_script_message("cut-after", cutout.cut_after)
 mp.register_script_message("view-save", viewsave.view_save)
 mp.register_script_message("view-revert", viewsave.view_revert)
 mp.register_script_message("view-auto", viewsave.view_auto)
+mp.register_script_message("changes-save", viewsave.changes_save)
+mp.register_script_message("changes-undo", viewsave.changes_undo)
+mp.register_script_message("changes-defaults", viewsave.changes_defaults)
 mp.register_script_message("input-set", viewsave.input_set)
 mp.register_script_message("input-save", viewsave.input_save)
 mp.register_script_message("input-keep", viewsave.input_keep)
@@ -256,6 +261,11 @@ mp.register_script_message("moment-alone", viewsave.moment_alone)
 mp.register_script_message("autoplay", viewsave.autoplay)
 mp.register_script_message("view-own", viewsave.view_own)
 mp.observe_property("user-data/gyroflow", "native", viewsave.view_changed)
+-- What shows over the picture (the Simple panel's saving): Colour, the telemetry overlay and its lines
+for _, p in ipairs({ "user-data/dlogm/color_off", "user-data/dlogm/log", "user-data/dji_telemetry/visible",
+                     "user-data/dji_telemetry/fields", "user-data/dji_telemetry/available" }) do
+    mp.observe_property(p, "native", viewsave.show_now)
+end
 mp.observe_property("user-data/uwcolor", "native", viewsave.view_changed)
 mp.register_event("file-loaded", viewsave.loaded)
 mp.register_script_message("moments-alone", momentlist.moments_alone)

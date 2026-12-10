@@ -21,14 +21,17 @@
 --   measured     the motion was measured from the picture (.afp-motion)
 --   iso          { max, at }: the highest ISO seen so far while playing; nil: the file has no ISO
 --   iso_threshold the camera's threshold for this mode (threshold())
---   on           { color, lens, stab, dn }: the person's own switches, where they set them
+--   telemetry    the file has telemetry the player shows (depth, height, speed, exposure: dji-telemetry)
+--   on           { color, lens, stab, dn, tele }: the person's own switches, where they set them
 --   master       the player's switch (off: as recorded)
 --   quality      "fastest" | "fast" | "balanced" | "best"
 local M = {}
 
 -- (Lens correction after Stabilization, Anton 2026-12-10: in the tour it's a step of its own, after the shaking's gone)
-M.ASPECTS = { "color", "stab", "lens", "dn" }
-M.NAMES = { color = "Colour", lens = "Lens correction", stab = "Stabilization", dn = "Denoise" }
+-- Telemetry last (Anton 2026-12-10): shown over the video, not an improvement; lacking it is never a hint (nothing
+-- to do about it), only the row and Input data say so while it's switched on
+M.ASPECTS = { "color", "stab", "lens", "dn", "tele" }
+M.NAMES = { color = "Colour", lens = "Lens correction", stab = "Stabilization", dn = "Denoise", tele = "Telemetry" }
 local QUALITY = { fastest = "Fastest", fast = "Fast", balanced = "Balanced", best = "Best" }
 
 -- ISO above which a camera's own noise reduction stops coping, by mode: steadied in the camera or not (lower: without
@@ -76,6 +79,10 @@ M.steadied, M.motion_ready = steadied, motion_ready
 -- What an aspect that's on lacks: "lens", "zoom" (the lens changes as it goes), "motion"
 function M.missing(f, a)
     local m = {}
+    if a == "tele" then
+        if not f.telemetry then m[1] = "telemetry" end
+        return m
+    end
     if f.project or a == "color" then return m end
     if a == "dn" then
         -- a clip the camera steadied lines up without motion data, through the warp as recorded ("plain"): with its lens
@@ -110,6 +117,10 @@ function M.need(f, a)
         if steadied(f) and not flat then return { need = false, why = "Steadied in the camera (" .. f.in_camera .. ")" } end
         return { need = true }
     end
+    if a == "tele" then
+        if not f.telemetry then return { need = false, why = "None in this file" } end
+        return { need = true }
+    end
     -- denoise: an ISO over the camera's threshold, seen while playing
     if not f.iso then return { need = false, why = "ISO not in the file" } end
     if not f.iso_threshold or f.iso.max < f.iso_threshold then
@@ -141,25 +152,30 @@ end
 
 -- The light and the line under the name: lamp "" off, "nn" not needed, "warn" on but lacking, "lim" off at this
 -- quality, "on" improving. doing: what it does when it works ("Crop · Medium")
-local LACKS = { lens = "Needs the lens", zoom = "Lens changes as it goes", motion = "Needs motion data" }
+local LACKS = { lens = "Needs the lens", zoom = "Lens changes as it goes", motion = "Needs motion data", telemetry = "None in this file" }
 function M.light(f, a, doing)
     local n, on, miss = M.need(f, a), M.is_on(f, a), M.missing(f, a)
     if f.master == false then return { lamp = n.need and "" or "nn", text = "Off with the player" } end
+    if a == "tele" and not on then return { lamp = "", text = f.telemetry and "Off" or "Off · none in this file" } end
     if not on then return n.need and { lamp = "", text = "Off · as recorded" } or { lamp = "nn", text = "Not needed · " .. n.why } end
     if a == "color" and not M.works(f, a) then return { lamp = "warn", text = "Not working · pick the curve" } end
     -- Short enough for the row: Input data, just above, says what to do
     if #miss > 0 then return { lamp = "warn", text = "Not working · " .. LACKS[miss[1]]:gsub("^%u", string.lower) } end
+    if a == "tele" then return { lamp = "on", text = doing or "Shown" } end
     if a == "dn" and fast(f) then return { lamp = "lim", text = "Off at " .. QUALITY[f.quality] .. " quality" } end
     if not n.need then return { lamp = "on", text = "On, though not needed" } end
     return { lamp = "on", text = doing or "On" }
 end
 
--- Input data: always the lens, then the motion, each in its place whether it's fine or lacking. { id, bad }; bad
--- items lack something an aspect that's on needs. green: nothing is lacking
+-- Input data: always the lens, the motion, then the telemetry, each in its place whether it's fine or lacking.
+-- { id, bad, have }; bad items lack something an aspect that's on needs; have: the telemetry is there (none and not
+-- asked for: neither, a dash, never yellow). green: nothing is lacking
 function M.input(f)
     local lens_bad = M.wanted(f, "zoom") or M.wanted(f, "lens") or (M.wanted(f, "motion") and not f.lens and not steadied(f))
-    local items = { { id = "lens", bad = lens_bad or false }, { id = "motion", bad = M.wanted(f, "motion") } }
-    local green = not items[1].bad and not items[2].bad
+    local items = { { id = "lens", bad = lens_bad or false }, { id = "motion", bad = M.wanted(f, "motion") },
+                    { id = "telemetry", bad = M.wanted(f, "telemetry"), have = f.telemetry == true } }
+    local green = true
+    for _, it in ipairs(items) do if it.bad then green = false end end
     return items, green
 end
 

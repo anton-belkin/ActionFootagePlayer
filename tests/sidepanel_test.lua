@@ -615,9 +615,32 @@ expect("simple: stabilization's switch", last_ran(), "script-message-to gyroflow
 click("simple:row:stab")
 redraw()
 expect("simple: a row opens", find("simple:level:1") ~= nil, true)
+expect("simple: Crop chosen, Wide offered", find("simple:view:2") ~= nil, true)
+click("simple:view:2")
+expect("simple: Wide", last_ran(), "script-message-to gyroflow view wide")
+expect("simple: the horizon lock (gyro data)", find("simple:horizon") ~= nil, true)
+click("simple:horizon")
+expect("simple: horizon locked", last_ran(), "script-message-to gyroflow horizon-lock yes")
 click("simple:row:lens")
 redraw()
 expect("simple: one row open at a time", find("simple:level:1") == nil and find("simple:fringes") ~= nil, true)
+expect("simple: the projection", find("simple:projection") ~= nil, true)
+click("simple:projection")
+mp.set_property_native("pause", true)
+local fish
+for _, h in ipairs(panel.hits) do if h.popover and h.id:find("stereographic", 1, true) then fish = h end end
+expect("simple: the projections offered", fish ~= nil, true)
+if fish then click(fish.id); expect("simple: a fisheye picked", last_ran(), "script-message-to gyroflow lens stereographic") end
+redraw()
+-- Measured from the picture: no horizon to lock
+local g0 = props["user-data/gyroflow"]
+mp.set_property_native("user-data/gyroflow", setmetatable({ optical = { in_water = true } }, { __index = g0 }))
+click("simple:row:stab")
+redraw()
+expect("simple: optical motion: no horizon lock", find("simple:horizon"), nil)
+mp.set_property_native("user-data/gyroflow", g0)
+click("simple:row:stab")
+redraw()
 
 -- No lens known and no motion data: Input data says what to do, in a fixed order
 mp.set_property_native("user-data/gyroflow", { available = false, motion = false, kind = "", view = "normal", lens_mode = "corrected", underwater = "yes", water = false,
@@ -733,6 +756,40 @@ click("simple:expert")
 refresh()
 expect("expert on: the rail back", find("rail:simple") ~= nil, true)
 expect("expert on: still on Simple", find("simple:expert") ~= nil, true)
+
+-- Telemetry, the fifth row: its switch is the overlay's; open, Depth (under water) · Photo · Speed
+mp.set_property_native("user-data/dji_telemetry", { available = true, visible = true, water = "in", model = "Osmo Action 6",
+    shown = { depth = true, exposure = false, speed = false } })
+refresh()
+expect("tele: a fifth row", find("simple:row:tele") ~= nil, true)
+click("simple:on:tele")
+expect("tele: the overlay's switch", last_ran(), 'script-message-to dji_telemetry show {"visible":false}')
+click("simple:row:tele")
+refresh()
+expect("tele: Depth, In water, Photo, Speed", find("simple:tele:dh") and find("simple:tele:water") and find("simple:tele:photo") and find("simple:tele:speed") and true, true)
+click("simple:tele:water")
+expect("tele: the water line", last_ran(), "script-message-to dji_telemetry field water yes")
+click("simple:tele:photo")
+expect("tele: the photo line", last_ran(), "script-message-to dji_telemetry field exposure yes")
+click("simple:row:tele")
+refresh()
+
+-- Saving: Reset to defaults while nothing's changed; Save changes · Undo changes once something is
+local ws0 = props["user-data/workspace"]
+mp.set_property_native("user-data/workspace", setmetatable({ changes = false }, { __index = ws0 }))
+refresh()
+expect("save: Reset to defaults when nothing's changed", find("simple:defaults") ~= nil and find("simple:save") == nil, true)
+click("simple:defaults")
+expect("save: defaults played", last_ran(), "script-message-to workspace changes-defaults")
+mp.set_property_native("user-data/workspace", setmetatable({ changes = true }, { __index = ws0 }))
+refresh()
+expect("save: Save and Undo once changed", find("simple:save") ~= nil and find("simple:undo") ~= nil and find("simple:defaults") == nil, true)
+click("simple:save")
+expect("save: saved", last_ran(), "script-message-to workspace changes-save")
+click("simple:undo")
+expect("save: undone", last_ran(), "script-message-to workspace changes-undo")
+mp.set_property_native("user-data/workspace", ws0)
+refresh()
 
 -- Show panel on startup: Simple's switch under the expert one, off and on again
 expect("startup: its switch, on", find("simple:startup") ~= nil, true)

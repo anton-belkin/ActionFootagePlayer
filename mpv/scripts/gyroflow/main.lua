@@ -320,6 +320,7 @@ controls.init_quality()
 mp.register_script_message("remember", controls.remember)
 mp.register_script_message("remember-quality", controls.remember_quality)
 mp.register_script_message("apply-view", controls.apply_view)
+mp.register_script_message("session-reset", controls.session_reset)
 mp.add_key_binding("Ctrl+e", "edit", gyroflowapp.edit_key)
 mp.register_event("end-file", stop_watching)
 
