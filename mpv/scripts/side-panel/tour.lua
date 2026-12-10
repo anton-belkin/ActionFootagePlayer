@@ -1,9 +1,9 @@
 -- The tour (docs/design/simple-panel.md, step 6): the sample dive made better one step at a time, in the Simple panel.
 -- The welcome card's sample tile arms it (M.arm) and plays the sample; as that file loads, the panel opens on Simple,
--- the clip is shown as the camera recorded it (the player off; colour and lens on, stabilization and denoise off) and a
--- coach card at the video's bottom left says what to do, step by step ("N OF 7"), with the part of the panel it's about
+-- the clip is shown as the camera recorded it (the player off; colour on, stabilization, lens and denoise off) and a
+-- coach card at the video's bottom left says what to do, step by step ("N OF 8"), with the part of the panel it's about
 -- outlined (simpleview's v.tour_hl). Steps that ask for a switch wait for it: once it's on, the next comes 0.9 s later.
--- The sample loops while the tour runs. Skip the tour, or the last step's Done, leaves every switch on.
+-- The sample (its first 12 s since 2026-12-10) loops, in the tour or not (M.init). Skip the tour, or the last step's Done, leaves every switch on.
 --
 -- Drawn in ASS in the panel's colors (ui.lua), on an overlay of its own, like the welcome card.
 --
@@ -33,11 +33,14 @@ M.STEPS = {
       text = "Grey, bent, shaking and grainy: a log clip straight from an Osmo Action 6. Ordinary players show it like this.",
       button = "Turn on Action Footage Player", press = cmd("script-message-to", "gyroflow", "afp-compare", "off"),
       hl = "master", wait = function(f) return f.master end },
-    { title = "Colour and the lens",
-      text = "The grey log is now in colour, and the lines the housing's glass bent are straight again. It still shakes.",
+    { title = "Colour",
+      text = "The grey log is now in colour. It still shakes.",
       act = "Press Stabilization.", hl = "row:stab", wait = function(f) return f.on.stab end },
-    { title = "Steady, and now you see the grain",
-      text = "Held still, the picture shows what the shaking hid: grain all over the water.",
+    { title = "Steady",
+      text = "Held still, the picture shows what the shaking hid: the housing's glass bends the lines towards the edges.",
+      act = "Press Lens correction.", hl = "row:lens", wait = function(f) return f.on.lens end },
+    { title = "Straight, and now you see the grain",
+      text = "The lines are straight again, and there's grain all over the water.",
       act = "Press Denoise.", hl = "row:dn", wait = function(f) return f.on.dn end },
     { title = "Clean",
       text = "The grain is gone and the reef keeps its detail.",
@@ -74,11 +77,12 @@ local function facts()
     return ok and f or nil
 end
 
--- Every switch on again: the player, the stabilization, the denoise
+-- Every switch on again: the player, the stabilization, the lens, the denoise
 local function all_on()
     local f = facts()
     mp.commandv("script-message-to", "gyroflow", "afp-compare", "off")
     if f and not f.on.stab then mp.commandv("script-message-to", "gyroflow", "view", view_before or "wide") end
+    if f and not f.on.lens then mp.commandv("script-message-to", "gyroflow", "lens-mode", "corrected") end
     if f and not f.on.dn then mp.commandv("script-binding", "gyroflow/still") end
 end
 
@@ -128,7 +132,7 @@ function M.check()
     end
 end
 
--- The sample loaded: shown as recorded, colour and lens on, stabilization and denoise off; then step 1
+-- The sample loaded: shown as recorded, colour on, stabilization, lens and denoise off; then step 1
 local function begin()
     local f = facts()
     if not f then return end
@@ -136,7 +140,7 @@ local function begin()
     view_before = (g.view and g.view ~= "off") and g.view or nil
     if f.on.stab then mp.commandv("script-message-to", "gyroflow", "view", "off") end
     if f.on.dn then mp.commandv("script-binding", "gyroflow/still") end
-    if not f.on.lens then mp.commandv("script-message-to", "gyroflow", "lens-mode", "corrected") end
+    if f.on.lens then mp.commandv("script-message-to", "gyroflow", "lens-mode", "as-recorded") end
     mp.commandv("script-message-to", "gyroflow", "afp-compare", "on")
     -- compare's own card ("Let go of H") says what the coach card says, for a key nobody pressed
     mp.add_timeout(0.4, function()
@@ -280,9 +284,11 @@ function M.init(e)
     env = e
     mp.register_event("file-loaded", function()
         local path = mp.get_property("path")
+        -- The sample goes round, a few seconds of it (welcome.lua's SAMPLE, wherever it's played from)
+        local sample = package.loaded.welcome and package.loaded.welcome.SAMPLE
+        if sample and path and path:sub(-#sample) == sample then mp.set_property("file-local-options/loop-file", "inf") end
         if armed and path == armed then
             armed = nil
-            mp.set_property("file-local-options/loop-file", "inf")
             env.open_panel()
             mp.add_timeout(M.SETTLE, begin)
         end

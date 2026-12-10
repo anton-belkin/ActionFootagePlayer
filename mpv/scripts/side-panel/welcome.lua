@@ -297,7 +297,7 @@ function M.draw(w, h, a)
         if sample then
             local tw = (iw - 12 * s) / 2
             tile(u, x + p, yy, tw, th, "sample", "Show me on a sample dive",
-                 "Half a minute of reef from an Osmo Action 6, made better step by step.", M.play_sample, true, "sample")
+                 "A few seconds of reef from an Osmo Action 6, made better step by step.", M.play_sample, true, "sample")
             tile(u, x + p + tw + 12 * s, yy, tw, th, own[1], own[2], own[3], own[4], own[5], own[6])
         else
             tile(u, x + p, yy, iw, th, own[1], own[2], own[3], own[4], own[5], own[6])

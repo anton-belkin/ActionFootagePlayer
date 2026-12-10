@@ -26,7 +26,8 @@
 --   quality      "fastest" | "fast" | "balanced" | "best"
 local M = {}
 
-M.ASPECTS = { "color", "lens", "stab", "dn" }
+-- (Lens correction after Stabilization, Anton 2026-12-10: in the tour it's a step of its own, after the shaking's gone)
+M.ASPECTS = { "color", "stab", "lens", "dn" }
 M.NAMES = { color = "Colour", lens = "Lens correction", stab = "Stabilization", dn = "Denoise" }
 local QUALITY = { fastest = "Fastest", fast = "Fast", balanced = "Balanced", best = "Best" }
 

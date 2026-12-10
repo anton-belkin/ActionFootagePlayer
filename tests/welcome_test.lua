@@ -109,7 +109,7 @@ local f = io.open(tmp .. "/app/sample/" .. welcome.SAMPLE, "wb")
 f:write(string.rep("x", 5 * 1024 * 1024 + 7))
 f:close()
 welcome.show()
-check("sample tile", has("Show me on a sample dive") and has("Half a minute of reef"))
+check("sample tile", has("Show me on a sample dive") and has("A few seconds of reef"))
 check("sample played", welcome.play_sample())
 local copied = tmp .. "/home/Movies/Action Footage Player/" .. welcome.SAMPLE
 local g = io.open(copied, "rb")

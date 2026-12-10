@@ -55,7 +55,7 @@ local panel = { opened = 0, hl = nil, row = nil, redraws = 0 }
 local function changed()
     for _, fn in ipairs(observers["user-data/gyroflow"] or {}) do fn() end
 end
-package.loaded.welcome = { setup_path = function() return nil end, camera_settings = function() sent[#sent + 1] = "camera" end,
+package.loaded.welcome = { SAMPLE = "Sample dive - Osmo Action 6.mp4", setup_path = function() return nil end, camera_settings = function() sent[#sent + 1] = "camera" end,
                            feedback = function() sent[#sent + 1] = "feedback" end }
 props["user-data/gyroflow"] = { view = "wide" }
 
@@ -82,13 +82,13 @@ fire(tour.SETTLE)
 check("stabilization off", was_sent("script-message-to gyroflow view off"))
 check("denoise off", was_sent("script-binding gyroflow/still"))
 check("as recorded", was_sent("script-message-to gyroflow afp-compare on"))
-check("lens left on", not was_sent("script-message-to gyroflow lens-mode corrected"))
-check("step 1", tour.step() == 1 and panel.hl == "master" and has("1 OF 7") and has("As your camera recorded it")
+check("lens off", was_sent("script-message-to gyroflow lens-mode as-recorded"))
+check("step 1", tour.step() == 1 and panel.hl == "master" and has("1 OF 8") and has("As your camera recorded it")
                 and has("Turn on Action Footage Player") and has("Skip the tour"))
 -- The switches are sent, not set at once: the master still on doesn't count
 changed()
 check("not on before it was seen off", tour.step() == 1 and not has("Done!"))
-f.master, f.on.stab, f.on.dn = false, false, false
+f.master, f.on.stab, f.on.lens, f.on.dn = false, false, false, false
 changed()
 f.master = true
 changed()
@@ -99,17 +99,21 @@ f.on.stab = true
 changed()
 check("step 2: done, a moment", has("Done!"))
 fire(tour.WAIT_AFTER)
-check("step 3", tour.step() == 3 and panel.hl == "row:dn" and has("Press Denoise."))
+check("step 3: the lens, a step of its own", tour.step() == 3 and panel.hl == "row:lens" and has("Press Lens correction."))
+f.on.lens = true
+changed()
+fire(tour.WAIT_AFTER)
+check("step 4", tour.step() == 4 and panel.hl == "row:dn" and has("Press Denoise."))
 f.on.dn = true
 changed()
 fire(tour.WAIT_AFTER)
-check("step 4: Denoise opened, Next", tour.step() == 4 and panel.row == "dn" and has("Stronger") and has("Next"))
-messages.tour("5")
-check("step 5: the lights", tour.step() == 5 and panel.hl == "rows" and has("The lights"))
+check("step 5: Denoise opened, Next", tour.step() == 5 and panel.row == "dn" and has("Stronger") and has("Next"))
 messages.tour("6")
-check("step 6: quality", tour.step() == 6 and panel.hl == "quality" and has("pick Fast"))
+check("step 6: the lights", tour.step() == 6 and panel.hl == "rows" and has("The lights"))
 messages.tour("7")
-check("step 7: own dives", tour.step() == 7 and panel.hl == nil and has("Movies › Action Footage Player")
+check("step 7: quality", tour.step() == 7 and panel.hl == "quality" and has("pick Fast"))
+messages.tour("8")
+check("step 8: own dives", tour.step() == 8 and panel.hl == nil and has("Movies › Action Footage Player")
                            and has("Done") and has("Camera settings") and has("Send feedback") and not has("Skip the tour"))
 check("no Set up row without setup.sh", not has("Open my camera's clips here"))
 
@@ -134,13 +138,21 @@ tour.stop(true)
 check("done", not tour.active() and drawn == "" and panel.hl == nil and was_sent("script-message-to gyroflow afp-compare off")
               and not was_sent("script-binding gyroflow/still"))
 
--- Skipped at step 2: stabilization and denoise on again, the view as it was before
-f.master, f.on.stab, f.on.dn = false, false, false
+-- Skipped at step 2: stabilization, lens and denoise on again, the view as it was before
+f.master, f.on.stab, f.on.lens, f.on.dn = false, false, false, false
 messages.tour("2")
 sent = {}
 tour.stop(true)
 check("skip: all on", was_sent("script-message-to gyroflow afp-compare off") and was_sent("script-message-to gyroflow view wide")
-                      and was_sent("script-binding gyroflow/still"))
+                      and was_sent("script-binding gyroflow/still")
+                      and was_sent("script-message-to gyroflow lens-mode corrected"))
+
+-- Another sample file played without the tour (from the Movies folder): it goes round all the same
+set_props["file-local-options/loop-file"] = nil
+props.path = "/Users/x/Movies/Action Footage Player/Sample dive - Osmo Action 6.mp4"
+events["file-loaded"]()
+check("the sample loops without the tour", set_props["file-local-options/loop-file"] == "inf" and not tour.active())
+events["end-file"]()
 
 -- A waiting step whose switch is on already and stays so: on after a moment
 f.on.stab = true

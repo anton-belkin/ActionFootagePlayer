@@ -63,7 +63,7 @@ check("a6eis lamps", lamps(A6EIS), "on warn warn warn")
 check("a6eis input", input(A6EIS), "! ! yellow")
 local h = S.hint(A6EIS)
 check("a6eis hint", h.kind, "missing")
-check("a6eis gain lens", h.lines[1], "Straighter and steadier and cleaner once the player knows the lens: it can find it for you.")
+check("a6eis gain lens", h.lines[1], "Steadier and straighter and cleaner once the player knows the lens: it can find it for you.")
 check("a6eis gain motion", h.lines[2], "Steadier once the camera's motion is measured from the picture.")
 check("a6eis lens found, measured", lamps(copy(A6EIS, { lens = true, measured = true })), "on on on on")
 -- above water the camera's stabilization is right: nothing to do
@@ -81,7 +81,7 @@ check("gp12 stab why", S.light(copy(GP12, { answer = "no" }), "stab").text, "Not
 local ab = copy(GP12AB, { answer = "yes" })
 check("gp12ab yes", lamps(ab), "on warn warn nn")
 check("gp12ab stab text", S.light(ab, "stab").text, "Not working · lens changes as it goes")
-check("gp12ab gain", S.hint(ab).lines[1], "Straighter and steadier next dive, with HyperSmooth On instead of AutoBoost.")
+check("gp12ab gain", S.hint(ab).lines[1], "Steadier and straighter next dive, with HyperSmooth On instead of AutoBoost.")
 check("gp12ab no", lamps(copy(GP12AB, { answer = "no" })), "on nn nn nn")
 check("gp12ab no hint", S.hint(copy(GP12AB, { answer = "no" })), nil)
 
@@ -91,14 +91,14 @@ check("dive not asked", S.ask_water(GP12DIVE), false)
 
 -- HERO7 HyperSmooth under water: its turn isn't recorded, to be measured (#346)
 local g7 = copy(GP7, { answer = "yes" })
-check("gp7 lamps", lamps(g7), "on on warn nn")
+check("gp7 lamps", lamps(g7), "on warn on nn")
 check("gp7 input", input(g7), "ok ! yellow")
 check("gp7 gain", S.hint(g7).lines[1], "Steadier once the camera's turn is measured.")
 check("gp7 measured", lamps(copy(g7, { measured = true })), "on on on nn")
 
 -- HERO4: no gyro, no ISO
 local h4 = copy(HERO4, { answer = "yes" })
-check("hero4 lamps", lamps(h4), "on on warn nn")
+check("hero4 lamps", lamps(h4), "on warn on nn")
 check("hero4 dn why", S.light(h4, "dn").text, "Not needed · ISO not in the file")
 check("hero4 gain", S.gains(h4, "25 s")[1], "Steadier once the camera's motion is measured from the picture, about 25 s.")
 

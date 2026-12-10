@@ -351,6 +351,11 @@ function M.new(env)
             local on = env.expert()
             y = u:switch(x, w, y + 16 * s, "simple:expert", "Show expert settings", on, function() env.set_expert(not on) end)
         end
+        -- Shown when a clip starts or not (Tab, × and the right-click menu show or hide it for now)
+        if env.on_startup then
+            local on = env.on_startup()
+            y = u:switch(x, w, y, "simple:startup", "Show panel on startup", on, function() env.set_on_startup(not on) end)
+        end
         return y
     end
 

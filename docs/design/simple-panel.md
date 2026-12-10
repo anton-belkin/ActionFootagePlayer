@@ -214,6 +214,15 @@ gives hints, one at a time:
        had to be sought, so the picture stayed uncleaned until it played. Filled now; and a switch landing during a
        fill re-pauses, as a seek does (mpv kept the steps left and ran on).
      - Checked in a window, paused at 8 s with Stronger: the three come back to the frame they were on, cleaned.
+   - **Third round (Anton, same day):**
+     - The sample is its first 12 s (afp-cut, lossless, 24 MB; the `sample-clips` release asset replaced) and always
+       loops, in the tour or not.
+     - Rows: Colour, Stabilization, Lens correction, Denoise. The tour starts with the lens off too and has it as a
+       step of its own after Stabilization ("Steady" → Press Lens correction → "Straight, and now you see the grain"):
+       8 steps.
+     - The panel is away while the welcome card shows; the next file brings it back as it was.
+     - "Show panel on startup" switch under "Show expert settings" (~~state/afp-panel); Tab, × and the menu no longer
+       change it. The right-click menu has "Show panel" first, ticked while it shows (put into select.lua's menu-data).
    - The header, the clip's line, the rows' chevrons, **Show expert settings** and the AUTO icon: above.
 
    The sample's ISO is 236–400, under the old placeholder (800), so its Denoise row said "not needed" while steps 3–4

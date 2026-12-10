@@ -16,8 +16,10 @@
 --   F8     playlist   the Playlist part (mpv's own F8 shows the playlist as text)
 --
 -- Options (~~/script-opts/side_panel.conf):
---   shown=yes        the panel shows when the player starts (no: the video alone, Tab shows the panel). Once Tab or ×
---                    has shown or hidden it, that's remembered (~~state/afp-panel: shown or hidden) and wins
+--   shown=yes        the panel shows when a clip starts (no: the video alone, Tab shows the panel). Simple's "Show
+--                    panel on startup" switch keeps its own choice (~~state/afp-panel: shown or hidden), which wins;
+--                    Tab, × and the right-click menu's Show panel only show or hide it for now. Hidden while the
+--                    welcome card shows (no file), back as it was once one starts
 --   open=yes         and the panel beside it
 --   tab=project      the part it opens on: project, clip, look, stabilization, quality, telemetry, dv, view360, support
 --
@@ -87,7 +89,8 @@ local FIELDS = { { "depth", "Depth" }, { "water", "In or out of water" }, { "pre
 -- The parts' names before (side_panel.conf's tab=, the other plugins' messages)
 local RENAMED = { clip = "source", stabilization = "transform", look = "output" }
 local shown, open, tab = o.shown, o.open, RENAMED[o.tab] or o.tab
--- Shown or hidden as it was left (Tab, ×): ~~state/afp-panel says "shown" or "hidden"
+-- Shown at startup or not: Simple's switch, ~~state/afp-panel says "shown" or "hidden" (until 2026-12-10 Tab and ×
+-- wrote it too; Anton wanted the choice said plainly, and the panel away from the welcome card)
 local PANEL_STATE = mp.command_native({ "expand-path", "~~state/afp-panel" })
 do
     local f = PANEL_STATE and io.open(PANEL_STATE, "r")
@@ -99,11 +102,15 @@ do
 end
 -- The Library's tasks (AFP_BATCH) have no window to show it in
 if (os.getenv("AFP_BATCH") or "") ~= "" then shown = false end
-local function remember_shown()
+local on_startup = shown
+local function set_on_startup(on)
+    on_startup = on and true or false
     if not PANEL_STATE or PANEL_STATE == "" then return end
     local f = io.open(PANEL_STATE, "w")
-    if f then f:write(shown and "shown\n" or "hidden\n"); f:close() end
+    if f then f:write(on_startup and "shown\n" or "hidden\n"); f:close() end
 end
+-- While the welcome card shows (idle, no file) the panel is away; what it was is kept for the next file
+local before_welcome = nil
 -- Expert settings: the rail of parts (Source, Transform, Output...) beside the panel. Off, only the Simple part shows,
 -- without the rail, always open; its "Show expert settings" switch turns them on. As it was left, for the app
 -- (~~state/afp-expert: on or off)
@@ -1884,11 +1891,13 @@ local simple_closed -- the mouse let go once it's closed (capture, further down)
 local redraw_panel -- update, further down
 local simple = require('simpleview').new({
     state = state,
-    close = function() shown = false; remember_shown(); simple_closed() end,
+    close = function() shown = false; before_welcome = nil; simple_closed() end,
     open_lens = function() lensdlg.open(); set_popover(lensdlg.ID) end,
     choose = function(name) tab, open = name, true end,
     expert = function() return expert end,
     set_expert = function(on) set_expert(on) end,
+    on_startup = function() return on_startup end,
+    set_on_startup = function(on) set_on_startup(on) end,
     curve_name = function(id) return CURVE_NAMES[id] end,
 })
 PARTS.simple = simple.part
@@ -2162,7 +2171,10 @@ local function show_bar()
     render_bar()
 end
 
+-- The right-click menu's Show panel ticked as the panel is (further down)
+local menu_tick, menu_shown = nil, nil
 local function render()
+    if menu_tick and shown ~= menu_shown then menu_shown = shown; menu_tick() end
     local d = mp.get_property_native("osd-dimensions")
     if not d or d.w <= 0 then return end
     dims = d
@@ -2385,13 +2397,51 @@ mp.register_event("shutdown", function() scrub.quit() end)
 mp.register_event("seek", function() if not docked() then show_bar() end end)
 mp.register_event("playback-restart", function() render_bar() end)
 
-mp.add_key_binding("TAB", "toggle", function()
+local MENU_CMD = "script-message-to side_panel panel toggle"
+local function toggle_shown()
     shown = not shown
     if shown then open = true end
-    remember_shown()
+    before_welcome = nil
     capture(false)
     update()
+end
+mp.add_key_binding("TAB", "toggle", toggle_shown)
+-- show, hide or toggle (toggle when none): the right-click menu's Show panel
+mp.register_script_message("panel", function(v)
+    if (v == "show" and shown) or (v == "hide" and not shown) then return end
+    toggle_shown()
 end)
+
+-- The welcome card (no file): the panel away, as it was again once a file starts
+mp.observe_property("idle-active", "bool", function(_, idle)
+    if idle and not mp.get_property("path") and before_welcome == nil then
+        before_welcome = shown
+        shown = false
+        update()
+    end
+end)
+mp.register_event("start-file", function()
+    if before_welcome ~= nil then
+        shown, before_welcome = before_welcome, nil
+        update()
+    end
+end)
+
+-- The right-click menu (mpv's own, select.lua fills menu-data from its menu.conf): "Show panel" first, ticked while
+-- it shows. Put back each time select.lua sets the menu again
+local function menu_item()
+    return { title = "Show panel", cmd = MENU_CMD, type = "checkbox", state = shown and { "checked" } or {} }
+end
+local function menu_with_item(_, data)
+    if type(data) ~= "table" or #data == 0 then return end
+    local first = data[1]
+    local ours = type(first) == "table" and first.cmd == MENU_CMD
+    if ours and ((type(first.state) == "table" and first.state[1] == "checked") == shown) then return end
+    if ours then data[1] = menu_item() else table.insert(data, 1, menu_item()); table.insert(data, 2, { type = "separator" }) end
+    mp.set_property_native("menu-data", data)
+end
+mp.observe_property("menu-data", "native", menu_with_item)
+menu_tick = function() menu_with_item(nil, mp.get_property_native("menu-data")) end
 
 -- The A–B part's ends at the frame on screen (with the GPU denoise, time-pos is a few frames ahead of it)
 for _, e in ipairs({ "a", "b" }) do

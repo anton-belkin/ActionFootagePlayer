@@ -698,7 +698,7 @@ mp.set_property_native("user-data/gyroflow", { available = false, motion = false
     underwater = "yes", water = false, in_camera = false, denoise = false, optical = false, unstabilized = false })
 refresh()
 expect("hints: this clip can be improved", hint() and hint().title, "This clip can be improved")
-expect("hints: …a gain", hint() and hint().detail:find("Straighter", 1, true) ~= nil, true)
+expect("hints: …a gain", hint() and hint().detail:find("Steadier and straighter", 1, true) ~= nil, true)
 answer("details", false)
 expect("hints: Details opens Simple", find("simple:close") ~= nil, true)
 expect("hints: …with Input data open", find("simple:lens") ~= nil, true)
@@ -733,6 +733,42 @@ click("simple:expert")
 refresh()
 expect("expert on: the rail back", find("rail:simple") ~= nil, true)
 expect("expert on: still on Simple", find("simple:expert") ~= nil, true)
+
+-- Show panel on startup: Simple's switch under the expert one, off and on again
+expect("startup: its switch, on", find("simple:startup") ~= nil, true)
+click("simple:startup")
+refresh()
+click("simple:startup")
+refresh()
+expect("startup: the switch doesn't hide it now", find("simple:startup") ~= nil, true)
+
+-- The welcome card (idle, no file): the panel away; the next file brings it back as it was
+local path_before = props.path
+props.path = nil
+panel = nil
+mp.set_property_native("idle-active", true)
+refresh()
+expect("welcome: the panel hidden", find("simple:startup"), nil)
+props.path = path_before
+events["start-file"]()
+refresh()
+expect("a file: the panel back", find("simple:startup") ~= nil, true)
+mp.set_property_native("idle-active", false)
+
+-- The right-click menu: Show panel first, ticked while it shows; put back when mpv's menu is set again
+mp.set_property_native("menu-data", { { title = "Play", cmd = "cycle pause" }, { title = "Open" } })
+local m = props["menu-data"]
+expect("menu: Show panel first", m[1].title, "Show panel")
+expect("menu: ticked", m[1].state[1], "checked")
+expect("menu: a line, then mpv's", m[2].type == "separator" and m[3].title == "Play", true)
+mp.command = function(c) table.insert(ran, c) end
+messages.panel("toggle")
+expect("menu: hidden, unticked", props["menu-data"][1].state[1], nil)
+expect("menu: not added twice", props["menu-data"][3].title, "Play")
+mp.set_property_native("menu-data", { { title = "Play", cmd = "cycle pause" } })
+expect("menu: back after mpv sets it again", props["menu-data"][1].title == "Show panel" and props["menu-data"][1].state[1] == nil, true)
+messages.panel("show")
+expect("menu: shown, ticked", props["menu-data"][1].state[1], "checked")
 
 print(("%d checks, %d failed"):format(checks, failures))
 os.exit(failures == 0 and 0 or 1)
