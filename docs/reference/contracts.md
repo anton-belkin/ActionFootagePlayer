@@ -580,6 +580,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | `agent` | `mpv/scripts/agent/main.lua` | `mpv/scripts/side-panel/main.lua` |
 | `dji_telemetry` | — | `mpv/scripts/side-panel/main.lua` |
 | `dji_telemetry/available` | `mpv/scripts/dji-telemetry/main.lua` | — |
+| `dji_telemetry/iso` | `mpv/scripts/dji-telemetry/main.lua` | — |
 | `dji_telemetry/model` | `mpv/scripts/dji-telemetry/main.lua` | — |
 | `dji_telemetry/position` | `mpv/scripts/dji-telemetry/main.lua` | — |
 | `dji_telemetry/shown/altitude` | `mpv/scripts/dji-telemetry/main.lua` | — |
@@ -643,6 +644,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | `gyroflow/gpu_delay` | `mpv/scripts/gyroflow/denoise.lua` | `mpv/scripts/dji-telemetry/main.lua`, `mpv/scripts/dlogm/uwcolor.lua`, `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/gyroflow/export.lua` and 4 more |
 | `gyroflow/headings360` | `mpv/scripts/gyroflow/camera360.lua`, `mpv/scripts/gyroflow/play.lua` | `mpv/scripts/view360/main.lua` |
 | `gyroflow/horizon_lock` | `mpv/scripts/gyroflow/bundle.lua` | — |
+| `gyroflow/in_camera` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/kind` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/last_export` | `mpv/scripts/gyroflow/export.lua` | — |
 | `gyroflow/lens` | `mpv/scripts/gyroflow/bundle.lua` | — |

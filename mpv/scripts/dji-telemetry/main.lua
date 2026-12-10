@@ -236,6 +236,8 @@ local function set_fields(names)
             mp.msg.warn("unknown field " .. name)
         end
     end
+    -- ISO is read whatever is shown: the Simple panel's Denoise light watches it as the clip plays (note_iso)
+    if not seen.iso then wanted[#wanted + 1] = "iso" end
 end
 -- Whether the fields are each clip's own: fields= isn't set, and none picked in the menu
 local per_clip
@@ -248,13 +250,16 @@ end
 
 local visible = o.visible
 local track = nil
+-- The highest ISO seen so far while playing, and at what time: { max, at } (false: none seen). The Simple panel's
+-- Denoise light (docs/design/simple-panel.md): watched as the clip plays, never searched for in the whole file
+local iso_seen = false
 local overlay = mp.create_osd_overlay("ass-events")
 local shown = nil
 
 -- For the right-click menu (the footage-menu plugin)
 local function publish()
     local state = { available = track ~= nil, model = track and track.model or "", visible = visible, position = corner,
-                    units = imperial and "imperial" or "metric" }
+                    units = imperial and "imperial" or "metric", iso = iso_seen }
     for k, v in pairs(state) do mp.set_property_native("user-data/dji_telemetry/" .. k, v) end
     local on = {}
     for _, name in ipairs(fields) do on[name] = true end
@@ -280,9 +285,19 @@ local function offset()
     return 0
 end
 
+local function note_iso(t)
+    local iso = telemetry.at(track.values.iso, t)
+    if type(iso) ~= "number" or iso <= 0 then return end
+    iso = math.floor(iso + 0.5)
+    if iso_seen and iso <= iso_seen.max then return end
+    iso_seen = { max = iso, at = t }
+    mp.set_property_native("user-data/dji_telemetry/iso", iso_seen)
+end
+
 local function update()
     local t = shown_time()
     if t then t = t + offset() end
+    if track and t then note_iso(t) end
     if not visible or not track or not t then
         if shown then overlay:remove(); shown = nil end
         return
@@ -439,7 +454,7 @@ end)
 
 mp.register_event("end-file", function()
     stop_reading()
-    track, shown = nil, nil
+    track, shown, iso_seen = nil, nil, false
     overlay:remove()
     publish()
 end)

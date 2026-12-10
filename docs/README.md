@@ -58,6 +58,7 @@ they're out of date, when a link in any Markdown file is broken, or when a doc i
 | [design/notifications.md](design/notifications.md) | Built in #259 (v0.14.0); a few prompts still use the console |
 | [design/optical-without-gyroflow.md](design/optical-without-gyroflow.md) | Built in #285, #288-#290, #296, #297 (via #300, untagged) |
 | [design/responsiveness-journal.md](design/responsiveness-journal.md) | Built in #266 (v0.14.0) and #278 |
+| [design/simple-panel.md](design/simple-panel.md) | Agreed 2026-12-09, not built: the Simple panel, its four lights, Input data, the water question and the hints |
 | [design/seek-and-scrub.md](design/seek-and-scrub.md) | Built in #286, #287 (via #300, untagged); afp-scrub on Windows not built |
 | [design/tags-and-culling.md](design/tags-and-culling.md) | Partly built: own store, Finder tags, culling, comments (v0.14.0); XMP sidecars, Explorer, NAS photo apps not built |
 | [design/usage-trace.md](design/usage-trace.md) | Built in #366 (untagged); the Library's markers have no picture |

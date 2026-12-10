@@ -254,6 +254,9 @@ function publish()
         -- Motion measured from the picture (gyroflow-probe's "measured": how, at, lens, in_water, readout_ms, frames,
         -- measured_frames), false for any other
         optical = S.current_source and S.current_source.optical or false,
+        -- How the camera stabilized the picture itself (the probe's stabilized_in_camera): "" off, its mode ("HyperSmooth",
+        -- "EIS: RockSteady", "FlowState", ...), false where the file doesn't say. The Simple panel's lights read it
+        in_camera = S.current_source and S.current_source.in_camera or false,
         -- The session's bundle and the app's defaults (the workspace plugin fills and makes bundles with them)
         session = session, defaults = S.DEFAULTS,
         -- The lens as Gyroflow takes it: { camera, lens ("in the file", a profile's name, "" unknown) }
