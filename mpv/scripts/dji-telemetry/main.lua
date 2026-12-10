@@ -224,6 +224,8 @@ local FIELDS = {
 
 -- Without fields=: what a clip shows, those of these it has, and if none, the fallback
 local DEFAULT_FIELDS = { "depth", "water", "gps", "speed" }
+-- The Simple panel's Telemetry lines (docs/design/simple-panel.md): their values are always read
+local SIMPLE_FIELDS = { "depth", "altitude", "height", "water", "exposure", "speed" }
 local FALLBACK_FIELDS = { "exposure" }
 
 -- The fields shown, in order, and the telemetry values they read
@@ -241,8 +243,13 @@ local function set_fields(names)
             mp.msg.warn("unknown field " .. name)
         end
     end
-    -- Read whatever is shown, for the Simple panel: ISO for its Denoise light, the water for its Auto (note_seen)
-    for _, v in ipairs({ "iso", "in_water", "underwater_confidence" }) do
+    -- Read whatever is shown, for the Simple panel: ISO for its Denoise light, the water for its Auto (note_seen), and
+    -- the values of the lines its Telemetry row offers, to offer only those the clip has (has)
+    local always = { "iso", "in_water", "underwater_confidence" }
+    for _, name in ipairs(SIMPLE_FIELDS) do
+        for _, v in ipairs(FIELDS[name].values) do always[#always + 1] = v end
+    end
+    for _, v in ipairs(always) do
         if not seen[v] then seen[v] = true; wanted[#wanted + 1] = v end
     end
 end
@@ -259,6 +266,8 @@ local visible = o.visible
 -- Switched on (or a field picked) since this clip opened: a clip without telemetry is then "on, but none"
 local asked = false
 local track = nil
+-- The fields this clip has, once it's read: { depth = true, ... } (the Simple panel offers only those)
+local has_fields = {}
 -- The highest ISO seen so far while playing, and at what time: { max, at } (false: none seen). The Simple panel's
 -- Denoise light (docs/design/simple-panel.md): watched as the clip plays, never searched for in the whole file
 local iso_seen = false
@@ -274,7 +283,7 @@ local function publish()
     for name in o.fields:gmatch("[^,%s]+") do defaults[#defaults + 1] = name end
     local state = { available = track ~= nil, model = track and track.model or "", visible = visible, position = corner,
                     units = imperial and "imperial" or "metric", iso = iso_seen, water = water_seen, asked = asked,
-                    fields = per_clip and "auto" or fields,
+                    fields = per_clip and "auto" or fields, has = has_fields,
                     defaults = { visible = o.visible, fields = #defaults > 0 and defaults or "auto" } }
     for k, v in pairs(state) do mp.set_property_native("user-data/dji_telemetry/" .. k, v) end
     local on = {}
@@ -461,6 +470,12 @@ local function load()
             return
         end
         track = result
+        has_fields = {}
+        for name in pairs(FIELDS) do
+            local read = true
+            for _, v in ipairs(FIELDS[name].values) do if not read_for[v] then read = false end end
+            if read and has(name) then has_fields[name] = true end
+        end
         if per_clip then set_fields(own_fields()) end
         mp.msg.verbose("telemetry: " .. track.model .. ", showing " .. table.concat(fields, ","))
         update()
@@ -476,7 +491,7 @@ end)
 
 mp.register_event("end-file", function()
     stop_reading()
-    track, shown, iso_seen, water_seen, asked = nil, nil, false, "unknown", false
+    track, shown, iso_seen, water_seen, asked, has_fields = nil, nil, false, "unknown", false, {}
     overlay:remove()
     publish()
 end)
@@ -686,6 +701,8 @@ local function apply_show(s)
     for _, v in ipairs(wanted) do
         if not read_for[v] then reread = true end
     end
+    -- (the overlay drawn again, or taken away when it's switched off: update only removes what it knows it showed)
+    overlay:remove()
     if reread and track then load() else shown = nil; update() end
     publish()
 end

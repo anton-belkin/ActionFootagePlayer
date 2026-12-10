@@ -597,6 +597,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | `dji_telemetry/available` | `mpv/scripts/dji-telemetry/main.lua` | `mpv/scripts/workspace/main.lua` |
 | `dji_telemetry/defaults` | `mpv/scripts/dji-telemetry/main.lua` | — |
 | `dji_telemetry/fields` | `mpv/scripts/dji-telemetry/main.lua` | `mpv/scripts/workspace/main.lua` |
+| `dji_telemetry/has` | `mpv/scripts/dji-telemetry/main.lua` | — |
 | `dji_telemetry/iso` | `mpv/scripts/dji-telemetry/main.lua` | — |
 | `dji_telemetry/model` | `mpv/scripts/dji-telemetry/main.lua` | — |
 | `dji_telemetry/position` | `mpv/scripts/dji-telemetry/main.lua` | — |
