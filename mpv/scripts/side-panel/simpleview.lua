@@ -314,7 +314,7 @@ function M.new(env)
             local any = false
             local function line(id, label, on, cmd)
                 any = true
-                y = u:switch(x, w, y, "simple:tele:" .. id, label, on == true, cmd, nil, off)
+                y = u:checkbox(x, w, y, "simple:tele:" .. id, label, on == true, cmd, off)
             end
             if dh_has then
                 line("dh", uw and "Depth" or "Height", dh, dh and fields({ "depth", "height", "altitude" }, false) or fields(dh_on, true))

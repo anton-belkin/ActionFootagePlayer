@@ -241,6 +241,23 @@ function Ui:switch(x, w, y, id, label, on, cmd, key, disabled, saved)
     return y + h + 2 * s
 end
 
+-- A box ticked at the left, the label after it: smaller than a switch, for what to show rather than what to improve
+-- (the Simple panel's telemetry lines)
+function Ui:checkbox(x, w, y, id, label, on, cmd, disabled)
+    local s = self.s
+    local h = 24 * s
+    local cy = y + h / 2
+    if self:hovered(id) and not disabled then self:box(x - 6 * s, y, w + 12 * s, h, 6, M.C.card) end
+    local bs = 14 * s
+    local a = disabled and "80" or "00"
+    self:box(x, cy - bs / 2, bs, bs, 3, on and M.C.accent or M.C.field,
+             { border = 1 * s, border_color = on and M.C.accent or M.C.line, alpha = a })
+    if on then self:text(x + bs / 2, cy, "✓", { align = 5, size = 10, bold = true, color = M.C.knob, alpha = a }) end
+    self:text(x + bs + 8 * s, cy, label, { size = 12, color = M.C.label, alpha = dim_alpha(disabled) })
+    if not disabled then self:hit(x - 6 * s, y, w + 12 * s, h, id, cmd) end
+    return y + h
+end
+
 -- One of a set: a round mark, the label, and a key or a note at the right
 function Ui:radio(x, w, y, id, label, on, cmd, opts)
     opts = opts or {}
