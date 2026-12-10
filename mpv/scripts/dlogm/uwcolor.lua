@@ -35,15 +35,21 @@ end
 local options = require 'mp.options'
 local E = require 'uw_estimate'
 
-local o = { on = false, highlights = false, strength = 1.0 }
+-- on: yes, no, or auto (the default, Anton 2026-12-10): on for a GoPro's plain SDR clip under water (the clip's or
+-- its folder's answer; unanswered plays as under water), off for the rest
+local o = { on = "auto", highlights = false, strength = 1.0 }
 options.read_options(o, "uwcolor")
 
 local function hundredths(x) return math.floor(math.max(0, math.min(1, tonumber(x) or 1)) * 100 + 0.5) / 100 end
 local function from_conf()
-    return { uw = o.on == true, uw_highlights = o.highlights == true, uw_strength = hundredths(o.strength) }
+    return { uw = o.on == "yes" or o.on == true, uw_highlights = o.highlights == true, uw_strength = hundredths(o.strength) }
 end
 local BUNDLE = { "uw", "uw_highlights", "uw_strength" }
+local CONF = from_conf()
+-- The defaults for the file playing: uwcolor.conf's, uw by the auto rule
 local DEFAULTS = from_conf()
+local auto_file = false   -- the file is one the auto rule turns it on for, under water (file_start)
+local by_hand = false     -- uw switched by hand on this file: the answer no longer moves it
 local cur = {}
 for _, k in ipairs(BUNDLE) do cur[k] = DEFAULTS[k] end
 
@@ -198,11 +204,26 @@ local function input()
     if type(ws) == "table" and ws.path == mp.get_property("path") and type(ws.input) == "table" then return ws.input end
     return nil
 end
+-- Under water, as answered for the clip, else its folder; unanswered: yes (the player is made for divers)
+local function under_water()
+    local ws = mp.get_property_native("user-data/workspace")
+    if type(ws) ~= "table" or ws.path ~= mp.get_property("path") then return true end
+    for _, t in ipairs({ ws.input, ws.folder }) do
+        if type(t) == "table" and (t.underwater == "yes" or t.underwater == "no") then return t.underwater == "yes" end
+    end
+    return true
+end
+local function auto_uw()
+    if o.on ~= "auto" then return CONF.uw end
+    return auto_file and under_water()
+end
 -- The source's settings taken as what plays (a key it hasn't: the defaults)
 local function take(b)
+    DEFAULTS.uw = auto_uw()
     b = type(b) == "table" and b or {}
-    cur.uw = type(b.uw) == "boolean" and b.uw or DEFAULTS.uw
-    cur.uw_highlights = type(b.uw_highlights) == "boolean" and b.uw_highlights or DEFAULTS.uw_highlights
+    -- (a saved false is kept: `and b.uw or` took the default for it)
+    if type(b.uw) == "boolean" then cur.uw = b.uw else cur.uw = DEFAULTS.uw end
+    if type(b.uw_highlights) == "boolean" then cur.uw_highlights = b.uw_highlights else cur.uw_highlights = DEFAULTS.uw_highlights end
     cur.uw_strength = type(b.uw_strength) == "number" and hundredths(b.uw_strength) or DEFAULTS.uw_strength
 end
 -- What plays applied: the dlogm plugin's curve when on changed, the shader's numbers
@@ -214,6 +235,7 @@ end
 -- A change by hand: for viewing, the workspace plugin told (its Source tab's Save writes it into the source)
 local function set(k, v)
     local was = cur.uw
+    if k == "uw" then by_hand = true end
     cur[k] = v
     local text = type(v) == "boolean" and (v and "yes" or "no") or string.format("%.2f", v)
     mp.commandv("script-message-to", "workspace", "input-set", k, text)
@@ -236,9 +258,23 @@ send()
 publish()
 
 local M = {}
+-- The answer (under water or not) given or changed as it plays: the auto rule follows it, where the source has no uw
+-- of its own and it wasn't switched by hand
+mp.observe_property("user-data/workspace", "native", function()
+    if not auto_file or by_hand or o.on ~= "auto" then return end
+    local i = input()
+    if i and type(i.uw) == "boolean" then return end
+    local want = auto_uw()
+    if want == cur.uw and want == DEFAULTS.uw then return end
+    local was = cur.uw
+    DEFAULTS.uw, cur.uw = want, want
+    apply(was)
+end)
+
 -- At a file's start (the dlogm plugin's on_preloaded, before it picks the curve): the source's settings taken;
--- whether the correction is on for it
-function M.file_start()
+-- whether the correction is on for it. auto: the file is a GoPro's in its plain SDR colour (the auto rule's)
+function M.file_start(auto)
+    auto_file, by_hand = auto == true, false
     take(input())
     send()
     publish()

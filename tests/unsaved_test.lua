@@ -17,6 +17,8 @@ function mp.set_property(k, v) props[k] = v end
 function mp.set_property_native(k, v) props[k] = v end
 function mp.observe_property(k, _, fn) observers[k] = fn end
 function mp.register_event(n, fn) events[n] = fn end
+local messages = {}
+function mp.register_script_message(n, fn) messages[n] = fn end
 function mp.add_forced_key_binding(key, name, fn) bindings[key] = { name = name, fn = fn } end
 function mp.remove_key_binding(name) for k, b in pairs(bindings) do if b.name == name then bindings[k] = nil end end end
 function mp.command(c) ran[#ran + 1] = c end
@@ -125,6 +127,23 @@ events["end-file"]()
 check("expert: no reset", not has("script-message-to gyroflow session-reset"))
 ws(true)
 check("expert: no keys taken", bindings.q == nil)
+
+-- The panel's / bar's / menu's Next clip: asked as the keys are; other commands just run
+ran = {}
+expert = false
+ws(true)
+local n0 = #cards
+unsaved.run("cycle pause")
+check("run: other commands run", has("cycle pause"))
+messages.leave("playlist-next")
+check("button next: asked", #cards == n0 + 1 and cards[#cards].title == "Save the changes to this clip?" and not has("playlist-next"))
+cards[#cards].on_answer("discard")
+check("button next: don't save goes on", has("playlist-next"))
+check("Cmd+→ taken while changed", bindings["Ctrl+RIGHT"] ~= nil or bindings["Meta+RIGHT"] ~= nil)
+ran = {}
+ws(false)
+unsaved.run("playlist-next")
+check("button next, no changes: straight on", has("playlist-next"))
 
 if failures > 0 then print(failures .. " failed"); os.exit(1) end
 print("unsaved_test: ok")
