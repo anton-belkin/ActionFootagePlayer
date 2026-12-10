@@ -451,8 +451,11 @@ local function publish()
     for k, v in pairs(state) do mp.set_property_native("user-data/dlogm/" .. k, v) end
 end
 
--- The file's log curve from the camera's metadata, nil when it isn't one (or can't be told)
+-- The file's log curve from the camera's metadata, nil when it isn't one (or can't be told); gopro_sdr: the file is
+-- a GoPro's in its plain colour
+local gopro_sdr = false
 local function recorded_curve(path)
+    gopro_sdr = false
     if path:find("://", 1, true) then return nil end
     local ext = (path:match("%.([^./]+)$") or ""):lower()
     if not PROBED_EXTENSIONS[ext] then return nil end
@@ -463,6 +466,8 @@ local function recorded_curve(path)
     end
     local camera, firmware
     color, camera, firmware = gopro_color.read(path)
+    -- A GoPro's plain colour (not GP-Log): what the underwater colour is made for, on by default under water
+    gopro_sdr = (color ~= nil or camera ~= nil) and not GOPRO_CURVES[color or ""]
     if color then
         mp.msg.verbose("Protune color " .. color .. " on " .. (camera or "a GoPro") .. ", firmware " .. (firmware or "?"))
         local id = GOPRO_CURVES[color]
@@ -733,8 +738,6 @@ mp.add_hook("on_preloaded", 50, function(hook)
     local path = clip_path()
     if not path then return publish() end
     base = { shaders = mp.get_property_native("glsl-shaders") or {}, target = {} }
-    -- The underwater colour as the clip's (or moment's) transform says, taken before the curve is picked
-    local uw_on = uwcolor.file_start()
     for _, opt in ipairs(TARGET_OPTIONS) do base.target[opt] = mp.get_property(opt) end
     local trc, prim
     if not path:find("://", 1, true) then trc, prim = video_color.read(path) end
@@ -755,8 +758,11 @@ mp.add_hook("on_preloaded", 50, function(hook)
     -- The curve the clip is saved to play with, by hand (the workspace plugin's view: a curve's id, or auto)
     local saved = saved_curve()
     if saved and CURVE[saved] then curve = CURVE[saved] end
+    -- The underwater colour as the clip's (or moment's) transform says, else its default: by uwcolor.conf, on=auto
+    -- for a GoPro's plain SDR clip under water; taken before the curve is picked
+    if not trc then recorded = recorded_curve(path) end
+    local uw_on = uwcolor.file_start(not trc and not recorded and gopro_sdr)
     if not trc then
-        recorded = recorded_curve(path)
         curve = (saved and CURVE[saved]) or recorded
         if uw_on and not curve then curve = UW end
         if not curve then

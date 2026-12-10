@@ -1,7 +1,7 @@
 -- Unsaved changes, asked about (docs/design/simple-panel.md, "Saving"). With the expert settings off, a clip opens
 -- with what's saved for it, else the defaults; what's changed in the Simple panel since (the workspace plugin's
 -- user-data/workspace/changes) is asked about before it goes: at the clip's end, before the next or the previous
--- clip by the keys, and before the window closes. The clip is paused and a card asks "Save the changes to this clip?":
+-- clip by the keys, the buttons or the menu, and before the window closes. The clip is paused and a card asks "Save the changes to this clip?":
 -- Save (written beside it, then on), Don't save (back to what it opened with, then on), Cancel (stays, paused).
 -- The master switch (as recorded) isn't a change. With the expert settings on, nothing is asked: their own Save,
 -- Auto save and session stay as they were.
@@ -75,6 +75,18 @@ local function guarded(cmd)
 end
 local KEYS = { { "CLOSE_WIN", "quit" }, { "q", "quit" }, { "Q", "quit-watch-later" }, { ">", "playlist-next" },
                { "<", "playlist-prev" }, { "ENTER", "playlist-next" }, { "NEXT", "playlist-next" }, { "PREV", "playlist-prev" } }
+-- Cmd+← / → (Ctrl elsewhere: navkeys.lua) go to the previous / next clip too
+for _, b in ipairs(require('navkeys').bindings(mp.get_property("platform") == "darwin")) do
+    if b[2] == "playlist-next" or b[2] == "playlist-prev" then KEYS[#KEYS + 1] = { b[1], b[2] } end
+end
+
+-- The commands that leave the clip, from a button or the menu (the panel's Previous / Next clip, the bar's, the clip
+-- menu's): asked first while there are changes, as the keys are. M.run runs any command, these guarded.
+local LEAVING = { ["playlist-next"] = true, ["playlist-prev"] = true, ["quit"] = true, ["quit-watch-later"] = true }
+function M.run(cmd)
+    if type(cmd) == "string" and LEAVING[cmd] and env and not env.expert() then return guarded(cmd)() end
+    mp.command(cmd)
+end
 
 -- Opened or dropped files, as mpv's own handling does (input/dnd.c): subtitles added, else loaded in its place
 -- (replace) or after it
@@ -170,6 +182,8 @@ function M.init(e)
     mp.observe_property("user-data/workspace", "native", follow)
     mp.observe_property("eof-reached", "bool", at_end)
     mp.observe_property("dropped-files", "native", dropped)
+    -- `script-message-to side_panel leave <command>`: the footage menu's Next / Previous clip
+    mp.register_script_message("leave", function(cmd) M.run(cmd) end)
     -- A clip opened another way meanwhile: the question goes with the one it was about
     mp.register_event("end-file", function()
         if asking then asking, pending = false, nil; env.notify.notify({ id = M.ID, kind = "hide" }) end

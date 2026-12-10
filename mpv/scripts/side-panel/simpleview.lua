@@ -62,6 +62,10 @@ function M.new(env)
             master = mp.get_property_native("user-data/gyroflow/compare") ~= true,
             quality = type(g.quality_step) == "string" and g.quality_step or nil,
         }
+        -- The clip's colour as recorded: its log curve, HDR (its transfer, Dolby Vision where it's signalled), else SDR
+        if d.log == true and d.curve ~= "uw" then f.mode = env.curve_name and env.curve_name(d.curve) or "Log"
+        elseif (d.hdr or "") ~= "" then f.mode = d.dv_own and "HDR · Dolby Vision" or ("HDR (" .. tostring(d.hdr):upper() .. ")")
+        elseif d.curve ~= nil then f.mode = "SDR" end
         if drone then f.water = "air"
         elseif g.water == true and t.water == "in" then f.water = "flat" end
         -- What plays now where nobody answered (an unanswered clip plays above water until the hints ask: step 4)
@@ -238,6 +242,9 @@ function M.new(env)
     end
     -- Under water as it plays (the file says so, the answer, or unanswered and played as under water)
     local function under_water(f, raw) return model.flat(f) or raw.t.water == "in" or f.plays_flat == true end
+    -- The colour fringes taken out: switched on, and the lens under water (above it there are none to take out: the
+    -- switch shows off there, Anton 2026-12-10), not left off at this quality
+    local function fringes_on(f, raw) return raw.g.chromatic == true and model.flat(f) and raw.g.chromatic_skip ~= true end
     -- What a row that works says it does. Colour: the look the file is in (dlogm's look), whatever the screen: an HDR
     -- look stays HDR on an SDR screen, macOS tones it down (Anton 2026-12-10: "to SDR" for Dolby Vision in HDR read
     -- as EDR being off)
@@ -245,9 +252,21 @@ function M.new(env)
                     nbcu = "SDR (NBCU)", maker = "SDR (maker's LUT)" }
     local LEVELS = { weak = "Weak", medium = "Medium", strong = "Strong" }
     local DOING = {
-        color = function(raw, f) return f.log and ((env.curve_name and env.curve_name(raw.d.curve) or "Log") .. " to " .. (LOOKS[raw.d.look or ""] or "HDR"))
-                                     or "Underwater colour" end,
-        lens = function() return "Straightened" end,
+        -- (the underwater colour without its look: with it, the line was cut short)
+        color = function(raw, f)
+            if not f.log then return (f.mode or "SDR") .. " · underwater colour" end
+            return (env.curve_name and env.curve_name(raw.d.curve) or "Log") .. " to " .. (LOOKS[raw.d.look or ""] or "HDR")
+        end,
+        -- The projection it's straightened into, and the water's colour fringes (Anton 2026-12-10)
+        lens = function(raw, f)
+            local kind = "Straightened"
+            if env.lens_rows and raw.g.available == true then
+                local rows, chosen = env.lens_rows(raw.g)
+                for _, r in ipairs(rows) do if r.kind == chosen then kind = r.label end end
+            end
+            if raw.g.chromatic_available == false then return kind end
+            return kind .. " · " .. (fringes_on(f, raw) and "fringes reduced" or "fringes kept")
+        end,
         stab = function(raw) return (raw.g.view == "wide" and "Wide" or "Crop") .. " · " .. (LEVELS[raw.g.level] or "Medium") end,
         dn = function(raw) return raw.g.denoise_strong and "Cleaned · stronger" or "Cleaned" end,
         tele = function(raw, f)
@@ -264,8 +283,13 @@ function M.new(env)
     local function inside(u, x, w, y, a, f, raw)
         local s = u.s
         if a == "color" then
-            if not f.log then
-                y = u:caption(x, w, y, f.on.color and "The green and brown taken out, the water blue" or "As the camera recorded it")
+            -- The underwater colour, its own box (Anton 2026-12-10): on by itself for a GoPro's SDR clip under water
+            -- (uwcolor.conf on=auto), where the clip can have it (plain SDR)
+            if not f.log and raw.c.ok == true then
+                y = u:checkbox(x, w, y, "simple:uw", "Underwater colour correction", raw.uw, "script-message-to dlogm uw-set uw toggle")
+                y = u:caption(x + 22 * s, w - 22 * s, y, raw.uw and "The green and brown taken out, the water blue" or "As the camera recorded it")
+            elseif not f.log then
+                y = u:caption(x, w, y, "As the camera recorded it")
             end
         elseif a == "lens" then
             -- The projection the lens is corrected into (Linear, the fisheyes; over a Gyroflow project its own first)
@@ -274,8 +298,10 @@ function M.new(env)
                 y = u:select_row(x, w, y + 2 * s, "simple:projection", "Projection", rows, chosen ~= "as-recorded" and chosen or nil,
                                  { disabled = not f.on.lens, field = math.floor(w * 0.56) })
             end
-            y = u:switch(x, w, y, "simple:fringes", "Reduce colour fringes", raw.g.chromatic == true, "script-message-to gyroflow chromatic toggle",
-                         nil, not raw.g.chromatic_available)
+            local wet = model.flat(f)
+            y = u:switch(x, w, y, "simple:fringes", "Reduce colour fringes", raw.g.chromatic == true and wet, "script-message-to gyroflow chromatic toggle",
+                         nil, not raw.g.chromatic_available or not wet)
+            if not wet then y = u:caption(x, w, y - 4 * s, "Under water only: above it there are none") end
             -- Left as recorded at Fast and Fastest (the clip's own switch stays as it is)
             if raw.g.chromatic_skip == true and raw.g.chromatic == true then
                 y = u:caption(x, w, y - 4 * s, "Off at " .. (QUALITY[f.quality] or "this") .. " quality", { color = AMBER })

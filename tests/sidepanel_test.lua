@@ -779,6 +779,41 @@ expect("tele: only its lines", find("simple:tele:dh") and find("simple:tele:phot
 click("simple:row:tele")
 refresh()
 
+-- Colour: what the clip is in, said even as recorded; the underwater colour its own box where the clip can have it
+mp.set_property_native("user-data/uwcolor", { uw = false, ok = true, stats = {} })
+mp.set_property_native("user-data/dlogm", { log = false, curve = "", hdr = "", look = "dv" })
+refresh()
+expect("colour: SDR said as recorded", drawn("SDR · as recorded"), true)
+click("simple:row:color")
+refresh()
+expect("colour: the underwater box", find("simple:uw") ~= nil, true)
+click("simple:uw")
+expect("colour: the box switches it", last_ran(), "script-message-to dlogm uw-set uw toggle")
+mp.set_property_native("user-data/uwcolor", { uw = true, ok = true, stats = {} })
+mp.set_property_native("user-data/dlogm", { log = true, curve = "uw", hdr = "", look = "dv" })
+refresh()
+expect("colour: on, what it plays as", drawn("SDR · underwater colour"), true)
+mp.set_property_native("user-data/uwcolor", { uw = false, ok = false, stats = {} })
+mp.set_property_native("user-data/dlogm", { log = false, curve = "", hdr = "hlg", look = "" })
+refresh()
+expect("colour: HDR said", drawn("HDR (HLG) · as recorded"), true)
+expect("colour: no box where it can't have it", find("simple:uw"), nil)
+click("simple:row:color")
+-- Lens: the projection and the fringes in its line; above water the fringes' switch is off and can't be turned on
+click("simple:row:lens")
+refresh()
+expect("lens: projection and fringes said", drawn("}Linear · fringes reduced") or drawn("}Linear · fringes kept"), true)
+local ws1 = props["user-data/workspace"]
+mp.set_property_native("user-data/workspace", { path = ws1.path, input = { underwater = "no" }, folder = {} })
+mp.set_property_native("user-data/dji_telemetry", { available = true, visible = true, water = "out", has = {} })
+refresh()
+local fr = find("simple:fringes")
+expect("fringes: above water, nothing to click", fr, nil)
+expect("fringes: …it says why", drawn("Under water only"), true)
+mp.set_property_native("user-data/workspace", ws1)
+click("simple:row:lens")
+refresh()
+
 -- Saving: Reset to defaults while nothing's changed; Save changes · Undo changes once something is
 local ws0 = props["user-data/workspace"]
 mp.set_property_native("user-data/workspace", setmetatable({ changes = false }, { __index = ws0 }))

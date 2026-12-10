@@ -22,6 +22,7 @@
 --   iso          { max, at }: the highest ISO seen so far while playing; nil: the file has no ISO
 --   iso_threshold the camera's threshold for this mode (threshold())
 --   telemetry    the file has telemetry the player shows (depth, height, speed, exposure: dji-telemetry)
+--   mode         the clip's colour as recorded, for the Colour row: "SDR", "HDR (HLG)", "D-Log M", ... (nil: not said)
 --   on           { color, lens, stab, dn, tele }: the person's own switches, where they set them
 --   master       the player's switch (off: as recorded)
 --   quality      "fastest" | "fast" | "balanced" | "best"
@@ -155,7 +156,10 @@ end
 local LACKS = { lens = "Needs the lens", zoom = "Lens changes as it goes", motion = "Needs motion data", telemetry = "None in this file" }
 function M.light(f, a, doing)
     local n, on, miss = M.need(f, a), M.is_on(f, a), M.missing(f, a)
-    if f.master == false then return { lamp = n.need and "" or "nn", text = "Off with the player" } end
+    -- Colour says what the clip is in, whatever the row does (Anton 2026-12-10): "SDR · as recorded"
+    local mode = a == "color" and f.mode and (f.mode .. " · ") or ""
+    if f.master == false then return { lamp = n.need and "" or "nn", text = mode .. "Off with the player" } end
+    if a == "color" and f.mode and not on then return { lamp = n.need and "" or "nn", text = f.mode .. " · as recorded" } end
     if a == "tele" and not on then return { lamp = "", text = f.telemetry and "Off" or "Off · none in this file" } end
     if not on then return n.need and { lamp = "", text = "Off · as recorded" } or { lamp = "nn", text = "Not needed · " .. n.why } end
     if a == "color" and not M.works(f, a) then return { lamp = "warn", text = "Not working · pick the curve" } end

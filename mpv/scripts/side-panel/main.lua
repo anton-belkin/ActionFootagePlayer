@@ -2285,7 +2285,7 @@ local function click(info)
         h.cmd.drag(pos.x, pos.y)
         if info.event == "down" then dragging, released, drag_redraw = h.cmd.drag, h.cmd.release, h.cmd.redraw == true
         elseif h.cmd.release then h.cmd.release(pos.x) end
-    elseif type(h.cmd) == "function" then h.cmd() else mp.command(h.cmd) end
+    elseif type(h.cmd) == "function" then h.cmd() else require('unsaved').run(h.cmd) end
     -- What the plugins change shows on their next publish; render now for what's the panel's own
     update()
 end
@@ -2346,7 +2346,7 @@ local function list_enter()
         if r.kind == at and not r.disabled then cmd = r.cmd end
     end
     J.label("panel/list/" .. tostring(at))
-    if type(cmd) == "function" then cmd() elseif cmd then mp.command(cmd) end
+    if type(cmd) == "function" then cmd() elseif cmd then require('unsaved').run(cmd) end
     set_popover(nil)
     update()
 end

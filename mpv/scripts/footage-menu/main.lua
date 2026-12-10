@@ -455,8 +455,8 @@ local function clip_menu(path, key)
     local pos, count = mp.get_property_number("playlist-pos", 0), mp.get_property_number("playlist-count", 0)
     local reveal = platform == "darwin" and "Show in Finder" or platform == "windows" and "Show in Explorer" or "Open its folder"
     return {
-        item("Next clip in the folder", "playlist-next", { disabled = pos >= count - 1, shortcut = key["playlist-next"] }),
-        item("Previous clip in the folder", "playlist-prev", { disabled = pos <= 0, shortcut = key["playlist-prev"] }),
+        item("Next clip in the folder", "script-message-to side_panel leave playlist-next", { disabled = pos >= count - 1, shortcut = key["playlist-next"] }),
+        item("Previous clip in the folder", "script-message-to side_panel leave playlist-prev", { disabled = pos <= 0, shortcut = key["playlist-prev"] }),
         SEPARATOR,
         item(reveal, "script-message-to footage_menu reveal", { disabled = not local_file(path) }),
         item("Copy path", "script-message-to footage_menu copy-path", { disabled = not path }),

@@ -254,6 +254,13 @@ gives hints, one at a time:
      depth, altitude, height, water, exposure and speed, and publishes `has` once the clip is read; none: "Nothing
      more to pick in this clip". The lines are checkboxes at the left (Ui:checkbox, 24 px a row), not switches: what to show, apart
      from the improvements' switches above them.
+   - **Round 6 (Anton, same day):** Lens's line says the projection and the fringes ("Linear · fringes reduced",
+     "· fringes kept"); Reduce colour fringes shows off and can't be switched above water (it never acted there).
+     Colour's line says what the clip is in even as recorded ("SDR · as recorded", "HDR (HLG) · as recorded",
+     "SDR · underwater colour"); inside, an *Underwater colour correction* box where the clip can have it (plain
+     SDR), on by itself only for a GoPro's SDR clip under water (uwcolor.conf `on=auto`, following the water answer
+     until it's switched by hand or saved). Next / Previous clip from the panel, the bar and the menu (and Cmd+← / →)
+     ask about unsaved changes as the keys do (unsaved.lua `run`, `leave`).
    - **Tour:** two more steps before the last, *The camera's mark* (the yellow mark on the bar where the camera's
      button was pressed; the sample's mark moved to 8 s, inside the 12 s) and *Keep the best of it* (Save photo,
      Export clip, outlined): 10 steps.
