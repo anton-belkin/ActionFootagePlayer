@@ -31,14 +31,18 @@ M.NAMES = { color = "Colour", lens = "Lens correction", stab = "Stabilization", 
 local QUALITY = { fastest = "Fastest", fast = "Fast", balanced = "Balanced", best = "Best" }
 
 -- ISO above which a camera's own noise reduction stops coping, by mode: steadied in the camera or not (lower: without
--- its stabilization the camera cleans less). NOT MEASURED YET: placeholders until each camera is measured
--- (docs/design/simple-panel.md, "Denoise"). The first entry whose pattern the camera's name matches wins
+-- its stabilization the camera cleans less), and under water (lowest: the grain shows on the flat blue of open water
+-- at almost any ISO; the sample dive, ISO 236-400, is grainy). NOT MEASURED YET: placeholders until each camera is
+-- measured (docs/design/simple-panel.md, "Denoise"). The first entry whose pattern the camera's name matches wins
 M.ISO_THRESHOLDS = {
-    { camera = "", steadied = 1600, unsteadied = 800 },
+    { camera = "", steadied = 1600, unsteadied = 800, water = 200 },
 }
-function M.threshold(camera, steadied)
+function M.threshold(camera, steadied, under_water)
     for _, t in ipairs(M.ISO_THRESHOLDS) do
-        if (camera or ""):find(t.camera) then return steadied and t.steadied or t.unsteadied end
+        if (camera or ""):find(t.camera) then
+            if under_water then return t.water end
+            return steadied and t.steadied or t.unsteadied
+        end
     end
 end
 

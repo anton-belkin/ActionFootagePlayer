@@ -81,7 +81,8 @@ clips: the camera moved its picture off the lens's centre, so the port's bending
 ### Denoise
 
 Needed when ISO, **watched while playing**, ever crosses the camera's threshold for its mode (a lower threshold when
-the camera didn't steady, since its own noise reduction then copes less). Once crossed, it is remembered for the clip.
+the camera didn't steady, since its own noise reduction then copes less; the lowest under water, 200, where open
+water shows the grain at almost any ISO). Once crossed, it is remembered for the clip.
 No ISO in the file: not needed. A clip the camera steadied may denoise without motion data. Thresholds are still to
 be measured per camera. Inside: the ISO line ("ISO reached 1600 at 0:09: over 800…") and *Stronger*.
 
@@ -184,6 +185,7 @@ gives hints, one at a time:
    The panel shows by default now (`side_panel.conf` `shown=yes`), and Tab or × is remembered
    (`~~state/afp-panel`).
 
-   **Open:** the sample's ISO is 236–400, under the Action 6 placeholder threshold (800), so its Denoise row says
-   "not needed" while steps 3–4 say the water is grainy. Either the threshold for under water comes down, or those
-   steps are reworded.
+   The sample's ISO is 236–400, under the old placeholder (800), so its Denoise row said "not needed" while steps 3–4
+   say the water is grainy. **Anton 2026-12-10: lower the threshold.** Under water it's now 200 for every camera
+   (`simple.lua` ISO_THRESHOLDS `water`; the grain shows on open water at almost any ISO), still a placeholder until
+   measured.

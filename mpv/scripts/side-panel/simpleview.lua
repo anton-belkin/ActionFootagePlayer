@@ -60,11 +60,11 @@ function M.new(env)
         }
         if drone then f.water = "air"
         elseif g.water == true and t.water == "in" then f.water = "flat" end
-        f.iso_threshold = model.threshold(t.model, model.steadied(f))
         -- What plays now where nobody answered (an unanswered clip plays above water until the hints ask: step 4)
         if model.answer(f) == nil then
             f.plays_flat = g.underwater == "yes" or (g.underwater == "auto" and t.water == "in")
         end
+        f.iso_threshold = model.threshold(t.model, model.steadied(f), model.flat(f))
         local uw = c.uw == true or d.curve == "uw"
         f.on = {
             color = f.log and (d.look or "") ~= "off" or (not f.log and uw),

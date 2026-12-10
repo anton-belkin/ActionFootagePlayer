@@ -146,6 +146,10 @@ check("no hint with the player off", S.hint(copy(A6EIS, { master = false })), ni
 -- Thresholds: placeholders until measured, lower without the camera's stabilization
 check("threshold steadied", S.threshold("GoPro HERO12", true), 1600)
 check("threshold unsteadied", S.threshold("GoPro HERO12", false), 800)
+check("threshold under water", S.threshold("GoPro HERO12", false, true), 200)
+check("threshold under water, steadied", S.threshold("DJI Osmo Action 6", true, true), 200)
+-- The sample dive (ISO 236-400, under water): denoise needed
+check("sample dive needs denoise", S.need(copy(A6, { iso = { max = 400, at = 12 }, iso_threshold = S.threshold("", false, true) }), "dn").need, true)
 
 print(("%d checks, %d failed"):format(ran, failed))
 os.exit(failed == 0 and 0 or 1)
