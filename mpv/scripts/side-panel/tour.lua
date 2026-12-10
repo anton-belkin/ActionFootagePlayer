@@ -138,6 +138,10 @@ local function begin()
     if f.on.dn then mp.commandv("script-binding", "gyroflow/still") end
     if not f.on.lens then mp.commandv("script-message-to", "gyroflow", "lens-mode", "corrected") end
     mp.commandv("script-message-to", "gyroflow", "afp-compare", "on")
+    -- compare's own card ("Let go of H") says what the coach card says, for a key nobody pressed
+    mp.add_timeout(0.4, function()
+        mp.commandv("script-message-to", "side_panel", "notify", '{"kind":"hide","id":"gyroflow:compare"}')
+    end)
     M.go(1)
 end
 
@@ -181,7 +185,8 @@ function M.draw(w, h, a)
     if setup then ch = ch + 92 * s end
     ch = ch + 28 * s + 12 * s
     local x = a.x0 + 14 * s
-    local y = math.max(a.y0 + 8 * s, a.y1 - 56 * s - ch)
+    -- Above the bar, and above the telemetry's lines at the video's bottom left (dji-telemetry)
+    local y = math.max(a.y0 + 8 * s, a.y1 - 100 * s - ch)
     u:box(x + 2 * s, y + 4 * s, cw, ch, 14, "000000", { alpha = "80" })
     u:box(x, y, cw, ch, 14, C.panel, { border = 1 * s, border_color = C.line })
     u:hit(x, y, cw, ch, "tour:card", function() end)
