@@ -227,10 +227,14 @@ function M.new(env)
         end
         return "script-binding gyroflow/still"
     end
-    -- What a row that works says it does
+    -- What a row that works says it does. Colour: the look the file is in (dlogm's look), whatever the screen: an HDR
+    -- look stays HDR on an SDR screen, macOS tones it down (Anton 2026-12-10: "to SDR" for Dolby Vision in HDR read
+    -- as EDR being off)
+    local LOOKS = { hdr = "HDR", dv = "HDR · Dolby Vision", dvsdr = "SDR · Dolby Vision", tonemap = "SDR",
+                    nbcu = "SDR (NBCU)", maker = "SDR (maker's LUT)" }
     local LEVELS = { weak = "Weak", medium = "Medium", strong = "Strong" }
     local DOING = {
-        color = function(raw, f) return f.log and ((env.curve_name and env.curve_name(raw.d.curve) or "Log") .. " to " .. ((raw.d.look or "") == "hdr" and "HDR" or "SDR"))
+        color = function(raw, f) return f.log and ((env.curve_name and env.curve_name(raw.d.curve) or "Log") .. " to " .. (LOOKS[raw.d.look or ""] or "HDR"))
                                      or "Underwater colour" end,
         lens = function() return "Straightened" end,
         stab = function(raw) return (raw.g.view == "wide" and "Wide" or "Crop") .. " · " .. (LEVELS[raw.g.level] or "Medium") end,

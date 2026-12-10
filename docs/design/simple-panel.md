@@ -204,8 +204,10 @@ gives hints, one at a time:
      same frame, still paused.
    - **Stabilization** on again went to Crop (`view normal`) from Wide: now `view on`, the view it was in.
    - **Second round (Anton, same day, on the installed build):**
-     - Dragged to the HDR screen, the clip stayed in DV SDR ("D-Log M to SDR"): a file kept its look on another
-       screen by design (2026-11-04). Now it takes that screen's look unless one was chosen for it by hand.
+     - "D-Log M to SDR" on the HDR screen: the row said SDR for every look but `hdr`, the Mac's default `dv`
+       (HLG + Dolby Vision, macOS tones it down on an SDR screen) included, and read as EDR being off. The row now
+       says the look: to HDR · Dolby Vision, to HDR, to SDR · Dolby Vision, to SDR. The look stays as it was on
+       another screen (tried following the screen for a build; Anton: keep the HDR default, macOS does the rest).
      - The master switch ran the picture on: as recorded is the newest decoded frame, the denoise's `after` frames
        past the one shown. Paused, the clip is sought to the shown frame first, and back the ring starts again there.
      - Denoise on (Stronger too) or Lens on with stabilization off, paused: the new ring wasn't filled, as nothing

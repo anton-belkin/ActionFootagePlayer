@@ -638,6 +638,15 @@ redraw()
 expect("simple: Auto offered", find("simple:water:3") ~= nil, true)
 expect("simple: Auto is what plays", find("simple:water:1"), nil)
 
+-- Colour says the look the file is in, whatever the screen: Dolby Vision in HDR isn't "to SDR"
+local function drawn(s) for _, e in ipairs(panel and panel.events or {}) do if e:find(s, 1, true) then return true end end return false end
+for look, says in pairs({ dv = "to HDR · Dolby Vision", hdr = "to HDR", dvsdr = "to SDR · Dolby Vision", tonemap = "to SDR" }) do
+    mp.set_property_native("user-data/dlogm", { log = true, curve = "dlogm", recorded = "dlogm", hdr = "", look = look })
+    redraw()
+    expect("simple: Colour in " .. look, drawn(says), true)
+end
+mp.set_property_native("user-data/dlogm", { log = false, curve = "", hdr = "", look = "" })
+
 -- × closes the panel; Tab opens it again
 click("simple:close")
 panel = nil
