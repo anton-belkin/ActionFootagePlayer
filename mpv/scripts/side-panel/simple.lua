@@ -10,6 +10,7 @@
 --                nil where it says nothing
 --   can_auto     the file could say (Osmo Action 6's depth sensor, even in a housing where it feels no water)
 --   answer       the clip's own answer, "yes" or "no"; folder: the folder's answer
+--   plays_flat   unanswered, whether it plays as under water now (nil: as under water, the design's default)
 --   dive         GoPro Labs DIVE: the camera corrected the lens and steadied for water
 --   gimbal       a drone: steadied by its gimbal
 --   lens         a lens profile is known
@@ -25,19 +26,24 @@
 --   quality      "fastest" | "fast" | "balanced" | "best"
 local M = {}
 
-M.ASPECTS = { "color", "lens", "stab", "dn" }
+-- (Lens correction after Stabilization, Anton 2026-12-10: in the tour it's a step of its own, after the shaking's gone)
+M.ASPECTS = { "color", "stab", "lens", "dn" }
 M.NAMES = { color = "Colour", lens = "Lens correction", stab = "Stabilization", dn = "Denoise" }
 local QUALITY = { fastest = "Fastest", fast = "Fast", balanced = "Balanced", best = "Best" }
 
 -- ISO above which a camera's own noise reduction stops coping, by mode: steadied in the camera or not (lower: without
--- its stabilization the camera cleans less). NOT MEASURED YET: placeholders until each camera is measured
--- (docs/design/simple-panel.md, "Denoise"). The first entry whose pattern the camera's name matches wins
+-- its stabilization the camera cleans less), and under water (lowest: the grain shows on the flat blue of open water
+-- at almost any ISO; the sample dive, ISO 236-400, is grainy). NOT MEASURED YET: placeholders until each camera is
+-- measured (docs/design/simple-panel.md, "Denoise"). The first entry whose pattern the camera's name matches wins
 M.ISO_THRESHOLDS = {
-    { camera = "", steadied = 1600, unsteadied = 800 },
+    { camera = "", steadied = 1600, unsteadied = 800, water = 200 },
 }
-function M.threshold(camera, steadied)
+function M.threshold(camera, steadied, under_water)
     for _, t in ipairs(M.ISO_THRESHOLDS) do
-        if (camera or ""):find(t.camera) then return steadied and t.steadied or t.unsteadied end
+        if (camera or ""):find(t.camera) then
+            if under_water then return t.water end
+            return steadied and t.steadied or t.unsteadied
+        end
     end
 end
 
@@ -53,8 +59,13 @@ function M.answer(f)
 end
 -- Still to be asked: nobody said, and no project decides it
 function M.ask_water(f) return not f.project and M.answer(f) == nil end
--- Unanswered plays as under water: the player is made for divers
-function M.flat(f) return M.answer(f) ~= "no" end
+-- Unanswered plays as under water: the player is made for divers. plays_flat: what the player actually does with an
+-- unanswered clip, where that's known (until the default changes, docs/design/simple-panel.md step 4)
+function M.flat(f)
+    local a = M.answer(f)
+    if a == nil and f.plays_flat ~= nil then return f.plays_flat end
+    return a ~= "no"
+end
 
 -- ---- The ingredients
 local function steadied(f) return f.in_camera ~= nil and f.in_camera ~= "" and not f.gimbal end
@@ -67,15 +78,17 @@ function M.missing(f, a)
     local m = {}
     if f.project or a == "color" then return m end
     if a == "dn" then
-        -- a clip the camera steadied lines up without motion data
-        if not motion_ready(f) and not steadied(f) then m[#m + 1] = "motion" end
+        -- a clip the camera steadied lines up without motion data, through the warp as recorded ("plain"): with its lens
+        if not motion_ready(f) then
+            if not steadied(f) then m[#m + 1] = "motion" elseif not f.lens then m[#m + 1] = "lens" end
+        end
         return m
     end
     if not f.lens then m[#m + 1] = "lens" end
     if f.zoom_varies then m[#m + 1] = "zoom" end
     if a == "stab" and not motion_ready(f) then m[#m + 1] = "motion" end
-    -- straightening a picture the camera turned needs its turn ⚠ to check on clips (simple-panel.md)
-    if a == "lens" and steadied(f) and not motion_ready(f) then m[#m + 1] = "motion" end
+    -- A picture the camera steadied has its lens corrected alone (gyroflow/steadied.lua); whether that needs the
+    -- port's turn too is still to check on clips (simple-panel.md ⚠)
     return m
 end
 
@@ -133,10 +146,12 @@ function M.light(f, a, doing)
     local n, on, miss = M.need(f, a), M.is_on(f, a), M.missing(f, a)
     if f.master == false then return { lamp = n.need and "" or "nn", text = "Off with the player" } end
     if not on then return n.need and { lamp = "", text = "Off · as recorded" } or { lamp = "nn", text = "Not needed · " .. n.why } end
-    if a == "color" and not M.works(f, a) then return { lamp = "warn", text = "On, not working · pick the curve" } end
-    if #miss > 0 then return { lamp = "warn", text = "On, not working · " .. LACKS[miss[1]] .. " · see Input data" } end
+    if a == "color" and not M.works(f, a) then return { lamp = "warn", text = "Not working · pick the curve" } end
+    -- Short enough for the row: Input data, just above, says what to do
+    if #miss > 0 then return { lamp = "warn", text = "Not working · " .. LACKS[miss[1]]:gsub("^%u", string.lower) } end
     if a == "dn" and fast(f) then return { lamp = "lim", text = "Off at " .. QUALITY[f.quality] .. " quality" } end
-    return { lamp = "on", text = (n.need and "" or "On, though not needed · ") .. (doing or "On") }
+    if not n.need then return { lamp = "on", text = "On, though not needed" } end
+    return { lamp = "on", text = doing or "On" }
 end
 
 -- Input data: always the lens, then the motion, each in its place whether it's fine or lacking. { id, bad }; bad

@@ -30,6 +30,8 @@ DYNAMIC = {
     r'\\"script-message-to\\",%s,\\"scrub\\"': "afp-scrub answers the script that asked (scrub.lua registers scrub)",
     # The notification dialog's answer, to the plugin that asked (notify_client.lua registers notify-answer)
     r'"script-message-to", d\.reply, "notify-answer"': "a dialog's answer to the plugin that asked",
+    # A hint's answer, to the plugin that asked for it over a message (the Simple panel's own hints answer in-process)
+    r'"script-message-to", c\.reply, "notify-answer"': "a hint's answer to the plugin that asked",
     # mpv's context menu, opened or picked from as the mouse button goes down or up
     r'"script-message-to", "context_menu", info_\.event': "mpv's own context_menu script",
 }

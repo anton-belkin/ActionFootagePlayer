@@ -99,6 +99,8 @@ local function add_filter(source, done)
     -- (Anton, 2026-11-11: such a clip is the camera's own picture, a stabilized one's often; a corrected lens is a choice)
     if source.kind == "lens" and not (type(saved) == "table" and saved.lens == "corrected") then S.lens_mode = "as-recorded" end
     S.stab_off = off
+    -- A clip the camera steadied: its own picture above water, steadied again or its lens corrected under it
+    require('steadied').start(source, saved)
 
     -- render_args (afp-stream, tools/stream): what it would play with, written down instead of played
     if o.render_args ~= "" then

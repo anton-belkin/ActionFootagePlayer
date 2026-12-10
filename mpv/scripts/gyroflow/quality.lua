@@ -1,4 +1,6 @@
--- When the stabilization doesn't keep up: playback pauses and offers lighter settings, and the one picked sticks (in
+-- When the stabilization doesn't keep up. At one of the Simple panel's Quality steps (steps.lua), a card over the video
+-- asks "Step down?" to the next one (playback goes on): Step down, Keep playing, Don't ask again. Off the steps (set
+-- one by one in All settings) or without the side panel: playback pauses and offers lighter settings, and the one picked sticks (in
 -- gyroflow.conf): a smaller resolution (resolution), a lighter edge fill (edges), the
 -- color aberration correction skipped on this screen (chromatic_skip: the clip's transform keeps it, exports have it),
 -- a lighter temporal denoise or none (temporal_denoise).
@@ -15,6 +17,7 @@
 -- what's picked (init).
 
 local mp = require 'mp'
+local steps = require 'steps'
 local has_input, input = pcall(require, 'mp.input')
 if not (has_input and input and input.select) then input = nil end
 
@@ -70,8 +73,34 @@ local function choices()
     return list
 end
 
+-- The step down offered in a card, where the settings are at a step with one below it and the card can be answered
+local CARD = "gyroflow:step-down"
+local function card_down()
+    local nc = package.loaded.notify_client
+    local now = hooks.step and hooks.step()
+    local down = now and steps.lower(now)
+    if not (down and nc and nc.there and nc.there() and mp.notify) then return nil end
+    return down
+end
+
 local function ask()
     asked = true
+    local down = card_down()
+    if down then
+        mp.msg.info("frames dropped for more than " .. SLOW_SECONDS .. " s: offering " .. down)
+        mp.notify({
+            id = CARD, kind = "hint", title = "Frames are dropping. Step down?",
+            detail = steps.LABEL[down] .. " quality: " .. steps.says(down) .. ".",
+            buttons = { { id = "down", label = "Step down to " .. steps.LABEL[down], primary = true }, { id = "keep", label = "Keep playing" },
+                        { id = "never", label = "Don't ask again", link = true } },
+            on_answer = function(button)
+                if button == "down" then hooks.step_to(down)
+                elseif button == "keep" then keep = true
+                elseif button == "never" then hooks.set("ask_when_slow", "no") end
+            end,
+        })
+        return
+    end
     local list = choices()
     mp.set_property_native("pause", true)
     if not input then
@@ -115,13 +144,14 @@ local function check()
     if slow > SLOW_SECONDS then
         slow = 0
         -- Nothing lighter to offer: it plays on as it can
-        if #choices() > 0 then ask() end
+        if card_down() or #choices() > 0 then ask() end
     end
 end
 
 -- options: main.lua's (resolution, ask_when_slow); hooks: stabilizing() the stabilization is on,
 -- short_side() the short side it renders at, edges() the edge fill, chromatic() the color fringes are taken out where they can be, denoise()
--- the temporal denoise while it plays (full, light, nil), set(key, value) applies and keeps a setting
+-- the temporal denoise while it plays (full, light, nil), set(key, value) applies and keeps a setting, step() the
+-- Quality step the settings are at (nil: none), step_to(step) goes to one
 function M.init(options, h)
     o, hooks = options, h
     mp.add_periodic_timer(1, check)

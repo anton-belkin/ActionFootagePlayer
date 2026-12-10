@@ -163,6 +163,32 @@ key("TAB"); typed("b")
 check("Tab: the suggestion to edit", notify.state().dialog.value == "Wake 2b")
 key("ESC")
 
+-- A hint: buttons, links and a box; an answer hides it and goes back with the box's state
+local got
+local function hit(id)
+    local u = notify.draw(1280, 800)
+    for _, t in ipairs(u.hits) do if t.id == id then return t end end
+end
+notify.notify({ id = "h", kind = "hint", title = "Under water, behind a flat port?", detail = "The lens bends the picture there",
+                check = { label = "Remember for this folder", on = true },
+                buttons = { { id = "no", label = "No" }, { id = "yes", label = "Yes", primary = true }, { id = "never", label = "Don't ask in a hint again", link = true } },
+                on_answer = function(button, checked) got = { button, checked } end })
+check("hint drawn", has("Under water, behind a flat port?") and has("Remember for this folder") and has("Don't ask in a hint again"))
+now = now + 600
+notify.render()
+check("hint stays", #notify.state().cards == 1)
+check("its buttons", hit("hint-b:h:yes") and hit("hint-b:h:no") and hit("hint-b:h:never") and hit("hint-x:h") and true)
+hit("hint-check:h").cmd()
+check("the box unticked", notify.state().cards[1].check.on == false)
+hit("hint-b:h:yes").cmd()
+check("answered with the box", got and got[1] == "yes" and got[2] == false)
+check("and gone", #notify.state().cards == 0)
+-- Over a message: notify-answer to the asker; × answers "close"
+notify.notify({ id = "h2", kind = "hint", title = "This clip can be improved", reply = "side_panel",
+                buttons = { { id = "details", label = "Details…", primary = true } } })
+hit("hint-x:h2").cmd()
+check("× answers close", sent[#sent][2] == "side_panel" and sent[#sent][3] == "notify-answer" and last_json.button == "close" and last_json.id == "h2")
+
 if failures > 0 then
     print(failures .. " failed")
     os.exit(1)

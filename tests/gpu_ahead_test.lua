@@ -147,5 +147,11 @@ expect("near the end: nothing to ask", ahead.next({ pos = 140, duration = 150.10
 -- The stretch reaching the clip's end: playing to the end, no wait
 expect("to the end: no wait", ahead.wait({ pos = 99.9, duration = 100, covers = { 40, 100 }, settled = 100, busy = true }), false)
 
+-- gpupath.lua's tick: the denoise's frames played for a step or its fill (frame-step N runs unpaused) count as paused.
+-- Taken for playing, a switch's new table (paused) held them and, let go, unpaused: the clip played on
+local h = assert(io.open("mpv/scripts/gyroflow/gpupath.lua", "rb")); local src = h:read("*a"); h:close()
+expect("gpupath: the denoise's frame steps count as paused", src:find('paused = (mp.get_property_native("pause") or stepping) and not gpu_ahead.held', 1, true) ~= nil, true)
+expect("paused: no wait, even outside what the table covers", ahead.wait({ covers = { 4, 28 }, busy = true, pos = 30, paused = true }), false)
+
 print(("%d checks, %d failed"):format(checks, failures))
 os.exit(failures == 0 and 0 or 1)

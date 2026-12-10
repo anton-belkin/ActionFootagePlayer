@@ -173,6 +173,24 @@ function M.input_save()
     publish()
     mp.osd_message("Input saved in the source's file: for all its moments and clips", 2)
 end
+-- One key of the input kept in the source's own file at once (input-keep <key> <value>): the Simple panel's answers
+-- (under water or not), which are decisions, not a try. The rest of the input stays as it was, saved or not
+function M.input_keep(key, value)
+    if INPUT_DEFAULTS[key] == nil or key == "rotation" or key == "uw_strength" or not input_place() then return end
+    if key == "uw" or key == "uw_highlights" then value = value == "yes" or value == "true" end
+    local ok, err = sidecar.update(state.clip, function(d)
+        d.source = type(d.source) == "table" and d.source or {}
+        d.source[key] = value
+        stamp(d)
+    end)
+    if not ok then return mp.osd_message("Couldn't keep it in the source's file: " .. tostring(err), 4) end
+    state.input = state.input or {}
+    state.input[key] = value
+    if state.input_now then state.input_now[key] = value end
+    state.input_status = input_status()
+    publish()
+end
+
 -- Back to the saved input, for this viewing: each plugin applies its part again (and says so with input-set)
 function M.input_revert()
     if not state.input_now then return end

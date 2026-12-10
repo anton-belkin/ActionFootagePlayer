@@ -13,6 +13,7 @@ this file follows it; where this file and the code disagree, fix this file. Word
 | Format | Where | Owner (writes it) |
 |---|---|---|
 | [The clip's own file](#the-clips-own-file-clipafpjson) | `<clip>.afp.json` beside the clip | player (sidecar.lua), Library (tags.rs, geo.rs) |
+| [The folder's answers](#the-folders-answers-afp-folderjson) | `.afp-folder.json` beside the clips | player (workspace/folderfile.lua) |
 | [Project.afproject](#projectafproject) | the project's folder | Library (project.rs `update_doc`), player (projectfile.lua) |
 | [.afplocation pointer](#afplocation-pointers) | top of each location | Library (catalog `write_pointers`) |
 | [This computer's project record](#this-computers-project-record) | `<data>/ActionFootage/projects/<id>.json` | Library |
@@ -103,6 +104,26 @@ VERSION.
 | Rust (catalog) | `inspect.rs` `read` (`is_sidecar`), `own_kept` | — |
 | Rust (Library) | `tags.rs` `clip_own`, `clip_own_in`; `index.rs`; `checks.rs`; `changed.rs` | `tags.rs` `write_json` (tags, pick, rating, comment, `source.lens_type`), `geo.rs` (`location`), `lens.rs` (`source.lens`, set_source) |
 | Python | — | `tools/one_off/uw_to_source.py` (once) |
+
+## The folder's answers (`.afp-folder.json`)
+
+What a whole folder of clips answers for itself, asked by the Simple panel (docs/design/simple-panel.md): for now
+whether its clips were shot under water behind a flat port. Beside the clips, so it travels with them; removed when
+no answer is left in it.
+
+```json
+{ "format": "afp-folder", "underwater": "yes" }
+```
+
+| Key | Meaning |
+|---|---|
+| `format` | `afp-folder`; a file without it isn't read |
+| `underwater` | `yes` (behind a flat port) or `no` (in air, or behind a dome port). Counts only for a clip that doesn't answer it itself (`source.underwater` in its own file) and whose camera doesn't record the water. |
+
+| | Reads | Writes |
+|---|---|---|
+| Lua | `workspace/folderfile.lua` `read` (opening.lua at load, into `user-data/workspace/folder`); `gyroflow/bundle.lua` `clip_settings` | `folderfile.lua` `set` (`folder-set` message) |
+| Rust (vs-gyroflow) | `water.rs` `folder_refraction`: `refraction_for` (finding the lens, measuring the motion) and `apply`'s Auto (gyroflow-export: the Library's renders, the NAS stream, any export left on Auto). Not in a render's recipe yet: a changed answer doesn't make the Library render again | — |
 
 ## Project.afproject
 
@@ -482,7 +503,7 @@ Read/written by `workspace/batch.lua` (and `renders.lua` `render_moments`) and `
   lens under water for a source that doesn't say, yes, no or auto). The Library reads it for a render's
   recipe (`renders.rs` `player_defaults`; `AFL_PLAYER_DEFAULTS` overrides), else works the defaults out of
   `gyroflow.conf` as the player would (`defaults_of`; shared cases `tests/gyroflow_conf_cases.json`).
-- **`setup-offered`:** an empty marker in `<player data>/` once the setup was offered (`macos/player.sh`).
+- **`setup-offered`:** an empty marker in `<player data>/` once the setup ran (`macos/setup.sh`, from the welcome card's Set up or the menu's Set up again…; an older app also wrote it when its setup dialog was answered). Without it, `macos/player.sh` shows the move-to-Applications dialog when the app runs from its disk image (`macos/setup-offer.lua`), and DJI's LUT isn't fetched in the background.
 
 ## LUTs and looks
 

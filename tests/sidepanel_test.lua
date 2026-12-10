@@ -34,7 +34,13 @@ function mp.set_property_native(name, v)
 end
 mp.set_property_number = mp.set_property_native
 function mp.observe_property(name, _, fn) table.insert(observers, { name = name, fn = fn }) end
-function mp.register_event(name, fn) events[name] = fn end
+-- Each event's handlers, all of them (the panel and its hints both hear file-loaded)
+local handlers = {}
+function mp.register_event(name, fn)
+    handlers[name] = handlers[name] or {}
+    table.insert(handlers[name], fn)
+    events[name] = function(...) for _, f in ipairs(handlers[name]) do f(...) end end
+end
 function mp.register_script_message(name, fn) messages[name] = fn end
 function mp.add_key_binding(key, name, fn) bindings[name] = { key = key, fn = fn } end
 function mp.add_forced_key_binding(key, name, fn) bindings[name] = { key = key, fn = fn, forced = true } end
@@ -61,6 +67,9 @@ local tl = require 'timeline'
 local new = ui.new
 
 dofile("mpv/scripts/side-panel/main.lua")
+-- With the expert settings on (the rail of all the parts), the Output tab as side_panel.conf says
+messages["expert"]("on")
+messages["tab"]("output")
 
 local failures, checks = 0, 0
 local function expect(what, got, want)
@@ -84,7 +93,7 @@ ui.new = function(s)
     local u = new(s)
     local hit = u.hit
     u.hit = function(self, x, y, w, h, id, cmd)
-        if type(id) == "string" and id:find("^rail:") then panel = self end
+        if type(id) == "string" and (id:find("^rail:") or id:find("^simple:")) then panel = self end
         if id == "bar:track" then track = { x0 = x, y0 = y, x1 = x + w, y1 = y + h } end
         return hit(self, x, y, w, h, id, cmd)
     end
@@ -571,6 +580,195 @@ bindings.click.fn({ event = "up" })
 local s3 = seeks()
 expect("let go: the exact frame there", #s3 - #s2, 1)
 expect("…exact", s3[#s3]:match("absolute%+exact$") ~= nil, true)
+
+-- The Simple part (simpleview.lua, docs/design/simple-panel.md): a GoPro HERO12 clip with HyperSmooth, nobody has said
+-- where it was shot
+local function ran_has(c) for _, r in ipairs(ran) do if r == c then return true end end return false end
+mp.set_property_native("user-data/gyroflow", { available = true, motion = true, kind = "default", view = "normal", level = "medium",
+    lens_mode = "corrected", filter = "stabilized", underwater = "auto", water = false, in_camera = "HyperSmooth", denoise = false,
+    chromatic = false, chromatic_available = true, optical = false, unstabilized = false })
+mp.set_property_native("user-data/dlogm", { log = false, curve = "", hdr = "", look = "" })
+mp.set_property_native("user-data/dji_telemetry", { available = false, iso = false, water = "unknown" })
+mp.set_property_native("user-data/workspace", { path = "/footage/DJI_0001.MP4", input = {}, folder = {} })
+mp.set_property_native("user-data/uwcolor", { uw = false })
+messages.tab("simple")
+redraw()
+expect("simple: × in its header", find("simple:close") ~= nil, true)
+expect("simple: the player's switch", find("simple:master") ~= nil, true)
+expect("simple: Yes and No, no Auto (the camera doesn't record the water)", find("simple:water:1") ~= nil and find("simple:water:3") == nil, true)
+expect("simple: four rows", find("simple:row:color") and find("simple:row:lens") and find("simple:row:stab") and find("simple:row:dn") and true, true)
+expect("simple: no folder link before an answer", find("simple:folder-set"), nil)
+click("simple:water:1")
+expect("simple: Yes plays it under water", ran_has("script-message-to gyroflow underwater yes"), true)
+expect("simple: …and keeps it for the clip", last_ran(), "script-message-to workspace input-keep underwater yes")
+mp.set_property_native("user-data/workspace", { path = "/footage/DJI_0001.MP4", input = { underwater = "yes" }, folder = {} })
+redraw()
+click("simple:folder-set")
+expect("simple: same for the whole folder", last_ran(), "script-message-to workspace folder-set underwater yes")
+mp.set_property_native("user-data/workspace", { path = "/footage/DJI_0001.MP4", input = { underwater = "yes" }, folder = { underwater = "yes" } })
+redraw()
+expect("simple: the folder has it: forget offered", find("simple:folder-forget") ~= nil and find("simple:folder-set") == nil, true)
+click("simple:master")
+expect("simple: the player's switch is h's compare", last_ran(), "script-message-to gyroflow afp-compare toggle")
+click("simple:on:stab")
+expect("simple: stabilization's switch", last_ran(), "script-message-to gyroflow view off")
+click("simple:row:stab")
+redraw()
+expect("simple: a row opens", find("simple:level:1") ~= nil, true)
+click("simple:row:lens")
+redraw()
+expect("simple: one row open at a time", find("simple:level:1") == nil and find("simple:fringes") ~= nil, true)
+
+-- No lens known and no motion data: Input data says what to do, in a fixed order
+mp.set_property_native("user-data/gyroflow", { available = false, motion = false, kind = "", view = "normal", lens_mode = "corrected", underwater = "yes", water = false,
+    in_camera = false, denoise = false, optical = false, unstabilized = false })
+redraw()
+expect("simple: Input data closed at first", find("simple:lens"), nil)
+click("simple:input")
+redraw()
+expect("simple: Find the lens", find("simple:lens") ~= nil, true)
+expect("simple: Estimate the motion, waiting for the lens", find("simple:measure"), nil)
+
+-- Osmo Action 6 that felt the water: Auto, answered by the file
+mp.set_property_native("user-data/gyroflow", { available = true, motion = true, kind = "default", view = "normal", level = "medium",
+    lens_mode = "corrected", filter = "stabilized", underwater = "auto", water = true, in_camera = "", denoise = true, optical = false, unstabilized = false })
+mp.set_property_native("user-data/dji_telemetry", { available = true, model = "dvtm_ac206.proto", iso = { max = 1600, at = 9 }, water = "in" })
+mp.set_property_native("user-data/workspace", { path = "/footage/DJI_0001.MP4", input = {}, folder = {} })
+redraw()
+expect("simple: Auto offered", find("simple:water:3") ~= nil, true)
+expect("simple: Auto is what plays", find("simple:water:1"), nil)
+
+-- Colour says the look the file is in, whatever the screen: Dolby Vision in HDR isn't "to SDR"
+local function drawn(s) for _, e in ipairs(panel and panel.events or {}) do if e:find(s, 1, true) then return true end end return false end
+for look, says in pairs({ dv = "to HDR · Dolby Vision", hdr = "to HDR", dvsdr = "to SDR · Dolby Vision", tonemap = "to SDR" }) do
+    mp.set_property_native("user-data/dlogm", { log = true, curve = "dlogm", recorded = "dlogm", hdr = "", look = look })
+    redraw()
+    expect("simple: Colour in " .. look, drawn(says), true)
+end
+mp.set_property_native("user-data/dlogm", { log = false, curve = "", hdr = "", look = "" })
+
+-- × closes the panel; Tab opens it again
+click("simple:close")
+panel = nil
+redraw()
+expect("simple: × closed it", find("simple:close"), nil)
+panel = nil
+bindings.toggle.fn()
+redraw()
+expect("simple: Tab opens it again", find("simple:close") ~= nil, true)
+
+-- The hints over the video (simplehints.lua): a GoPro clip nobody has answered, the panel on another part
+local notify = require 'notify'
+local function hint() for _, c in ipairs(notify.state().cards) do if c.id == "simple:hint" then return c end end end
+-- Drawn again as a property changes (redraw() is a new file, which the hints start over with)
+local function refresh() mp.set_property_native("pause", true) end
+-- An answer as a click on the card's button gives it (× is "close")
+local function answer(button, checked)
+    local c = hint()
+    if c.check and c.check.on ~= checked then c.check.on = checked end
+    local id = button == "close" and ("hint-x:" .. c.id) or ("hint-b:" .. c.id .. ":" .. button)
+    for _, t in ipairs(notify.draw(1280, 800).hits) do if t.id == id then return t.cmd() end end
+    error("no " .. id)
+end
+mp.set_property_native("user-data/gyroflow", { available = true, motion = true, kind = "default", view = "normal", level = "medium",
+    lens_mode = "corrected", filter = "stabilized", underwater = "yes", water = false, in_camera = "HyperSmooth", denoise = false,
+    chromatic = false, chromatic_available = true, optical = false, unstabilized = false })
+mp.set_property_native("user-data/dji_telemetry", { available = false, iso = false, water = "unknown" })
+mp.set_property_native("user-data/dlogm", { log = false, curve = "", hdr = "", look = "" })
+mp.set_property_native("user-data/workspace", { path = "/footage/DJI_0001.MP4", input = {}, folder = {} })
+mp.set_property_native("user-data/afp/photo", false)
+messages.tab("output")
+now = 100
+events["file-loaded"]()
+expect("hints: none before the plugins have said", hint(), nil)
+now = 102
+refresh()
+expect("hints: the water question", hint() and hint().title, "Under water, behind a flat port?")
+expect("hints: remember for the folder, ticked", hint() and hint().check.on, true)
+messages.tab("simple")
+expect("hints: none while Simple is open (it asks there)", hint(), nil)
+messages.tab("output")
+expect("hints: back with the panel on another part", hint() ~= nil, true)
+answer("yes", true)
+expect("hints: Yes kept for the folder", ran_has("script-message-to workspace folder-set underwater yes"), true)
+expect("hints: …and for the clip", ran_has("script-message-to workspace input-keep underwater yes"), true)
+-- Answered: the lens isn't known any more, so what's missing is said as a gain
+mp.set_property_native("user-data/workspace", { path = "/footage/DJI_0001.MP4", input = { underwater = "yes" }, folder = { underwater = "yes" } })
+mp.set_property_native("user-data/gyroflow", { available = false, motion = false, kind = "", view = "normal", lens_mode = "corrected",
+    underwater = "yes", water = false, in_camera = false, denoise = false, optical = false, unstabilized = false })
+refresh()
+expect("hints: this clip can be improved", hint() and hint().title, "This clip can be improved")
+expect("hints: …a gain", hint() and hint().detail:find("Steadier and straighter", 1, true) ~= nil, true)
+answer("details", false)
+expect("hints: Details opens Simple", find("simple:close") ~= nil, true)
+expect("hints: …with Input data open", find("simple:lens") ~= nil, true)
+messages.tab("output")
+expect("hints: ignored for this clip", hint(), nil)
+-- A camera that records the water: no question while its telemetry hasn't said; asked once it says out of water
+mp.set_property_native("user-data/workspace", { path = "/footage/DJI_0001.MP4", input = {}, folder = {} })
+mp.set_property_native("user-data/gyroflow", { available = true, motion = true, kind = "default", view = "normal", lens_mode = "corrected",
+    filter = "stabilized", underwater = "auto", water = true, in_camera = "", denoise = false, optical = false, unstabilized = false })
+events["file-loaded"]()
+now = 110
+refresh()
+expect("hints: Action 6, telemetry not read yet", hint(), nil)
+mp.set_property_native("user-data/dji_telemetry", { available = true, iso = false, water = "out" })
+refresh()
+expect("hints: Action 6 out of water: in a housing?", hint() and hint().title, "Under water, behind a flat port?")
+answer("never", true)
+expect("hints: never again", hint(), nil)
+events["file-loaded"]()
+now = 120
+refresh()
+expect("hints: …for the next clip too", hint(), nil)
+
+-- Expert settings off: Simple alone, without the rail, the Simple part's switch at its bottom; on again, the rail
+messages["tab"]("output")
+messages["expert"]("off")
+refresh()
+expect("expert off: no rail", find("rail:simple"), nil)
+expect("expert off: Simple shown, its switch off", find("simple:expert") ~= nil, true)
+expect("expert off: the panel at the window's edge", find("simple:expert") and find("simple:expert").x1 > 1280 - 20, true)
+click("simple:expert")
+refresh()
+expect("expert on: the rail back", find("rail:simple") ~= nil, true)
+expect("expert on: still on Simple", find("simple:expert") ~= nil, true)
+
+-- Show panel on startup: Simple's switch under the expert one, off and on again
+expect("startup: its switch, on", find("simple:startup") ~= nil, true)
+click("simple:startup")
+refresh()
+click("simple:startup")
+refresh()
+expect("startup: the switch doesn't hide it now", find("simple:startup") ~= nil, true)
+
+-- The welcome card (idle, no file): the panel away; the next file brings it back as it was
+local path_before = props.path
+props.path = nil
+panel = nil
+mp.set_property_native("idle-active", true)
+refresh()
+expect("welcome: the panel hidden", find("simple:startup"), nil)
+props.path = path_before
+events["start-file"]()
+refresh()
+expect("a file: the panel back", find("simple:startup") ~= nil, true)
+mp.set_property_native("idle-active", false)
+
+-- The right-click menu: Show panel first, ticked while it shows; put back when mpv's menu is set again
+mp.set_property_native("menu-data", { { title = "Play", cmd = "cycle pause" }, { title = "Open" } })
+local m = props["menu-data"]
+expect("menu: Show panel first", m[1].title, "Show panel")
+expect("menu: ticked", m[1].state[1], "checked")
+expect("menu: a line, then mpv's", m[2].type == "separator" and m[3].title == "Play", true)
+mp.command = function(c) table.insert(ran, c) end
+messages.panel("toggle")
+expect("menu: hidden, unticked", props["menu-data"][1].state[1], nil)
+expect("menu: not added twice", props["menu-data"][3].title, "Play")
+mp.set_property_native("menu-data", { { title = "Play", cmd = "cycle pause" } })
+expect("menu: back after mpv sets it again", props["menu-data"][1].title == "Show panel" and props["menu-data"][1].state[1] == nil, true)
+messages.panel("show")
+expect("menu: shown, ticked", props["menu-data"][1].state[1], "checked")
 
 print(("%d checks, %d failed"):format(checks, failures))
 os.exit(failures == 0 and 0 or 1)

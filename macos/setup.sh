@@ -1,12 +1,13 @@
 #!/bin/sh
-# ActionFootagePlayer's setup, in Contents/Resources/ of the app. The app offers `setup.sh all` the first time it
-# starts (macos/player.sh), unless this has run; install.sh --apps runs the parts.
+# ActionFootagePlayer's setup, in Contents/Resources/ of the app. The welcome card's Set up runs `setup.sh all`
+# (side-panel/welcome.lua; the menu's Set up again… too); install.sh --apps runs the parts.
 #
 #   setup.sh all [<cube>]       the three below
 #   setup.sh lut [<cube>]       DJI's D-Log M -> Rec.709 LUT, and the sdr shader made from it, into
 #                               ~/Library/Application Support/ActionFootagePlayer/dlogm/ (the dlogm plugin's DLOGM_DATA).
 #                               DJI's LUT isn't redistributed: it's downloaded from DJI and checked, or <cube> is used
 #   setup.sh default            ActionFootagePlayer becomes the default app for MP4 videos
+#   setup.sh is-default         yes when it already is (changes nothing; the welcome card asks)
 #   setup.sh quick-actions      the Finder Quick Actions Play Stabilized and Stabilize + LUT (videos) and Play Live
 #                               Photo (photos: the player shows them as a phone does), in ~/Library/Services
 #                               (SERVICES_DIR overrides it)
@@ -101,6 +102,12 @@ case "$app" in
         exit 1 ;;
 esac
 player_id=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$app/Contents/Info.plist")
+# Asked, changes nothing: yes when the app already opens MP4 videos (the welcome card's Set up row shows it set)
+if [ "${1:-}" = is-default ]; then
+    current=$("$py" -I "$res/tools/default-app.py" public.mpeg-4 2>/dev/null || true)
+    [ "$(printf %s "$current" | tr A-Z a-z)" = "$(printf %s "$player_id" | tr A-Z a-z)" ] && echo yes || echo no
+    exit 0
+fi
 xattr -dr com.apple.quarantine "$app" 2>/dev/null || true
 # Set up: the app doesn't offer it at its first launch
 mkdir -p "$data" && : > "$data/setup-offered"
@@ -112,5 +119,5 @@ case "${1:-}" in
     lut) lut "${2:-}" ;;
     default) default ;;
     quick-actions) quick_actions ;;
-    *) echo "usage: setup.sh all [<cube>] | lut [<cube>] | default | quick-actions | fetch-lut <out.cube>" >&2; exit 2 ;;
+    *) echo "usage: setup.sh all [<cube>] | lut [<cube>] | default | quick-actions | is-default | fetch-lut <out.cube>" >&2; exit 2 ;;
 esac

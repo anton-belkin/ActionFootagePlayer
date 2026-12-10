@@ -34,7 +34,7 @@ local M = {}
 -- A press held longer than this is a hold: let go, back to as it plays
 local HOLD = 0.35
 
-local S
+local S, W
 -- shown: as recorded on screen; since: when the key went down; latched: a tap left it on; ignore_up: the key's up of
 -- the press that switched it off; saved: what the warp had of mpv's geometry before
 local state = { shown = false, since = 0, latched = false, ignore_up = false, saved = nil }
@@ -124,7 +124,9 @@ function M.set(on, input_time)
     end
     state.shown = on
     if not on then state.latched, state.ignore_up = false, false end
-    apply(on, input_time)
+    -- Paused with the denoise on, the frame shown kept (denoise.lua's dn_compare: sought to first, filled again after)
+    if W and W.dn_compare then W.dn_compare(on, function() if state.shown == on then apply(on, input_time) end end)
+    else apply(on, input_time) end
     publish()
     card()
     mp.msg.info(on and "compare: as recorded" or "compare: as it plays")
@@ -183,7 +185,7 @@ local function ended()
 end
 
 function M.setup(w)
-    S = w.S
+    S, W = w.S, w
     publish()
     mp.add_key_binding("h", "compare", key, { complex = true })
     mp.register_script_message("afp-compare", message)

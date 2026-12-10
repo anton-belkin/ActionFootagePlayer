@@ -16,15 +16,20 @@
 --   F8     playlist   the Playlist part (mpv's own F8 shows the playlist as text)
 --
 -- Options (~~/script-opts/side_panel.conf):
---   shown=no         the rail shows when the player starts (off: the video alone, Tab shows the panel)
+--   shown=yes        the panel shows when a clip starts (no: the video alone, Tab shows the panel). Simple's "Show
+--                    panel on startup" switch keeps its own choice (~~state/afp-panel: shown or hidden), which wins;
+--                    Tab, × and the right-click menu's Show panel only show or hide it for now. Hidden while the
+--                    welcome card shows (no file), back as it was once one starts
 --   open=yes         and the panel beside it
 --   tab=project      the part it opens on: project, clip, look, stabilization, quality, telemetry, dv, view360, support
 --
 -- Script messages (`script-message-to side_panel <message>`):
 --   tab <name>                      open the panel on that part
 --   popover [<id>]                  open a list over the panel (export: the Output tab's Export kinds), or close it
---   dump <path> <w> <h> [<scale>]   write what it draws at that window size as an .ass file, the cards and the
---                                   dialog (notify.lua) over it (for checking its look without a window)
+--   dump <path> <w> <h> [<scale>]   write what it draws at that window size as an .ass file, the welcome card
+--                                   (welcome.lua), the cards and the dialog (notify.lua) over it (for checking its
+--                                   look without a window)
+--   welcome [show|hide]             the welcome card shown or hidden now (welcome.lua)
 
 local mp = require 'mp'
 -- The responsiveness journal (workspace/journal.lua, docs/design/responsiveness-journal.md): this plugin's keys, subprocesses,
@@ -44,12 +49,14 @@ local exportkind = require 'exportkind'
 local tagchips = require 'tagchips'
 -- What the player is doing: the cards at the top of the video and the name dialog (notify.lua), for all the plugins
 local notify = require 'notify'
+-- What the window shows with no video: how to begin (welcome.lua); found again as package.loaded.welcome
+require 'welcome'
 -- The lens dialog (Source › Lens for the mode › Choose…), one of the panel's popovers
 local lensdlg = require 'lensdialog'
 -- The usage trace's part here (docs/design/usage-trace.md): the tab shown, and "Something's wrong here" (Alt+b, the flag)
 local trace = require('trace').install(mp, J, notify)
 
-local o = { shown = false, open = true, tab = "project" }
+local o = { shown = true, open = true, tab = "simple" }
 options.read_options(o, "side_panel")
 
 local C = ui.C
@@ -82,6 +89,52 @@ local FIELDS = { { "depth", "Depth" }, { "water", "In or out of water" }, { "pre
 -- The parts' names before (side_panel.conf's tab=, the other plugins' messages)
 local RENAMED = { clip = "source", stabilization = "transform", look = "output" }
 local shown, open, tab = o.shown, o.open, RENAMED[o.tab] or o.tab
+-- Shown at startup or not: Simple's switch, ~~state/afp-panel says "shown" or "hidden" (until 2026-12-10 Tab and ×
+-- wrote it too; Anton wanted the choice said plainly, and the panel away from the welcome card)
+local PANEL_STATE = mp.command_native({ "expand-path", "~~state/afp-panel" })
+do
+    local f = PANEL_STATE and io.open(PANEL_STATE, "r")
+    if f then
+        local said = (f:read("*l") or ""):match("^%s*(%a+)")
+        f:close()
+        if said == "shown" then shown = true elseif said == "hidden" then shown = false end
+    end
+end
+-- The Library's tasks (AFP_BATCH) have no window to show it in
+if (os.getenv("AFP_BATCH") or "") ~= "" then shown = false end
+local on_startup = shown
+local function set_on_startup(on)
+    on_startup = on and true or false
+    if not PANEL_STATE or PANEL_STATE == "" then return end
+    local f = io.open(PANEL_STATE, "w")
+    if f then f:write(on_startup and "shown\n" or "hidden\n"); f:close() end
+end
+-- While the welcome card shows (idle, no file) the panel is away; what it was is kept for the next file
+local before_welcome = nil
+-- Expert settings: the rail of parts (Source, Transform, Output...) beside the panel. Off, only the Simple part shows,
+-- without the rail, always open; its "Show expert settings" switch turns them on. As it was left, for the app
+-- (~~state/afp-expert: on or off)
+local EXPERT_STATE = mp.command_native({ "expand-path", "~~state/afp-expert" })
+local expert = false
+do
+    local f = EXPERT_STATE and io.open(EXPERT_STATE, "r")
+    if f then
+        expert = (f:read("*l") or ""):match("^%s*(%a+)") == "on"
+        f:close()
+    end
+    -- Without them it starts on Simple, whatever side_panel.conf's tab says
+    if not expert then tab = "simple" end
+end
+local function set_expert(on)
+    expert = on and true or false
+    if not expert then tab, open = "simple", true end
+    if not EXPERT_STATE or EXPERT_STATE == "" then return end
+    local f = io.open(EXPERT_STATE, "w")
+    if f then f:write(expert and "on\n" or "off\n"); f:close() end
+end
+-- The rail's width (none without expert settings), and whether the panel beside it is open (always, without them)
+local function rail_w() return expert and RAIL or 0 end
+local function is_open() return open or not expert end
 local scroll = {}
 local hover, hits = nil, {}
 -- The list open over the panel (its id: "export", a drop-down's), or nil; set_popover opens or closes it (defined with
@@ -130,7 +183,11 @@ local function icon(u, name, cx, cy, color)
     local s = u.s
     local stroke = { fill = false, border = 1.5 * s }
     local function at(x, y) return string.format("%.1f %.1f", cx + x * s, cy + y * s) end
-    if name == "project" then
+    if name == "simple" then
+        -- The Simple part: AUTO, as a camera's mode dial says it, in a rounded frame
+        u:shape(ui.rrect_path(cx - 13 * s, cy - 7 * s, 26 * s, 14 * s, 3.5 * s), color, { fill = false, border = 1.3 * s })
+        u:text(cx, cy + 0.3 * s, "AUTO", { align = 5, size = 8.5, bold = true, color = color })
+    elseif name == "project" then
         -- A folder: its tab, and its body
         u:shape("m " .. at(-9, -6) .. " l " .. at(-3.5, -6) .. " " .. at(-1.5, -4) .. " " .. at(9, -4) .. " " .. at(9, 6.5) .. " " .. at(-9, 6.5)
                 .. " " .. at(-9, -6), color, stroke)
@@ -233,7 +290,7 @@ end
 -- Source, Transform, Output: how it's read (the source's input), how it's shown (its transform), where (this screen,
 -- a file) (docs/design/moments-and-workspaces.md, "Source and transform")
 local TABS = {
-    { "project", "Project" }, { "playlist", "Playlist" }, { "source", "Source" }, { "transform", "Transform" }, { "output", "Output" },
+    { "simple", "Simple" }, { "project", "Project" }, { "playlist", "Playlist" }, { "source", "Source" }, { "transform", "Transform" }, { "output", "Output" },
     { "water", "Underwater colour" }, { "crop", "Save frame" },
     { "quality", "Performance & Quality" }, { "telemetry", "Telemetry" }, { "player", "Player", true }, { "dv", "Dolby Vision" }, { "view360", "360° view" },
 }
@@ -241,7 +298,7 @@ local TAB_TITLES = { support = "Support" }
 for _, t in ipairs(TABS) do TAB_TITLES[t[1]] = t[2] end
 
 -- The parts for a clip only: not on the rail while a photo shows (the live-photo plugin's user-data/afp/photo)
-local FOR_CLIPS = { source = true, transform = true, output = true, crop = true, dv = true, view360 = true }
+local FOR_CLIPS = { simple = true, source = true, transform = true, output = true, crop = true, dv = true, view360 = true }
 
 -- The parts the rail has: Dolby Vision only where the dv look can be (the app's mpv on macOS), the 360 view only for a
 -- 360° clip, neither of them nor the clip's own parts for a photo
@@ -1312,7 +1369,7 @@ local function quality_part(u, x, w, y)
                                                                 { "video", "Video" } }, q("resolution")), tostring(g.resolution))
     y = u:caption(x, w, y, "The size it's rendered at. Auto: the screen's, at most 1080p while the temporal denoise is on. Video: the video's own")
     y = u:select_row(x, w, y + 4 * s, "denoise", "Temporal denoise", choices({ { "off", "Off" }, { "light", "Light" }, { "full", "Full" } }, q("temporal_denoise")),
-                     tostring(g.temporal_denoise or "full"), { field = math.floor(w * 0.42) })
+                     tostring(g.temporal_denoise or "light"), { field = math.floor(w * 0.42) })
     y = u:caption(x, w, y, "Full: 5 frames on each side. Light: 3, a quarter lighter on the GPU and a little less clean. Off: none on this computer, whatever Transform's switch says")
     y = u:select_row(x, w, y + 4 * s, "edges", "Edges", choices({ { "sphere", "Trail by direction" }, { "smooth", "Frame's edge spread out" },
                                                                   { "off", "Background color" } }, "script-message-to gyroflow edges"), g.edges,
@@ -1829,6 +1886,43 @@ end
 local PARTS = { project = project_part, playlist = playlist_part, source = source_part, transform = transform_part, output = output_part, crop = crop_part,
                 dv = dv_part, water = water_part, quality = quality_part, telemetry = telemetry_part, player = player_part, support = support_part,
                 view360 = view360_part }
+-- The Simple part (simpleview.lua, docs/design/simple-panel.md): × closes the whole panel, Tab opens it again
+local simple_closed -- the mouse let go once it's closed (capture, further down)
+local redraw_panel -- update, further down
+local simple = require('simpleview').new({
+    state = state,
+    close = function() shown = false; before_welcome = nil; simple_closed() end,
+    open_lens = function() lensdlg.open(); set_popover(lensdlg.ID) end,
+    choose = function(name) tab, open = name, true end,
+    expert = function() return expert end,
+    set_expert = function(on) set_expert(on) end,
+    on_startup = function() return on_startup end,
+    set_on_startup = function(on) set_on_startup(on) end,
+    curve_name = function(id) return CURVE_NAMES[id] end,
+})
+PARTS.simple = simple.part
+-- Its hints over the video (simplehints.lua): the panel opened by them on Simple, what they ask about lit
+local hints = require('simplehints').new({
+    notify = notify,
+    facts = function() return simple.facts() end,
+    panel_open = function() return shown and open and tab == "simple" end,
+    open_panel = function(what)
+        tab, open, shown = "simple", true, true
+        simple.light_up(what)
+        redraw_panel()
+        mp.add_timeout(simple.LIT_FOR + 0.05, function() redraw_panel() end)
+    end,
+    state_file = mp.command_native({ "expand-path", "~~state/afp-simple-hints.json" }),
+})
+-- The tour over the sample dive (tour.lua; the welcome card's sample tile starts it): the panel kept open on Simple,
+-- the part each step is about outlined
+require('tour').init({
+    facts = function() return simple.facts() end,
+    open_panel = function() tab, open, shown = "simple", true, true end,
+    highlight = function(what) simple.tour_hl = what end,
+    open_row = function(a) if a then simple.open_row = a end end,
+    redraw = function() redraw_panel() end,
+})
 -- Each part's "these as the defaults" (Transform has its own, Use as default)
 local REMEMBER = { output = "script-message-to dlogm remember", quality = "script-message-to gyroflow remember-quality",
                    telemetry = "script-message-to dji_telemetry remember" }
@@ -1838,7 +1932,7 @@ local DOCKED = { source = true, output = true }
 -- How wide it is, in pixels, at scale s
 local function width(s)
     if not shown then return 0 end
-    return (open and RAIL + PANEL or RAIL) * s
+    return (is_open() and rail_w() + PANEL or rail_w()) * s
 end
 
 -- macOS shows the window's title bar over the video's top when the mouse moves there: the panel starts below it
@@ -1856,17 +1950,18 @@ local function draw(w, h, s, hovered, final)
         if popover then set_popover(nil) end
         return u
     end
-    local rx = w - RAIL * s
+    local rx = w - rail_w() * s
     -- What shows of the scrolled area, once it's drawn
     local seen = nil
     local t0 = (platform == "darwin" and not mp.get_property_native("fullscreen") and mp.get_property_native("border") ~= false)
                and TITLE_BAR * s or 0
 
-    if open then
-        local px = w - (RAIL + PANEL) * s
+    if is_open() then
+        local px = w - (rail_w() + PANEL) * s
         u:box(px, 0, PANEL * s, h, 0, C.panel)
         local x, cw = px + PAD * s, (PANEL - 2 * PAD) * s
-        -- The header: the part's name, and the arrow that leaves the rail
+        -- The header: the part's name, and the arrow that leaves the rail; Simple's has the clip's name, Tab and ×
+        if tab == "simple" then simple.header(u, px, PANEL * s, t0, HEADER) else
         u:text(x, t0 + HEADER / 2 * s, TAB_TITLES[tab] or tab, { size = 15, bold = true })
         local ax = px + (PANEL - 22) * s
         if u:hovered("collapse") then u:box(ax - 12 * s, t0 + 10 * s, 24 * s, 24 * s, 6, C.field) end
@@ -1874,7 +1969,9 @@ local function draw(w, h, s, hovered, final)
         local function at(x, y) return string.format("%.1f %.1f", ax + x * s, cy + y * s) end
         u:shape("m " .. at(-3, -4.6) .. " l " .. at(-1.9, -5.7) .. " " .. at(3.4, 0) .. " " .. at(-1.9, 5.7) .. " " .. at(-3, 4.6)
                 .. " " .. at(1.2, 0), u:hovered("collapse") and C.text or C.dim)
-        u:hit(ax - 12 * s, t0 + 10 * s, 24 * s, 24 * s, "collapse", function() open = false end)
+        -- (without the rail: back to Simple)
+        u:hit(ax - 12 * s, t0 + 10 * s, 24 * s, 24 * s, "collapse", function() if expert then open = false else tab = "simple" end end)
+        end
         u:divider(px, PANEL * s, t0 + HEADER * s)
 
         local footer = (DOCKED[tab] and mp.get_property("path") and DOCK * s) or (REMEMBER[tab] and mp.get_property("path") and FOOTER * s) or 0
@@ -1942,7 +2039,8 @@ local function draw(w, h, s, hovered, final)
         end
     end
 
-    -- The rail
+    -- The rail, with expert settings
+    if expert then
     u:box(rx, 0, RAIL * s, h, 0, C.rail)
     u:box(rx, 0, math.max(1, s), h, 0, C.divider)
     local function rail_button(i, name, label, cmd, active, y)
@@ -1958,6 +2056,7 @@ local function draw(w, h, s, hovered, final)
     rail_button(0, "support", "Support", function() choose("support") end, open and tab == "support", h - (8 + 36) * s)
     -- With the usage trace on: "Something's wrong here" above it
     if trace.on() then rail_button(0, "mark", "Something's wrong here", function() trace.drop("panel") end, false, h - (8 + 36 + 44) * s) end
+    end
     -- The list open over it all; closed when what it's for isn't there any more (another tab, the export started)
     local where
     if popover == lensdlg.ID then
@@ -1993,7 +2092,7 @@ local remaining = false
 
 -- Below the video, always there, while the panel's open; else over it
 local function docked()
-    return shown and open and not bar_never
+    return shown and is_open() and not bar_never
 end
 
 local function bar_shown()
@@ -2072,7 +2171,10 @@ local function show_bar()
     render_bar()
 end
 
+-- The right-click menu's Show panel ticked as the panel is (further down)
+local menu_tick, menu_shown = nil, nil
 local function render()
+    if menu_tick and shown ~= menu_shown then menu_shown = shown; menu_tick() end
     local d = mp.get_property_native("osd-dimensions")
     if not d or d.w <= 0 then return end
     dims = d
@@ -2086,7 +2188,8 @@ local function render()
     mp.set_property_number("video-margin-ratio-right", d.w > 0 and width(s) / d.w or 0)
     render_bar()
     notify.set_panel_open(shown and open)
-    trace.tab(shown and (open and tab or "closed") or "hidden")
+    hints.update()
+    trace.tab(shown and (is_open() and tab or "closed") or "hidden")
 end
 
 local function hit_at(x, y)
@@ -2107,6 +2210,7 @@ if mp.get_property_native("osc") then
 end
 
 local update = render
+redraw_panel = function() update() end
 redraw_flat = update
 
 -- The mouse: clicks and the wheel are the panel's and the bar's while it's over them, the player's elsewhere
@@ -2199,6 +2303,7 @@ local function capture(on)
         dragging_before = nil
     end
 end
+simple_closed = function() capture(false) end
 
 -- The keys in a list open: Up and Down move along its rows (past the greyed ones), Enter picks the one they're on
 local LIST_KEYS = { { "UP", "popover-up" }, { "DOWN", "popover-down" }, { "ENTER", "popover-enter" }, { "KP_ENTER", "popover-kp-enter" } }
@@ -2292,12 +2397,51 @@ mp.register_event("shutdown", function() scrub.quit() end)
 mp.register_event("seek", function() if not docked() then show_bar() end end)
 mp.register_event("playback-restart", function() render_bar() end)
 
-mp.add_key_binding("TAB", "toggle", function()
+local MENU_CMD = "script-message-to side_panel panel toggle"
+local function toggle_shown()
     shown = not shown
     if shown then open = true end
+    before_welcome = nil
     capture(false)
     update()
+end
+mp.add_key_binding("TAB", "toggle", toggle_shown)
+-- show, hide or toggle (toggle when none): the right-click menu's Show panel
+mp.register_script_message("panel", function(v)
+    if (v == "show" and shown) or (v == "hide" and not shown) then return end
+    toggle_shown()
 end)
+
+-- The welcome card (no file): the panel away, as it was again once a file starts
+mp.observe_property("idle-active", "bool", function(_, idle)
+    if idle and not mp.get_property("path") and before_welcome == nil then
+        before_welcome = shown
+        shown = false
+        update()
+    end
+end)
+mp.register_event("start-file", function()
+    if before_welcome ~= nil then
+        shown, before_welcome = before_welcome, nil
+        update()
+    end
+end)
+
+-- The right-click menu (mpv's own, select.lua fills menu-data from its menu.conf): "Show panel" first, ticked while
+-- it shows. Put back each time select.lua sets the menu again
+local function menu_item()
+    return { title = "Show panel", cmd = MENU_CMD, type = "checkbox", state = shown and { "checked" } or {} }
+end
+local function menu_with_item(_, data)
+    if type(data) ~= "table" or #data == 0 then return end
+    local first = data[1]
+    local ours = type(first) == "table" and first.cmd == MENU_CMD
+    if ours and ((type(first.state) == "table" and first.state[1] == "checked") == shown) then return end
+    if ours then data[1] = menu_item() else table.insert(data, 1, menu_item()); table.insert(data, 2, { type = "separator" }) end
+    mp.set_property_native("menu-data", data)
+end
+mp.observe_property("menu-data", "native", menu_with_item)
+menu_tick = function() menu_with_item(nil, mp.get_property_native("menu-data")) end
 
 -- The A–B part's ends at the frame on screen (with the GPU denoise, time-pos is a few frames ahead of it)
 for _, e in ipairs({ "a", "b" }) do
@@ -2310,6 +2454,12 @@ end
 mp.register_script_message("tab", function(name)
     name = RENAMED[name] or name
     if PARTS[name] then tab, open, shown = name, true, true; reveal_playlist(); update() end
+end)
+
+-- The expert settings (the rail of all the parts): on, off or toggle (toggle when none), as Simple's switch does
+mp.register_script_message("expert", function(v)
+    if v == "on" then set_expert(true) elseif v == "off" then set_expert(false) else set_expert(not expert) end
+    update()
 end)
 
 mp.register_script_message("popover", function(id)
@@ -2356,6 +2506,14 @@ mp.register_script_message("dump", function(path, w, h, s, mx, my, hovered, prev
     -- The cards and the dialog over them (notify.lua), as they are now
     local t0 = (platform == "darwin" and not mp.get_property_native("fullscreen") and mp.get_property_native("border") ~= false) and TITLE_BAR * s or 0
     local area = { x0 = 0, y0 = t0, x1 = w - width(s), y1 = h - (docked() and bar.HEIGHT * s or 0), s = s }
+    -- The welcome card under them, when it shows (welcome.lua)
+    if package.loaded.welcome.shown() then
+        for _, e in ipairs(package.loaded.welcome.draw(w, h, area).events) do u.events[#u.events + 1] = e end
+    end
+    -- The tour's card, when it runs (tour.lua)
+    if package.loaded.tour.active() then
+        for _, e in ipairs(package.loaded.tour.draw(w, h, area).events) do u.events[#u.events + 1] = e end
+    end
     for _, e in ipairs(notify.draw(w, h, area).events) do u.events[#u.events + 1] = e end
     local f = io.open(path, "w")
     if not f then return mp.msg.error("can't write " .. path) end

@@ -126,7 +126,8 @@ local function find_source(path, done)
             -- Nothing to stabilize with, but a lens profile: the lens can be corrected on its own
             mp.msg.verbose("no motion data (" .. (info.reason or "") .. "), lens " .. info.lens)
             return done({ project = path, kind = "lens", width = info.width, height = info.height, fps = info.fps, water = info.water,
-                          rotation = tonumber(info.rotation) or 0, lens = info.lens })
+                          rotation = tonumber(info.rotation) or 0, lens = info.lens,
+                          in_camera = type(info.stabilized_in_camera) == "string" and info.stabilized_in_camera or nil })
         end
         if not info or not info.mode then
             mp.msg.verbose("not stabilizing: " .. (info and info.reason or "probe failed"))

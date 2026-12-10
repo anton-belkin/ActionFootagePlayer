@@ -355,11 +355,15 @@ pub enum LensMode {
     Only,
     /// Stabilized, the lens left as recorded: Gyroflow's lens correction at 0
     Recorded,
+    /// The picture as recorded: nothing smoothed, the lens as recorded, no zoom. The frame goes through the warp only for
+    /// what comes after it (the temporal denoise): a clip the camera steadied itself, played as the camera made it
+    /// (docs/design/simple-panel.md). Loaded as Only is: a lens profile is all it needs
+    Plain,
 }
 
 impl LensMode {
     pub fn parse(v: &str) -> Option<LensMode> {
-        match v { "stabilized" => Some(LensMode::Stabilized), "only" => Some(LensMode::Only), "recorded" => Some(LensMode::Recorded), _ => None }
+        match v { "stabilized" => Some(LensMode::Stabilized), "only" => Some(LensMode::Only), "recorded" => Some(LensMode::Recorded), "plain" => Some(LensMode::Plain), _ => None }
     }
 }
 
@@ -387,6 +391,9 @@ pub struct Views {
     pub uncovered: Vec<(usize, usize)>,
     pub wide_fov: f64,
     pub levels: bool,
+    /// The picture as recorded (LensMode::Plain): each frame copied through as it is, not resampled (the export's
+    /// engine reads its source a fraction of a pixel off, which rings at the frame's edges)
+    pub plain: bool,
 }
 
 impl Views {
@@ -555,7 +562,7 @@ pub struct Prepared {
 
 pub fn prepare(project: &str, preset: Option<&str>, fov: Fov, horizon_lock: Option<f64>, underwater: Underwater, level: Level, lookahead: f64, input_size: (usize, usize), output_override: Option<(usize, usize)>, trim: Option<(f64, f64)>, alone: Option<bool>, frame: Frame, lens: LensMode, range: Option<(f64, f64)>) -> Result<Prepared, String> {
         let t = std::time::Instant::now();
-        let lens_only = lens == LensMode::Only;
+        let lens_only = lens == LensMode::Only || lens == LensMode::Plain;
         let horizon_lock = if lens_only { Some(0.0) } else { horizon_lock };
         let (stab, project_json, motion) = load_manager(project, preset, horizon_lock, underwater, lookahead, lens_only, range)?;
         log::debug!("prepare: loaded in {:.0} ms", t.elapsed().as_secs_f64() * 1000.0);
@@ -567,6 +574,20 @@ pub fn prepare(project: &str, preset: Option<&str>, fov: Fov, horizon_lock: Opti
                 stab.set_adaptive_zoom(-1.0);
             }
             LensMode::Recorded => stab.set_lens_correction_amount(0.0),
+            LensMode::Plain => {
+                // As Only, with the lens left as it is and no zoom: each pixel where it was. Gyroflow puts the lens's
+                // centre in the middle of its output: moved back to where the lens has it (tests/plain_lens.rs)
+                stab.set_smoothing_method(0);
+                stab.params.write().frame_readout_time = 0.0;
+                stab.set_adaptive_zoom(0.0);
+                stab.set_lens_correction_amount(0.0);
+                let cp = ComputeParams::from_manager(&stab);
+                let kp = gyroflow_core::stabilization::FrameTransform::at_timestamp(&cp, 0.0, 0).kernel_params;
+                let (w, h) = (cp.width.max(1) as f64, cp.height.max(1) as f64);
+                let flip = if cp.framebuffer_inverted { -1.0 } else { 1.0 };
+                stab.set_zooming_center_x((w / 2.0 - kp.c[0] as f64) / w);
+                stab.set_zooming_center_y(flip * (h / 2.0 - kp.c[1] as f64) / h);
+            }
             LensMode::Stabilized => {}
         }
         // The frame's rotation on top of the file's own turn: the frames come unturned (mpv's video-rotate off)
@@ -578,7 +599,7 @@ pub fn prepare(project: &str, preset: Option<&str>, fov: Fov, horizon_lock: Opti
             frame
         };
         // The frame's projection, before anything measures the frame (the zoom, the levels, the wider view)
-        if let (Some(projection), false) = (frame.projection, lens == LensMode::Recorded) { stab.set_output_projection(projection); }
+        if let (Some(projection), false) = (frame.projection, lens == LensMode::Recorded || lens == LensMode::Plain) { stab.set_output_projection(projection); }
         if let (Some(alone), None) = (alone, motion.as_ref()) {
             stab.smoothing.write().current_mut().set_parameter("trim_range_only", if alone { 1.0 } else { 0.0 });
         }
@@ -652,7 +673,7 @@ pub fn prepare(project: &str, preset: Option<&str>, fov: Fov, horizon_lock: Opti
                     let mut covered = base.minimal_fovs.clone();
                     covered.sort_by(|a, b| a.total_cmp(b));
                     log::info!("{project}: wider view at FOV {fov:.3}; the frame is covered up to FOV {:.3} (median)", covered.get(covered.len() / 2).copied().unwrap_or(0.0));
-                    Arc::new(Views { uncovered: vec![leaves_edges(&base, fps), leaves_edges(&wide, fps)], params: vec![base, wide], wide_fov: fov, levels: false })
+                    Arc::new(Views { uncovered: vec![leaves_edges(&base, fps), leaves_edges(&wide, fps)], params: vec![base, wide], wide_fov: fov, levels: false, plain: lens == LensMode::Plain })
                 }
                 Some(g) => {
                     log::info!("{project}: wider view at FOV {fov:.3}");
@@ -660,7 +681,7 @@ pub fn prepare(project: &str, preset: Option<&str>, fov: Fov, horizon_lock: Opti
                     params.push(wide);
                     // Measured as it plays: with what's ahead unknown, the edge fill is ready wherever it shows
                     let frames = base.frame_count.max(1);
-                    Arc::new(Views { uncovered: vec![(frames, frames); params.len()], params, wide_fov: fov, levels: true })
+                    Arc::new(Views { uncovered: vec![(frames, frames); params.len()], params, wide_fov: fov, levels: true, plain: lens == LensMode::Plain })
                 }
             }
         };
@@ -1085,6 +1106,20 @@ fn process_planes(planes: &mut [PlaneStab], cfg: WorkerConfig, timestamp_us: i64
     Ok((backend, marker))
 }
 
+/// The planes copied through as they are (Views::plain): false where a plane's output isn't its input's size
+fn copy_planes(cfg: WorkerConfig, jobs: &[PlaneJob]) -> bool {
+    if jobs.iter().any(|pj| pj.src_w != pj.dst_w || pj.src_h != pj.dst_h) { return false; }
+    let bytes = if cfg.kind == SampleKind::U8 { 1 } else { 2 };
+    for pj in jobs {
+        let row = pj.src_w * bytes;
+        for y in 0..pj.src_h {
+            // The frames' own buffers, as process_plane reads and writes them
+            unsafe { std::ptr::copy_nonoverlapping(pj.src.add(y * pj.src_stride), pj.dst.add(y * pj.dst_stride), row) };
+        }
+    }
+    true
+}
+
 /// `geometry`: per plane, (input size, output size)
 /// `views`: what it renders, starting in `view`
 fn worker(mgr: &StabilizationManager, views: &Views, mut view: u8, rx: &Mutex<mpsc::Receiver<Job>>, cfg: WorkerConfig, geometry: &[((usize, usize), (usize, usize))], edges: &edges::Edges, ready: mpsc::Sender<()>) {
@@ -1140,7 +1175,7 @@ fn worker(mgr: &StabilizationManager, views: &Views, mut view: u8, rx: &Mutex<mp
             let _ = job.reply.send(edge_worker.probe(edges, job.timestamp_us));
             continue;
         }
-        let processed = process_planes(&mut planes, cfg, job.timestamp_us, &job.planes);
+        let processed = if views.plain && copy_planes(cfg, &job.planes) { Ok(("copied", None)) } else { process_planes(&mut planes, cfg, job.timestamp_us, &job.planes) };
         let marker = processed.as_ref().ok().and_then(|(_, m)| *m);
         let mut result = processed.map(|_| ());
         if let (Ok(()), Some(e)) = (&result, &job.edges) {

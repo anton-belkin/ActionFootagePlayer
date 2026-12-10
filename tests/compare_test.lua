@@ -150,14 +150,34 @@ compare.set(true)
 expect("log alone: the card", last_card().detail:match("^[^\n]*"), "Without the colour")
 compare.set(false)
 
--- The shaders. Every look template declares afp_recorded (DYNAMIC, default 0, no comment after its value) and
--- branches on it in its pass
+-- Paused with the denoise behind the newest frame, the denoise has the clip sought to the frame shown first
+-- (W.dn_compare): the switch comes with its done(), not before; back, at once
+local W = { S = S }
+local pending
+W.dn_compare = function(on, done) if on then pending = done else done() end end
+compare.setup(W)
+compare.set(true)
+expect("paused, denoise: not switched before the frame's there", opts().afp_recorded, nil)
+expect("…but said to be shown", shown(), true)
+pending()
+expect("…switched once it's there", opts().afp_recorded, "1")
+compare.set(false)
+expect("back: at once", opts().afp_recorded, nil)
+-- Back before the seek ended: its done() switches nothing on
+compare.set(true)
+compare.set(false)
+pending()
+expect("back before the seek: stays off", opts().afp_recorded, nil)
+
+-- The shaders. Every look template declares afp_recorded and afp_color_off (the Simple part's Colour switch: dlogm's
+-- color) (DYNAMIC, default 0, no comment after their values) and branches on either in its pass
 local function read(path) local h = assert(io.open(path, "rb")); local s = h:read("*a"); h:close(); return s end
 for _, path in ipairs({ "shaders/log_hlg.glsl.in", "shaders/dlogm_hlg.glsl.in", "shaders/dlogm_lut3d.glsl.in", "shaders/underwater_hlg.glsl" }) do
     local s = read(path)
     expect(path .. ": declares afp_recorded", s:find("//!PARAM afp_recorded\n//!TYPE DYNAMIC int\n//!MINIMUM 0\n//!MAXIMUM 1\n0\n\n//!", 1, true) ~= nil, true)
+    expect(path .. ": declares afp_color_off", s:find("//!PARAM afp_color_off\n//!TYPE DYNAMIC int\n//!MINIMUM 0\n//!MAXIMUM 1\n0\n\n//!", 1, true) ~= nil, true)
     local pass = s:match("//!HOOK MAIN.*$") or ""
-    expect(path .. ": branches on it in its pass", pass:find("if (afp_recorded != 0)", 1, true) ~= nil, true)
+    expect(path .. ": branches on either in its pass", pass:find("if (afp_recorded != 0 || afp_color_off != 0)", 1, true) ~= nil, true)
 end
 print(("%d checks, %d failures"):format(checks, failures))
 os.exit(failures == 0 and 0 or 1)

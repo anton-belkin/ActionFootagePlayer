@@ -329,7 +329,8 @@ pub(crate) fn export(file: &str, opts: &Options, part: Option<&Part>) -> Result<
 
     // The player's shaders over the stabilized frame (Post): the denoise takes frames on both sides of each one, so the
     // export decodes some before its first (as many again to settle its measure of the noise) and after its last
-    let denoise = if preview.is_none() { opts.denoise } else { 0 };
+    // Light with the clip's Stronger takes full's 5 frames, as the player does (denoise.lua; the Simple panel's Balanced)
+    let denoise = if preview.is_none() { if opts.denoise == 3 && opts.denoise_strong { 5 } else { opts.denoise } } else { 0 };
     let pre_roll = if denoise > 0 { 2 * denoise as u64 + 10 } else { 0 };
     let dec_first = first_frame.saturating_sub(pre_roll);
     let dec_last = (last_frame + denoise as u64).min(info.frames.max(1) - 1);

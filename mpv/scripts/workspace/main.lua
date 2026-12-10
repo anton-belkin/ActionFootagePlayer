@@ -81,8 +81,9 @@
 --
 -- The transform and the input (the side panel's Source and Transform): view-save, view-revert, view-auto (Auto save),
 -- view-own (settings of its own), input-set <curve|rotation|underwater> <value> (the dlogm and gyroflow plugins', as
--- they apply one: for viewing), input-save (into the source's file), input-revert, moment-alone <yes|no|toggle>,
--- autoplay <yes|no|toggle>.
+-- they apply one: for viewing), input-save (into the source's file), input-keep <key> <value> (one key into it at once:
+-- the Simple panel's answers), input-revert, moment-alone <yes|no|toggle>, autoplay <yes|no|toggle>. folder-set
+-- <underwater> <yes|no|forget>: the folder's answer for its clips (.afp-folder.json, folderfile.lua).
 -- Script messages (the right-click menu): save-moment [name] (k, or without asking with a name), moment-play <i>,
 -- moment-rename <i>, moment-remove <i> (to the Trash), moment-reveal <i>, moments-folder (show it); <i> is the
 -- moment's place in user-data/workspace/moments, from 1. clips-make, clips-again (removed ones), clips-stop,
@@ -204,6 +205,8 @@ local pf = projectfile.new({
     end,
 })
 W.sidecar, W.pf = sidecar, pf
+W.folder = require('folderfile').new({ parse_json = fs.parse_json, format_json = utils.format_json, join = ws.join, parent = ws.parent,
+                                       note = function(f) catalog.note(state and state.project, { f }) end })
 for _, part in ipairs({ common, trash, momentlist, clippreviews, opening, momentsave, cutout, viewsave, marksjob, renders, tagging, inbox }) do
     part.install(W)
 end
@@ -239,6 +242,15 @@ mp.register_script_message("view-revert", viewsave.view_revert)
 mp.register_script_message("view-auto", viewsave.view_auto)
 mp.register_script_message("input-set", viewsave.input_set)
 mp.register_script_message("input-save", viewsave.input_save)
+mp.register_script_message("input-keep", viewsave.input_keep)
+-- The folder's own answers (.afp-folder.json beside the clips, folderfile.lua): folder-set <key> <value|forget>
+mp.register_script_message("folder-set", function(key, value)
+    if not (state.clip and not state.clip:find("://", 1, true)) then return end
+    local ok, err = W.folder.set(state.clip, key, value ~= "forget" and value or nil)
+    if not ok then return mp.osd_message("Couldn't keep it for the folder: " .. tostring(err), 4) end
+    state.folder = W.folder.read(state.clip)
+    publish()
+end)
 mp.register_script_message("input-revert", viewsave.input_revert)
 mp.register_script_message("moment-alone", viewsave.moment_alone)
 mp.register_script_message("autoplay", viewsave.autoplay)

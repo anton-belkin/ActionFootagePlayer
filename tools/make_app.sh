@@ -14,7 +14,7 @@
 #                                        and any-layout (the keys in a Cyrillic keyboard layout too)
 #   Contents/Resources/app.conf          the app's mpv settings (mpv/app.conf)
 #   Contents/Resources/VERSION           its version, which the menu shows
-#   Contents/Resources/setup.sh         the setup (offered at first launch by setup-offer.lua), and the export script
+#   Contents/Resources/setup.sh         the setup (the welcome card's Set up; setup-offer.lua says to move the app from the disk image first), and the export script
 #                                        of the Stabilize + LUT Quick Action
 #   Contents/Resources/tools/            what the setup runs
 #   Contents/Resources/sample/           with SAMPLE_CLIP (a file, tools/sample_clip.sh's): the sample dive clip
@@ -104,7 +104,7 @@ done
 install -m 644 luts/3-NBCU_HLG2SDR_DL_v1.2.cube luts/5-NBCU_PQ2SDR_DL_v1.2.cube "$dlogm/luts/"
 install -m 644 mpv/scripts/gyroflow/main.lua mpv/scripts/gyroflow/export.lua mpv/scripts/gyroflow/platform.lua \
     mpv/scripts/gyroflow/still.lua mpv/scripts/gyroflow/crop.lua mpv/scripts/gyroflow/gestures.lua mpv/scripts/gyroflow/quality.lua mpv/scripts/gyroflow/exportsettings.lua mpv/scripts/gyroflow/settings.lua mpv/scripts/gyroflow/projectwatch.lua mpv/scripts/gyroflow/measure.lua mpv/scripts/gyroflow/compare.lua mpv/scripts/gyroflow/ahead.lua mpv/scripts/gyroflow/dnstep.lua \
-    mpv/scripts/gyroflow/sources.lua mpv/scripts/gyroflow/framing.lua mpv/scripts/gyroflow/denoise.lua mpv/scripts/gyroflow/translation.lua mpv/scripts/gyroflow/bundle.lua mpv/scripts/gyroflow/shaders.lua mpv/scripts/gyroflow/gpupath.lua mpv/scripts/gyroflow/camera360.lua mpv/scripts/gyroflow/play.lua mpv/scripts/gyroflow/controls.lua mpv/scripts/gyroflow/gyroflowapp.lua \
+    mpv/scripts/gyroflow/sources.lua mpv/scripts/gyroflow/framing.lua mpv/scripts/gyroflow/denoise.lua mpv/scripts/gyroflow/translation.lua mpv/scripts/gyroflow/bundle.lua mpv/scripts/gyroflow/shaders.lua mpv/scripts/gyroflow/gpupath.lua mpv/scripts/gyroflow/camera360.lua mpv/scripts/gyroflow/play.lua mpv/scripts/gyroflow/controls.lua mpv/scripts/gyroflow/gyroflowapp.lua mpv/scripts/gyroflow/steadied.lua mpv/scripts/gyroflow/steps.lua \
     mpv/scripts/gyroflow/gpu_hold.glsl "$gyroflow/"
 install -m 644 mpv/scripts/gyroflow/underwater.gyroflow "$gyroflow/default.gyroflow"
 for f in gyroflow-probe gyroflow-project gyroflow-gpu-table gyroflow-export afp-rpu afp-cut afp-meta afp-catalog gyroflow-optical; do
@@ -112,14 +112,14 @@ for f in gyroflow-probe gyroflow-project gyroflow-gpu-table gyroflow-export afp-
 done
 install -m 644 mpv/scripts/dji-telemetry/main.lua mpv/scripts/dji-telemetry/telemetry.lua "$telemetry/"
 install -m 644 mpv/scripts/highlights/main.lua mpv/scripts/highlights/markers.lua "$highlights/"
-install -m 644 mpv/scripts/side-panel/navkeys.lua "$panel/"
+install -m 644 mpv/scripts/side-panel/navkeys.lua mpv/scripts/side-panel/welcome.lua mpv/scripts/side-panel/tour.lua "$panel/"
 install -m 644 mpv/scripts/footage-menu/main.lua "$menu/"
-install -m 644 mpv/scripts/side-panel/main.lua mpv/scripts/side-panel/ui.lua mpv/scripts/side-panel/bar.lua mpv/scripts/side-panel/timeline.lua mpv/scripts/side-panel/exportkind.lua mpv/scripts/side-panel/tagchips.lua mpv/scripts/side-panel/lensdialog.lua mpv/scripts/side-panel/notify.lua mpv/scripts/side-panel/notify_client.lua mpv/scripts/side-panel/trace.lua "$panel/"
+install -m 644 mpv/scripts/side-panel/main.lua mpv/scripts/side-panel/ui.lua mpv/scripts/side-panel/bar.lua mpv/scripts/side-panel/timeline.lua mpv/scripts/side-panel/exportkind.lua mpv/scripts/side-panel/tagchips.lua mpv/scripts/side-panel/lensdialog.lua mpv/scripts/side-panel/notify.lua mpv/scripts/side-panel/notify_client.lua mpv/scripts/side-panel/trace.lua mpv/scripts/side-panel/simple.lua mpv/scripts/side-panel/simpleview.lua mpv/scripts/side-panel/simplehints.lua "$panel/"
 install -m 644 mpv/scripts/side-panel/scrub.lua "$panel/"
 install -m 644 mpv/scripts/agent/main.lua "$agent/"
 install -m 644 mpv/scripts/any-layout/main.lua "$anylayout/"
 install -m 644 mpv/scripts/live-photo/main.lua mpv/scripts/live-photo/live.lua "$livephoto/"
-install -m 644 mpv/scripts/workspace/main.lua mpv/scripts/workspace/workspace.lua mpv/scripts/workspace/link.lua mpv/scripts/workspace/moments.lua mpv/scripts/workspace/cut.lua mpv/scripts/workspace/sidecar.lua mpv/scripts/workspace/transform.lua mpv/scripts/workspace/projectfile.lua mpv/scripts/workspace/projectcache.lua mpv/scripts/workspace/longpath.lua mpv/scripts/workspace/tags.lua mpv/scripts/workspace/librarylist.lua mpv/scripts/workspace/journal.lua mpv/scripts/workspace/registry.lua mpv/scripts/workspace/registry.json "$workspace/"
+install -m 644 mpv/scripts/workspace/main.lua mpv/scripts/workspace/workspace.lua mpv/scripts/workspace/link.lua mpv/scripts/workspace/moments.lua mpv/scripts/workspace/cut.lua mpv/scripts/workspace/sidecar.lua mpv/scripts/workspace/transform.lua mpv/scripts/workspace/projectfile.lua mpv/scripts/workspace/projectcache.lua mpv/scripts/workspace/longpath.lua mpv/scripts/workspace/tags.lua mpv/scripts/workspace/librarylist.lua mpv/scripts/workspace/journal.lua mpv/scripts/workspace/registry.lua mpv/scripts/workspace/registry.json mpv/scripts/workspace/folderfile.lua "$workspace/"
 install -m 644 mpv/scripts/workspace/places.lua mpv/scripts/workspace/catalogtool.lua mpv/scripts/workspace/common.lua mpv/scripts/workspace/trash.lua mpv/scripts/workspace/momentlist.lua mpv/scripts/workspace/opening.lua mpv/scripts/workspace/momentsave.lua mpv/scripts/workspace/clippreviews.lua mpv/scripts/workspace/cutout.lua mpv/scripts/workspace/viewsave.lua mpv/scripts/workspace/marksjob.lua mpv/scripts/workspace/renders.lua mpv/scripts/workspace/tagging.lua mpv/scripts/workspace/inbox.lua mpv/scripts/workspace/batch.lua "$workspace/"
 install -m 644 mpv/scripts/view360/main.lua mpv/scripts/view360/view.lua mpv/scripts/view360/recording.lua mpv/scripts/view360/view360.glsl "$view360/"
 # Tells when macOS has an SDR monitor set up as the HDR display it had before: the plugin and its helper, for Apple

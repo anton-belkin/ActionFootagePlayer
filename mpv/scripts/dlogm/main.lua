@@ -48,8 +48,9 @@
 -- in dlogm.conf; the paused frame's clean-up (the gyroflow plugin's Ctrl+p) is what does the job.
 --
 -- What a file starts in depends on the screen the window is on, HDR or SDR (macOS's EDR headroom, read once with
--- osascript; elsewhere, or when it can't tell, it counts as HDR): on an HDR screen in HDR, on an SDR screen in the
--- SDR look last chosen (at first Dolby Vision as macOS shows it with the app's mpv, mpv's tone mapping without it).
+-- osascript; elsewhere, or when it can't tell, it counts as HDR): on an HDR screen in the HDR look last chosen (at
+-- first Dolby Vision in HDR with the app's mpv, the hdr look without it), on an SDR screen in the SDR look last chosen
+-- (at first Dolby Vision as macOS shows it with the app's mpv, mpv's tone mapping without it).
 -- Choosing a look (Ctrl+s, Ctrl+h, the menu) makes it what files start in on that kind of screen, for the rest of the
 -- session; an SDR look chosen on either becomes the SDR screen's. `remember` keeps both in dlogm.conf. A file keeps
 -- its look when its window goes to a screen of the other kind.
@@ -71,6 +72,11 @@
 --                     ~~/dlogm-dv) and its RPU made by afp-rpu; the dv look and its exports use it
 --   dv-reset          back to the shipped trims (NBCU fit)
 --   dv-neutral        neutral trims: every one at 2048, Dolby Vision's own mapping with nothing added (the user's)
+--   color on|off|toggle  the log conversion on or off (the side panel's Simple part: its Colour switch), the look and
+--                     the screen's mode left as they are: off, the look's shader passes the camera's code values
+--                     through as compare's as recorded does (glsl-shader-opts afp_color_off=1), at the next frame
+--                     drawn, nothing reloaded. Not L's off: that one changes the target, and the screen leaves HDR
+--                     (back on, it didn't come back: the window went dark). For the session; color_off says it
 -- The state is in user-data/dlogm/ for the menu: log (a curve is applied), recorded (the curve the metadata says, or
 -- ""), curve (the one applied, or ""), look (hdr, dv, dvsdr, tonemap, nbcu, maker, off, or "" when untouched), looks (the ones
 -- the file has, in Ctrl+s's order), maker (whose LUT maker is, or ""), maker_lut (which LUT that is and where it's
@@ -215,11 +221,13 @@ local HDR_NAMES = { hlg = "HLG", pq = "PQ" }
 local function choice(v, default)
     return CHOICES[v] and v or default
 end
--- What log files start in on each kind of screen: dlogm.conf's, then the session's choices
+-- What log files start in on each kind of screen: dlogm.conf's, then the session's choices. On an HDR screen at first:
+-- Dolby Vision in HDR where mpv can present through macOS (the app's mpv; since 2026-11-26, what Anton plays with),
+-- else the hdr look
 local old = o.mode == "sdr" and "maker" or nil
 -- On an SDR screen at first: Dolby Vision as macOS shows it where mpv can present through macOS (the app's mpv), else
 -- mpv's tone mapping (Homebrew's mpv; on Windows the hdr look is that too, the screen's kind unknown there)
-local chosen = { hdr = choice(o.hdr_screen, old or "hdr"), sdr = choice(o.sdr_screen, old or (DV_OK and "dv" or "tonemap")) }
+local chosen = { hdr = choice(o.hdr_screen, old or (DV_OK and "dv" or "hdr")), sdr = choice(o.sdr_screen, old or (DV_OK and "dv" or "tonemap")) }
 local denoise = o.denoise
 local platform = mp.get_property("platform") or ""
 -- The screens' HDR headroom by name (macOS's EDR: above 1 where it shows HDR; false: one it didn't know), and the
@@ -238,6 +246,8 @@ local recorded = nil
 -- how the file shows
 local hdr = nil
 local touched = false
+-- The log conversion turned off (message color): the shaders' afp_color_off
+local color_off = false
 -- The kind of screen the file's look was chosen for
 local shown_for = nil
 
@@ -427,6 +437,8 @@ local function publish()
         sdr_look = sdr_look, screen = screen_kind() or "", hdr = hdr and hdr.trc or "", denoise = denoise, dv = DV_OK,
         maker_lut = curve and c.sdr and plugin_file(c.sdr) and c.maker_lut or "", dv_trims = dv_trims(), dv_custom = dv_user_rpu ~= nil, dv_neutral = dv_neutral(), dv_live = dv_live(),
         dv_own = hdr ~= nil and not curve and hdr.dv_signaled == true,
+        -- The log conversion off (message color), the look kept
+        color_off = color_off,
         -- What the file is, for the Source tab: its primaries, its Dolby Vision ("8.4", "8.1", "5", "" none)
         prim = hdr and hdr.prim or "", dv_profile = hdr and (hdr.dovi and "5" or hdr.dv_signaled and ("8." .. (hdr.trc == "pq" and "1" or "4"))) or "",
         -- A plain SDR clip, which the underwater colour can take (or has)
@@ -936,6 +948,16 @@ mp.register_script_message("uw-color", function(v)
 end)
 
 -- This file's look by name, as Ctrl+s would choose it
+mp.register_script_message("color", function(v)
+    local off = (v == "off") or (v ~= "on" and not color_off)
+    if off == color_off then return end
+    color_off = off
+    local opts = mp.get_property_native("glsl-shader-opts") or {}
+    opts.afp_color_off = off and "1" or nil
+    mp.set_property_native("glsl-shader-opts", opts)
+    publish()
+end)
+
 mp.register_script_message("look", function(m)
     for _, l in ipairs(looks()) do
         if l == m then return choose(m, true) end

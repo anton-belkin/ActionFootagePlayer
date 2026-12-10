@@ -4,6 +4,7 @@ local mp = require 'mp'
 local utils = require 'mp.utils'
 local platform = require 'platform'
 local still = require 'still'
+local steps = require 'steps'
 
 local M = {}
 -- Set by install (main.lua's W): the state the parts share, and what this part takes from the others
@@ -45,7 +46,7 @@ local LEVEL_LABELS = { weak = "weak (10 % crop, smoothness 50 %)", medium = "med
 local function defaults_bundle()
     local horizon_default = (o.horizon_lock == "yes" or o.horizon_lock == "no") and o.horizon_lock or preset_horizon()
     return {
-        view = o.view == "wide" and "wide" or "normal",
+        view = o.view == "normal" and "normal" or "wide",
         level = LEVEL_LABELS[o.level] and o.level or "medium",
         horizon_lock = horizon_default,
         chromatic = o.chromatic == true,
@@ -105,6 +106,14 @@ local function input()
     return {}
 end
 
+-- The folder's answers (the workspace plugin's, from .afp-folder.json beside the clip): underwater, for clips that
+-- don't answer it themselves and whose camera doesn't record the water
+local function folder()
+    local ws = mp.get_property_native("user-data/workspace")
+    if type(ws) == "table" and ws.path == mp.get_property("path") and type(ws.folder) == "table" then return ws.folder end
+    return {}
+end
+
 -- A bundle taken as what plays: true when it has the stabilization off
 local function take(b)
     b = type(b) == "table" and b or session
@@ -155,7 +164,15 @@ local function clip_settings(source)
         -- The refraction the motion was measured with: the measured motion's own, as a project's
         S.horizon, S.underwater = false, "project"
     else
-        S.underwater = (UNDERWATER_LABELS[i.underwater] and i.underwater ~= "project") and i.underwater or default_underwater
+        local own = (UNDERWATER_LABELS[i.underwater] and i.underwater ~= "project") and i.underwater or nil
+        local f = folder().underwater
+        local by_folder = not (source and source.water) and (f == "yes" or f == "no") and f or nil
+        -- Nobody said, and the camera doesn't record the water: an action camera (its motion recorded, or its own
+        -- stabilization known) plays as under water, the Simple panel's hint asking (docs/design/simple-panel.md,
+        -- built for divers); gyroflow.conf's underwater=no or yes still decides where it's set
+        local unanswered = default_underwater == "auto" and source and not source.water
+                           and (source.kind ~= "lens" or source.in_camera ~= nil) and "yes" or nil
+        S.underwater = own or by_folder or unanswered or default_underwater
     end
     S.underwater_back = S.underwater ~= "no" and S.underwater or (has_project(source) and "project" or "auto")
 end
@@ -210,12 +227,15 @@ end
 
 -- Off for this clip (Ctrl+g)
 -- The stabilization and the lens as the warp does them: stabilized with the lens corrected or as recorded, the lens
--- alone corrected (the stabilization off, or no motion data: kind "lens"), or nothing (off and as recorded: no warp)
+-- alone corrected (the stabilization off, or no motion data: kind "lens"), or nothing (off and as recorded: no warp).
+-- A clip the camera steadied itself, off and as recorded, goes through the warp still while the temporal denoise is
+-- on ("plain": the picture as recorded, the denoise after it; docs/design/simple-panel.md)
 filter_lens = function(source)
     source = source or S.current_source
     if not source then return nil end
     if source.kind ~= "lens" and not S.stab_off then return S.lens_mode == "as-recorded" and "recorded" or "stabilized" end
     if S.lens_mode == "corrected" then return "only" end
+    if type(source.in_camera) == "string" and source.in_camera ~= "" and still.enabled() then return "plain" end
     return nil
 end
 -- The warp is on: it makes the frame (else mpv's own turn and crop do)
@@ -243,6 +263,9 @@ function publish()
         file_rotation = S.current_source and S.current_source.rotation or 0,
         chromatic_skip = o.chromatic_skip,
         temporal_denoise = o.temporal_denoise, denoise = still.switched(), denoise_strong = S.denoise_strong,
+        -- The Simple panel's Quality step these settings are at (steps.lua), false where they match none
+        quality_step = steps.current({ resolution = o.resolution, temporal_denoise = o.temporal_denoise, edges = S.edge_mode,
+                                       chromatic_skip = o.chromatic_skip }) or false,
         -- The hand's sideways jerks: unavailable (off in gyroflow.conf, or not stabilized), measuring, none
         -- (not computed for the clip yet), on, off
         translation = (not o.translation or not (S.gpu and S.gpu.shader)) and "unavailable" or trans.job and "measuring"

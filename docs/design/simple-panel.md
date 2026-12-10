@@ -1,16 +1,18 @@
 # The Simple panel and the first run
 
-**Status:** agreed with Anton 2026-12-09, not built. Prototype and the full tables: https://claude.ai/artifact/U9iEpfoCzaqY4BifrmpTgr
+**Status:** agreed with Anton 2026-12-09; steps 1–6 built (#371, #372, #373, #374, #375 and the welcome PR). Prototype and the full tables: https://claude.ai/artifact/U9iEpfoCzaqY4BifrmpTgr
 (v6). Build order and PRs at the end.
 
-The side panel gets a second mode, **Simple**, open by default; **All settings ›** switches to today's tabs. It is
+The side panel gets a second mode, **Simple**, open by default; the switch **Show expert settings** brings the rail of
+today's tabs beside it (since Anton's first feedback, 2026-12-10: before, an **All settings ›** link). It is
 built for the diver's first evening (the first persona): say honestly what the player can improve in
 this clip, what it needs for that, and ask only the one question cameras don't answer.
 
 ## Top to bottom
 
-1. **The clip's line:** file name, camera, log or not, the camera's stabilization mode. On the right `Tab` and ×: ×
-   closes the panel, `Tab` next to it says how to open it again.
+1. **The header:** **Auto** *set up for each clip* (the part's name: the player sets it up by itself). On the right
+   `Tab` and ×: × closes the panel, `Tab` next to it says how to open it again. (Before the first feedback: the file
+   name and a line with the camera, log and stabilization mode; both said nothing about what the panel does.)
 2. **Action Footage Player** block.
    - Its switch shows the clip as recorded when off (the `h` compare, #363).
    - Its lower half is the question **Under water?** *behind a flat port* · `Yes · No`. Air and a dome port bend
@@ -19,7 +21,7 @@ this clip, what it needs for that, and ask only the one question cameras don't a
      the water: Auto shows "?" and the question is asked), GoPro Labs DIVE, a drone. Other cameras: Yes or No only.
    - Unanswered, the clip plays as under water (we build for divers) and the block is amber.
    - After an answer: *Same for the whole folder*. A folder's answer covers its clips the file knows nothing about;
-     a clip's own answer beats the folder's; a file that knows beats both. *forget for the folder* undoes it.
+     a clip's own answer beats both the file's and the folder's; a file that knows beats the folder's. *forget for the folder* undoes it.
 3. **Input data:** one row, one light. Green: enough for everything that's on. Yellow: something that's on lacks
    data. Always collapsed; the arrow opens a fixed list, **the lens, then the motion**, in the order to solve them.
    An item never moves: missing shows a yellow `!` with its action, fine shows a green ✓ in the same place.
@@ -27,10 +29,13 @@ this clip, what it needs for that, and ask only the one question cameras don't a
      changes as it goes (HyperSmooth AutoBoost, RockSteady+): "not supported yet" and what to set next dive.
    - Motion: *Estimate the motion from the picture* (no gyro: HERO4, RockSteady, unknown cameras) or *Measure
      HyperSmooth's turn* (HERO7, #346). Both wait for the lens.
-4. **Four rows with a light**, one open at a time: **Colour, Lens correction, Stabilization, Denoise.**
+4. **Four rows with a light**, one open at a time: **Colour, Lens correction, Stabilization, Denoise.** A chevron
+   after each name says it opens.
 5. **Quality:** Fastest · Fast · Balanced · Best (no Auto); "Step down?" when frames drop.
 6. **Save photo** (the whole frame) and **Export clip** (*Whole clip · A part* with Start here / End here).
-7. **All settings ›**.
+7. **Show expert settings** (a switch): on, the rail of all the parts (Source, Transform, Output…) is beside the panel,
+   the Simple part one of them, its icon **AUTO**; off, Simple alone, without the rail, always open. As last left, for
+   the app (`~~state/afp-expert`); off at first. Script message `side_panel expert on|off|toggle`.
 
 ## The lights
 
@@ -60,14 +65,15 @@ Inside: Output *HDR · SDR* (SDR is the NBCU conversion; HDR greyed on an SDR sc
 ### Lens correction
 
 Needed only under water behind a flat port. Labs DIVE straightens it in the camera: not needed. It works without
-stabilization (`lens-mode corrected` with `view off`). Inside: *Take out colour fringes*. ⚠ To check: a clip the camera
-steadied behind a flat port may need the port's turn even for lens correction alone.
+stabilization (`lens-mode corrected` with `view off`). Inside: *Take out colour fringes*. A clip the camera steadied
+behind a flat port, with no motion data, has its lens corrected alone by default (step 4). ⚠ Still to check on such
+clips: the camera moved its picture off the lens's centre, so the port's bending may need the camera's turn too.
 
 ### Stabilization
 
 | Where | Camera | Light |
 |---|---|---|
-| Not behind a flat port | steadied in the camera (incl. HERO12/13 HyperSmooth and AutoBoost) | not needed: the camera's is right in air. **Default off**: today the code steadies HERO12+ on top, to remove |
+| Not behind a flat port | steadied in the camera (incl. HERO12/13 HyperSmooth and AutoBoost) | not needed: the camera's is right in air. **Default off** (step 4): the camera's own picture, lens as recorded |
 | Not behind a flat port | not steadied, gyro and lens | green |
 | Flat port | Labs DIVE | not needed |
 | Flat port | not steadied | needs gyro and lens |
@@ -80,7 +86,8 @@ steadied behind a flat port may need the port's turn even for lens correction al
 ### Denoise
 
 Needed when ISO, **watched while playing**, ever crosses the camera's threshold for its mode (a lower threshold when
-the camera didn't steady, since its own noise reduction then copes less). Once crossed, it is remembered for the clip.
+the camera didn't steady, since its own noise reduction then copes less; the lowest under water, 200, where open
+water shows the grain at almost any ISO). Once crossed, it is remembered for the clip.
 No ISO in the file: not needed. A clip the camera steadied may denoise without motion data. Thresholds are still to
 be measured per camera. Inside: the ISO line ("ISO reached 1600 at 0:09: over 800…") and *Stronger*.
 
@@ -115,10 +122,110 @@ gives hints, one at a time:
    Input data / hint lines, with the ISO thresholds (placeholders until measured; Lua only, so not in
    `registry.json`); `tests/simple_test.lua` covers every case above. Remembering a crossing for the clip across
    sessions comes with the view (step 2).
-2. **The Simple view** in the side panel, beside the tabs; × and Tab; the water block with the folder answer; Input
-   data; the four rows. Needs #363 merged. Fake-mpv panel test plus pictures from the dump rig for the PR.
-3. **Hint cards:** buttons and a checkbox in notify.lua; the two hints.
-4. **Behaviour:** in-camera stabilization kept in air by default (HERO12/13 too); lens correction alone for clips
-   the camera steadied behind a flat port; denoise without motion data for them (⚠ check first).
-5. **Quality steps** and "Step down?".
-6. **Welcome v2** on #358 and the tour.
+2. **The Simple view** (built, stacked on #371 and #363): `side-panel/simpleview.lua`, the panel's first part and its
+   default; × and Tab; the water question in the player's block, kept for the clip (`workspace input-keep`) and for
+   the folder (`folder-set`, `.afp-folder.json`, read by playback and by gyroflow-export's Auto, so by the Library's renders and the stream); Input data; the
+   four rows with their switches. `user-data/dji_telemetry/water` (in/out/unknown, seen while playing) answers Auto.
+   Until step 3's hints ask, an unanswered clip plays as it did (above water where the camera doesn't say), and the
+   panel says so. Not yet: Quality steps (5), Export's Whole clip · A part, the Colour row's HDR · SDR.
+3. **Hint cards** (built): notify.lua's `hint` kind (buttons, links, a box, ×, the answer back to the asker);
+   `side-panel/simplehints.lua` shows the two hints, one at a time, 1.5 s after a clip opens, none while Simple is
+   open or for a photo; a camera that records the water is heard first (its telemetry), asked only once it says
+   "out of water". × and Ignore hold for the clip this session; Don't ask again on this computer
+   (`~~state/afp-simple-hints.json`). With the hints, an unanswered clip from an action camera (motion recorded or its
+   own stabilization known; not a drone) **plays as under water** (gyroflow bundle.lua), where gyroflow.conf leaves
+   `underwater=auto`. gyroflow-export's Auto (the Library's renders) keeps the preset's for unanswered clips:
+   **decided by Anton 2026-12-09**, so a land clip nobody answered isn't rendered with the underwater lens.
+4. **Behaviour** (built): `gyroflow/steadied.lua` decides, for a clip the camera steadied (in_camera), as it opens
+   and again once the water is known (Action 6 telemetry, the hint's or the panel's answer), never over what's saved
+   for the clip or changed by hand: above water the camera's own picture (not steadied again, lens as recorded);
+   under water steadied again where there's motion (HERO12+), else the lens alone corrected. Not for a Gyroflow
+   project or measured motion (asked for). The denoise without motion data: the warp's new lens mode `plain`
+   (vs-gyroflow LensMode::Plain: nothing smoothed, lens as recorded, no zoom, the lens's centre put back) carries
+   the picture unchanged, so the denoise after it runs; Gyroflow's kernel moves no pixel by more than 0.0005 px
+   (tests/plain_lens.rs, an Action 6 RockSteady clip, in air and under water); gyroflow-export copies the frames
+   through as they are (its CPU engine reads a fraction of a pixel off, which rang at the edges). Checked on that clip
+   (2 s at 60 s): plain without the denoise is bit for bit the untouched picture; with it the noise in flat parts is
+   22–35 % lower, 99 % of the detail kept, no seam at the edges (the same denoise with the measured motion: 15–21 %).
+   Only for camera-steadied clips: their frames already line up, which the denoise's own motion search relies on
+   without a prediction.
+5. **Quality steps** (built): `gyroflow/steps.lua`. Each step is a set of this computer's Performance & Quality
+   settings, written to gyroflow.conf at once (`script-message quality-step <step>`):
+
+   | | Fastest | Fast | Balanced (default) | Best |
+   |---|---|---|---|---|
+   | render size (`resolution`) | 720 | 1080 | auto: the screen, up to 1080p with the denoise | display: the screen |
+   | denoise (`temporal_denoise`) | off | off | light; a clip with Stronger gets full's 5 frames | full |
+   | edges | off | smooth | sphere | sphere |
+   | colour fringes (`chromatic_skip`) | left | left | taken out | taken out |
+
+   - The step isn't stored. It's read back from those settings and published as `user-data/gyroflow/quality_step`. A
+     setting changed in the expert settings leaves no step picked: the panel says "set one by one".
+   - The default `temporal_denoise` is now light, so the defaults are Balanced (**confirmed by Anton 2026-12-10**). Library renders take the same default
+     from registry.json. A gyroflow.conf that says full keeps full.
+   - Light with Stronger runs full's 5 frames, in the player (denoise.lua) and in gyroflow-export.
+   - The panel's Quality row shows what the step leaves off. At Fast and Fastest the Denoise row's light is the amber
+     ring "Off at Fast quality", and so is the colour fringes' line.
+   - **"Step down?"** (quality.lua): frames dropping for more than 2 s at a step with one below it brings a card over
+     the video: *Step down to Fast* · *Keep playing* · *Don't ask again*. Playback goes on. Off the steps, or without
+     the side panel, the old list is shown with playback paused.
+6. **Welcome v2 and the tour** (built, on #358). `side-panel/welcome.lua`: one card in the window when nothing plays,
+   no system dialog:
+
+   - two tiles: *Show me on a sample dive* (when the app carries the sample: copied to Movies › Action Footage Player,
+     played here at once, the tour started on it) and *Open my own clip…* (the system's file dialog; dropping a clip
+     on the window works as before);
+   - the row *Open my camera's clips here* with **Set up** (Mac app only): `setup.sh all` run from the card; whether
+     it's set already is asked of `setup.sh is-default` (read-only), so the row says **✓ Set**; what went wrong is said
+     under it. The first-launch setup dialog is gone: `setup-offer.lua` now only says to move the app out of the
+     disk image;
+   - links: *Camera settings for your next dive* (the divers' page), *Send feedback*.
+
+   `side-panel/tour.lua`: the sample loops, the panel opens on Simple, the clip is shown as recorded (colour and lens
+   on, stabilization and denoise off), and a coach card at the video's bottom left takes it in 7 steps, the part of
+   the panel each is about outlined (simpleview's `tour_hl`): turn the player on, press Stabilization, press Denoise
+   (these wait for the switch, then go on 0.9 s later), Stronger, the lights, Quality, your own dives (Set up again,
+   Done, Camera settings, Send feedback). *Skip the tour* and *Done* leave every switch on.
+
+   The panel shows by default now (`side_panel.conf` `shown=yes`), and Tab or × is remembered
+   (`~~state/afp-panel`).
+
+   **First feedback (Anton 2026-12-10, on the sample):**
+   - **Colour** off and on again left the window dark: the switch ran L's off (the target changes, the screen leaves
+     HDR) and then Ctrl+h (the hdr look, kept as the screen's choice), not the look it was in. Now it's dlogm's
+     `color off|on`: the log conversion alone, through the look shaders' as-recorded branch (`afp_color_off`, as
+     compare's `afp_recorded`), the look and the screen's mode kept, at the next frame, nothing reloaded. An export
+     or photo with it off is made as with look off.
+   - **The frame moved on** with each switch, paused. A switch writes a new warp; its table arrives while the denoise
+     refills its frames around the paused one, which plays them unpaused (frame-step N). The table kept ahead of
+     playback (gpupath.lua) took that for playing, held it to wait for the motion data and, letting go, unpaused: the
+     clip played on. Those frames count as paused now (denoise.lua's `W.dn_frames_playing`). Checked in a window on
+     the sample, paused at 8 s in Wide: Lens, Stabilization, Denoise and Colour each off and on again come back to the
+     same frame, still paused.
+   - **Stabilization** on again went to Crop (`view normal`) from Wide: now `view on`, the view it was in.
+   - **Second round (Anton, same day, on the installed build):**
+     - "D-Log M to SDR" on the HDR screen: the row said SDR for every look but `hdr`, the Mac's default `dv`
+       (HLG + Dolby Vision, macOS tones it down on an SDR screen) included, and read as EDR being off. The row now
+       says the look: to HDR · Dolby Vision, to HDR, to SDR · Dolby Vision, to SDR. The look stays as it was on
+       another screen (tried following the screen for a build; Anton: keep the HDR default, macOS does the rest).
+     - The master switch ran the picture on: as recorded is the newest decoded frame, the denoise's `after` frames
+       past the one shown. Paused, the clip is sought to the shown frame first, and back the ring starts again there.
+     - Denoise on (Stronger too) or Lens on with stabilization off, paused: the new ring wasn't filled, as nothing
+       had to be sought, so the picture stayed uncleaned until it played. Filled now; and a switch landing during a
+       fill re-pauses, as a seek does (mpv kept the steps left and ran on).
+     - Checked in a window, paused at 8 s with Stronger: the three come back to the frame they were on, cleaned.
+   - **Third round (Anton, same day):**
+     - The sample is its first 12 s (afp-cut, lossless, 24 MB; the `sample-clips` release asset replaced) and always
+       loops, in the tour or not.
+     - Rows: Colour, Stabilization, Lens correction, Denoise. The tour starts with the lens off too and has it as a
+       step of its own after Stabilization ("Steady" → Press Lens correction → "Straight, and now you see the grain"):
+       8 steps.
+     - The panel is away while the welcome card shows; the next file brings it back as it was.
+     - "Show panel on startup" switch under "Show expert settings" (~~state/afp-panel); Tab, × and the menu no longer
+       change it. The right-click menu has "Show panel" first, ticked while it shows (put into select.lua's menu-data).
+   - The header, the clip's line, the rows' chevrons, **Show expert settings** and the AUTO icon: above.
+
+   The sample's ISO is 236–400, under the old placeholder (800), so its Denoise row said "not needed" while steps 3–4
+   say the water is grainy. **Anton 2026-12-10: lower the threshold.** Under water it's now 200 for every camera
+   (`simple.lua` ISO_THRESHOLDS `water`; the grain shows on open water at almost any ISO), still a placeholder until
+   measured.
