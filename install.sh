@@ -311,6 +311,7 @@ put mpv/scripts/side-panel/notify.lua "$PANEL/notify.lua" 644
 put mpv/scripts/side-panel/notify_client.lua "$PANEL/notify_client.lua" 644
 put mpv/scripts/side-panel/simple.lua "$PANEL/simple.lua" 644
 put mpv/scripts/side-panel/simpleview.lua "$PANEL/simpleview.lua" 644
+put mpv/scripts/side-panel/simpleclip.lua "$PANEL/simpleclip.lua" 644
 put mpv/scripts/side-panel/simplehints.lua "$PANEL/simplehints.lua" 644
 put mpv/scripts/side-panel/welcome.lua "$PANEL/welcome.lua" 644
 put mpv/scripts/side-panel/tour.lua "$PANEL/tour.lua" 644

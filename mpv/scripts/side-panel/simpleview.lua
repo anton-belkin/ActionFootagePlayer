@@ -1,10 +1,12 @@
--- The side panel's Simple part (docs/design/simple-panel.md): the header ("Auto") with Tab and ×, the player's switch
--- with the water question, Input data, the four aspects with their lights, Quality, and the expert settings' switch
--- (the rail of all the parts). What it says comes from simple.lua (the model); the facts are gathered here from what
--- the plugins publish, and every control runs their own messages.
+-- The side panel's Simple part, its Home (docs/design/simple-panel.md, the prototype of 2026-12-11): the clip's strip
+-- (stars, Pick, Reject, its moments and tags), the question Under water? until it's answered, Input data, the
+-- Enhancements switch over the five blocks (Colour, Stabilization, Lens & frame, Denoise, Telemetry), Save · Revert
+-- and the default for new clips, Quality, Save photo and Export. Views open over Home ("‹ Home" in the header): This
+-- clip (simpleclip.lua). What it says comes from simple.lua (the model); the facts are gathered here from what the
+-- plugins publish, and every control runs their own messages.
 --
---   local view = require('simpleview').new({ state = state, keys = function() return keys end, close = fn,
---                                            open_lens = fn, choose = fn, expert = fn, set_expert = fn })
+--   local view = require('simpleview').new({ state = state, close = fn, open_lens = fn, choose = fn, expert = fn,
+--                                            set_expert = fn, clip = fn(u, x, w, y) -> y, ... })
 --   view.part(u, x, w, y) -> y; view.header(u, px, pw, t0, hh); view.facts() -> the model's facts
 
 local mp = require 'mp'
@@ -17,21 +19,41 @@ local C = ui.C
 -- The lights, as ASS's BGR: improved, on but lacking, off at a quality step, not needed (a ring)
 M.LAMP = { on = "6ACB4F", warn = "3BC6F5", lim = "0B9EF5", nn = "9AB58F", off = "6E6868" }
 local AMBER = "0B9EF5"
+-- The clip strip's colours (BGR): a star given, one not; Pick, Reject
+local STAR_ON, STAR_OFF, PICK, REJECT = "42C5F5", "56565A", "6ACB4F", "5F6BFF"
+-- The links, as the prototype's (a lighter blue than the buttons')
+local LINK = "FF9B5B"
+-- Quality: the steps the row offers (gyroflow's steps.lua has Fast too: it reads as Custom here)
 local QUALITY = { fastest = "Fastest", fast = "Fast", balanced = "Balanced", best = "Best" }
-local QUALITY_ORDER = { "fastest", "fast", "balanced", "best" }
+local QUALITY_ROW = { "fastest", "balanced", "best" }
+local RESOLUTION = { auto = "Auto", display = "Screen", ["1080"] = "1080p", ["720"] = "720p", video = "Video's own size" }
 -- The header's words
 M.TITLE, M.SUBTITLE = "Auto", "set up for each clip"
+-- The views over Home: their titles
+M.TITLES = { clip = "This clip" }
+-- The Advanced links of the blocks: for now each opens the expert settings' part that holds the block's settings
+-- (the Advanced panels of the prototype come next)
+local ADVANCED = { color = { "Advanced colour settings", "output" }, stab = { "Advanced stabilization settings", "transform" },
+                   lens = { "Advanced lens & frame settings", "transform" }, dn = { "Advanced denoise settings", "quality" },
+                   tele = { "Advanced telemetry settings", "telemetry" } }
 
 function M.new(env)
-    -- tour_hl: what the tour outlines (tour.lua): "master", "row:<aspect>", "rows", "quality"
-    local v = { open_row = nil, input_open = false, lit = nil, LIT_FOR = 4, tour_hl = nil }
+    -- tour_hl: what the tour outlines (tour.lua): "master", "row:<aspect>", "rows", "quality", "keep"
+    -- stack: the views shown, Home at the bottom ("home", "clip")
+    local v = { open_row = nil, input_open = false, lit = nil, LIT_FOR = 4, tour_hl = nil, stack = { "home" } }
     -- What a hint opened the panel for ("water": the question, "input": Input data, opened), lit for a few seconds
     function v.light_up(what)
         v.lit = { what = what, till = mp.get_time() + v.LIT_FOR }
+        v.stack = { "home" }
         if what == "input" then v.input_open = true end
     end
     local function lit(what) return v.lit and v.lit.what == what and mp.get_time() < v.lit.till end
     local function st(name) local t = env.state(name); return type(t) == "table" and t or {} end
+    -- The view on top, a view opened over it, back to the one under it
+    function v.top() return v.stack[#v.stack] end
+    function v.go(name) v.stack[#v.stack + 1] = name end
+    function v.back() if #v.stack > 1 then table.remove(v.stack) end end
+    function v.home() v.stack = { "home" } end
 
     -- What the model needs, from the plugins' user-data
     function v.facts()
@@ -49,6 +71,8 @@ function M.new(env)
             can_auto = g.water == true or drone,
             gimbal = drone,
             answer = (input.underwater == "yes" or input.underwater == "no") and input.underwater or nil,
+            -- the clip's own answer, Auto included: the question is answered
+            own = (input.underwater == "yes" or input.underwater == "no" or input.underwater == "auto") and input.underwater or nil,
             folder = (folder.underwater == "yes" or folder.underwater == "no") and folder.underwater or nil,
             lens = g.available == true,
             zoom_varies = in_camera ~= nil and (in_camera:find("Boost") ~= nil or in_camera:find("RockSteady%+") ~= nil),
@@ -94,134 +118,241 @@ function M.new(env)
             u:shape(ui.circle_path(cx, cy, 5 * s), M.LAMP[kind] or M.LAMP.off)
         end
     end
-    local function link(u, x, y, id, label, cmd, color)
+    -- A blue word that opens or does something; at the right of x (the next x) or on a line of its own (the next y)
+    local function link_at(u, x, cy, id, label, cmd)
         local s = u.s
         local tw = ui.text_width(label, 12, s)
-        u:text(x, y + 8 * s, label, { size = 12, color = color or (u:hovered(id) and C.text or C.accent) })
-        u:hit(x - 2 * s, y, tw + 4 * s, 16 * s, id, cmd)
-        return y + 18 * s
+        u:text(x, cy, label, { size = 12, color = u:hovered(id) and C.text or LINK })
+        u:hit(x - 2 * s, cy - 9 * s, tw + 4 * s, 18 * s, id, cmd)
+        return x + tw
+    end
+    local function link(u, x, y, id, label, cmd)
+        link_at(u, x, y + 9 * u.s, id, label, cmd)
+        return y + 20 * u.s
     end
     local function run(...) local a = { ... }; return function() mp.commandv(unpack(a)) end end
+    local function open(name) return function() v.go(name) end end
     local outline -- the tour's outline (further down)
 
-    -- The header: what the part is (Auto: set up for each clip by itself; the clip's name is the window's title), and
-    -- at the right Tab (how it opens again) and × (closes the panel)
-    function v.header(u, px, pw, t0, hh)
+    -- The header: what the part is (Auto: set up for each clip by itself; the clip's name is the window's title), Tab
+    -- at the right (how it closes and opens again). Over Home, the view's title and "‹ Home" (back). title, sub, key:
+    -- another part's header in this look (the Playlist's)
+    -- A view's header: "‹ <the one under it>" at the left, its title in the middle. Also for the expert settings'
+    -- parts opened from Home without the rail (back: to Simple)
+    function v.back_header(u, px, pw, t0, hh, title, back_to, fn)
         local s = u.s
         local cy = t0 + hh / 2 * s
-        local bx = px + pw - 30 * s
-        if u:hovered("simple:close") then u:box(bx - 2 * s, cy - 12 * s, 24 * s, 24 * s, 6, C.field) end
-        local r = 5 * s
-        local cx = bx + 10 * s
-        local function at(dx, dy) return string.format("%.1f %.1f", cx + dx, cy + dy) end
-        local col = u:hovered("simple:close") and C.text or C.dim
-        u:shape("m " .. at(-r, -r + 1.2 * s) .. " l " .. at(-r + 1.2 * s, -r) .. " " .. at(r, r - 1.2 * s) .. " " .. at(r - 1.2 * s, r), col)
-        u:shape("m " .. at(r - 1.2 * s, -r) .. " l " .. at(r, -r + 1.2 * s) .. " " .. at(-r + 1.2 * s, r) .. " " .. at(-r, r - 1.2 * s), col)
-        u:hit(bx - 2 * s, cy - 12 * s, 24 * s, 24 * s, "simple:close", env.close)
-        local kw = u:kbd(bx - 6 * s, cy, "Tab")
-        u:text(px + 16 * s, cy, M.TITLE, { size = 14, bold = true })
-        local room = pw - 2 * 16 * s - kw - 40 * s - ui.text_width(M.TITLE, 14, s, true) - 8 * s
-        if ui.text_width(M.SUBTITLE, 11, s) <= room then
-            u:text(px + 16 * s + ui.text_width(M.TITLE, 14, s, true) + 8 * s, cy + 1 * s, M.SUBTITLE, { size = 11, color = C.dim })
+        local back = "‹ " .. back_to
+        local bw = ui.text_width(back, 13, s, true)
+        u:text(px + 14 * s, cy, back, { size = 13, bold = true, color = u:hovered("simple:back") and C.text or LINK })
+        u:hit(px + 8 * s, cy - 14 * s, bw + 14 * s, 28 * s, "simple:back", fn)
+        local room = pw - 2 * (bw + 24 * s)
+        while #title > 4 and ui.text_width(title, 13, s, true) > room do title = title:sub(1, -6) .. "…" end
+        u:text(px + pw / 2, cy, title, { size = 13, bold = true, align = 5 })
+    end
+    function v.header(u, px, pw, t0, hh, title, sub, key)
+        local s = u.s
+        local cy = t0 + hh / 2 * s
+        if not title and #v.stack > 1 then
+            local under = v.stack[#v.stack - 1]
+            return v.back_header(u, px, pw, t0, hh, M.TITLES[v.top()] or v.top(), under == "home" and "Home" or M.TITLES[under] or under,
+                                 function() v.back() end)
+        end
+        title, sub, key = title or M.TITLE, sub or M.SUBTITLE, key or "Tab"
+        local kw = u:kbd(px + pw - 16 * s, cy, key)
+        u:text(px + 16 * s, cy, title, { size = 14, bold = true })
+        local room = pw - 2 * 16 * s - kw - 8 * s - ui.text_width(title, 14, s, true) - 8 * s
+        if ui.text_width(sub, 11, s) <= room then
+            u:text(px + 16 * s + ui.text_width(title, 14, s, true) + 8 * s, cy + 1 * s, sub, { size = 11, color = C.dim })
         end
     end
 
-    -- The player's switch and, in the same block, the one question cameras don't answer
-    local function master(u, x, w, y, f)
+    -- The clip's strip: the stars, Pick (and Reject), and its moments and tags, which open This clip. One line while
+    -- the question shows under it (Pick, or Reject when rejected), else two
+    local function strip(u, x, w, y, raw, one_line)
         local s = u.s
-        local ask = model.ask_water(f)
-        local top = y
-        local h0 = #u.events
-        y = y + 6 * s
-        y = u:switch(x + 10 * s, w - 20 * s, y, "simple:master", "Action Footage Player", f.master,
-                     "script-message-to gyroflow afp-compare toggle", "h")
-        y = u:caption(x + 10 * s, w - 20 * s, y - 2 * s, f.master and "Improving this clip" or "Off: the clip as the camera recorded it")
-        u:divider(x, w, y + 2 * s)
-        y = y + 8 * s
-        u:text(x + 10 * s, y + 9 * s, "Under water?", { size = 13, bold = true, color = ask and AMBER or C.text })
-        u:text(x + 10 * s + ui.text_width("Under water?", 13, u.s, true) + 6 * s, y + 9 * s, "behind a flat port", { size = 11, color = C.dim })
-        y = y + 22 * s
-        local own = f.answer
-        local opts, chosen = {}, nil
-        local function answer(value)
-            return function()
-                mp.commandv("script-message-to", "gyroflow", "underwater", value)
-                mp.commandv("script-message-to", "workspace", "input-keep", "underwater", value)
+        local ws = raw.ws
+        local tags = type(ws.tags) == "table" and ws.tags or nil
+        local cy = y + 11 * s
+        local cx = x
+        if tags then
+            local rating = tonumber(tags.rating) or 0
+            for i = 1, 5 do
+                local id = "simple:star:" .. i
+                local on = i <= rating
+                u:text(cx + 7 * s, cy, "★", { size = 15, align = 5, color = on and STAR_ON or (u:hovered(id) and C.dim or STAR_OFF) })
+                u:hit(cx, cy - 10 * s, 15 * s, 20 * s, id, run("script-message-to", "workspace", "tag-rate", tostring(i == rating and 0 or i)))
+                cx = cx + 15 * s
+            end
+            u:text(cx + 6 * s, cy, "·", { size = 12, color = STAR_OFF, align = 5 })
+            cx = cx + 12 * s
+            local function pick(id, label, on, color, value)
+                local tw = ui.text_width(label, 12, s) + 8 * s
+                if u:hovered(id) then u:box(cx, cy - 10 * s, tw, 20 * s, 5, C.field) end
+                u:text(cx + 4 * s, cy, label, { size = 12, color = on and color or (u:hovered(id) and C.text or C.dim) })
+                u:hit(cx, cy - 10 * s, tw, 20 * s, id, run("script-message-to", "workspace", "tag-pick", on and "none" or value))
+                cx = cx + tw + 2 * s
+            end
+            if one_line then
+                if tags.pick == "reject" then pick("simple:pick", "✕ Reject", true, REJECT, "reject")
+                else pick("simple:pick", "✓ Pick", tags.pick == "accept", PICK, "accept") end
+            else
+                pick("simple:pick", "✓ Pick", tags.pick == "accept", PICK, "accept")
+                pick("simple:reject", "✕ Reject", tags.pick == "reject", REJECT, "reject")
             end
         end
-        if model.auto_offered(f) then
-            opts[#opts + 1] = { f.water and "Auto" or "Auto · ?", answer("auto") }
-            if not own and f.water then chosen = 1 end
+        -- What's kept with it: its moments, its tags (three, then how many more)
+        local bits = {}
+        local n = type(ws.moments) == "table" and #ws.moments or 0
+        if n > 0 then bits[#bits + 1] = n == 1 and "1 moment" or (n .. " moments") end
+        if tags and type(tags.list) == "table" and #tags.list > 0 then
+            local t = {}
+            for i = 1, math.min(3, #tags.list) do t[i] = "#" .. tags.list[i] end
+            bits[#bits + 1] = table.concat(t, " ") .. (#tags.list > 3 and (" +" .. (#tags.list - 3)) or "")
         end
-        opts[#opts + 1] = { "Yes", answer("yes") }
-        opts[#opts + 1] = { "No", answer("no") }
-        local n = #opts
-        if own == "yes" then chosen = n - 1 elseif own == "no" then chosen = n
-        elseif not chosen and f.folder then chosen = f.folder == "yes" and n - 1 or n end
-        y = u:segmented(x + 10 * s, w - 20 * s, y, "simple:water", opts, chosen)
-        local note
-        if f.project then note = "The Gyroflow project says"
-        elseif own then note = nil
-        elseif f.water == "flat" then note = "Auto: yes, the camera felt the water"
-        elseif f.water == "air" then note = "Auto: no, a drone"
-        elseif f.folder then note = "The folder's answer"
-        elseif f.can_auto then note = "The camera hasn't felt water: in a housing? Answer for it"
-        else note = "Not answered: plays " .. (model.flat(f) and "as under water" or "as above water") end
-        if note then y = u:caption(x + 10 * s, w - 20 * s, y - 2 * s, note, { color = ask and AMBER or C.dim }) end
-        if own and own ~= f.folder then
-            y = link(u, x + 10 * s, y, "simple:folder-set", "Same for the whole folder", run("script-message-to", "workspace", "folder-set", "underwater", own))
-        elseif f.folder then
-            y = link(u, x + 10 * s, y, "simple:folder-forget", "Forget for the folder", run("script-message-to", "workspace", "folder-set", "underwater", "forget"))
+        local more = (#bits > 0 and table.concat(bits, " · ") or "Tags, moments") .. " ›"
+        if one_line and tags then
+            u:text(cx + 6 * s, cy, "·", { size = 12, color = STAR_OFF, align = 5 })
+            cx = cx + 12 * s
+            local room = x + w - cx
+            while #more > 4 and ui.text_width(more, 12, s) > room do more = more:sub(1, -6) .. "… ›" end
+            link_at(u, cx, cy, "simple:clip", more, open("clip"))
+            return y + 26 * s
         end
-        y = y + 6 * s
-        -- The block's card, drawn last once its height is known, put under what's drawn in it
-        local hl = lit("water") or v.tour_hl == "master"
-        u:box(x, top, w, y - top, 10, C.card, { border = (hl and 2 or 1) * s, border_color = hl and C.accent or ask and AMBER or C.line })
-        table.insert(u.events, h0 + 1, table.remove(u.events))
-        return y
+        if tags then y = y + 22 * s end
+        link_at(u, x, y + 9 * s, "simple:clip", more, open("clip"))
+        return y + 26 * s
     end
 
-    local INPUT_LABELS = { lens = "Lens", motion = "Motion", telemetry = "Telemetry" }
+    -- Under water? behind a flat port: shown until it's answered (the clip's own answer, Auto included, or the
+    -- folder's), for every camera; Auto offered where the camera can tell, but not chosen (Anton 2026-12-11)
+    local function answer(value)
+        return function()
+            mp.commandv("script-message-to", "gyroflow", "underwater", value)
+            mp.commandv("script-message-to", "workspace", "input-keep", "underwater", value)
+        end
+    end
+    local function asked(f) return not f.project and f.own == nil and f.folder == nil end
+    local function water_card(u, x, w, y, f)
+        local s = u.s
+        local top = y
+        local h0 = #u.events
+        y = y + 8 * s
+        u:text(x + 10 * s, y + 9 * s, "Under water?", { size = 13, bold = true })
+        u:text(x + 10 * s + ui.text_width("Under water?", 13, s, true) + 6 * s, y + 9 * s, "behind a flat port", { size = 11, color = C.dim })
+        y = y + 22 * s
+        local opts = {}
+        if model.auto_offered(f) then opts[#opts + 1] = { "Auto", answer("auto") } end
+        opts[#opts + 1] = { "Yes", answer("yes") }
+        opts[#opts + 1] = { "No", answer("no") }
+        y = u:segmented(x + 10 * s, w - 20 * s, y, "simple:water", opts, nil)
+        local note
+        if f.water == "flat" then note = "Not answered: goes by Auto, the camera felt the water"
+        elseif f.water == "air" then note = "Not answered: goes by Auto, above water"
+        elseif f.can_auto then note = "Not answered: the camera hasn't felt water. In a housing? Answer for it"
+        else note = "Not answered: plays " .. (model.flat(f) and "as under water" or "as above water") .. ". This camera doesn't sense water" end
+        y = u:caption(x + 10 * s, w - 20 * s, y - 2 * s, note, { color = AMBER }) + 4 * s
+        local hl = lit("water") or v.tour_hl == "master"
+        u:box(x, top, w, y - top, 10, C.card, { border = (hl and 2 or 1) * s, border_color = hl and C.accent or C.line })
+        table.insert(u.events, h0 + 1, table.remove(u.events))
+        return y + 10 * s
+    end
+
+    -- Input data: one row, one light, collapsed; open, its lines in a fixed order (under water once answered, the
+    -- lens, the motion, the orientation, the telemetry, the colour profile), each with what changes it
+    local TURNS = { [0] = "as recorded", [90] = "turned 90° ↻", [180] = "upside down", [270] = "turned 90° ↺" }
+    local function input_line(u, x, w, y, id, mark, text, action)
+        local s = u.s
+        local cy = y + 11 * s
+        local color = mark == "!" and M.LAMP.warn or mark == "–" and C.dim or mark == "dim" and C.line or M.LAMP.on
+        u:text(x + 5 * s, cy, mark == "dim" and "✓" or mark, { size = 13, bold = true, align = 5, color = color })
+        -- (the action at the right edge: text is measured by an estimate, so a link right after it landed off)
+        local aw = action and ui.text_width(action[1], 12, s) or 0
+        local room = w - 18 * s - (action and (aw + 10 * s) or 0)
+        local shown = text
+        while #shown > 4 and ui.text_width(shown, 12, s) > room do shown = shown:sub(1, -6) .. "…" end
+        u:text(x + 18 * s, cy, shown, { size = 12, color = C.label })
+        if action then link_at(u, x + w - aw, cy, "simple:in:" .. id, action[1], action[2]) end
+        return y + 22 * s
+    end
     local function input_data(u, x, w, y, f, raw)
         local s = u.s
         local items, green = model.input(f)
+        local bad = {}
+        for _, it in ipairs(items) do bad[it.id] = it.bad end
         local id = "simple:input"
         local h = 34 * s
         if lit("input") then u:box(x - 6 * s, y, w + 12 * s, h, 6, C.card, { border = 2 * s, border_color = C.accent })
         elseif u:hovered(id) then u:box(x - 6 * s, y, w + 12 * s, h, 6, C.card) end
         lamp(u, x + 5 * s, y + h / 2, green and "on" or "warn")
         u:text(x + 18 * s, y + h / 2, "Input data", { size = 13, bold = true })
-        u:text(x + w - 18 * s, y + h / 2, green and "Enough" or "Something's missing", { size = 12, align = 6, color = green and C.dim or M.LAMP.warn })
+        u:text(x + w - 18 * s, y + h / 2, green and "Complete" or "Incomplete", { size = 12, align = 6, color = green and C.dim or M.LAMP.warn })
         u:chevron(x + w - 6 * s, y + h / 2, v.input_open, C.dim)
         u:hit(x - 6 * s, y, w + 12 * s, h, id, function() v.input_open = not v.input_open end)
         y = y + h
         if not v.input_open then return y + 4 * s end
-        for _, it in ipairs(items) do
-            local cy = y + 10 * s
-            local none = it.id == "telemetry" and not it.bad and not it.have
-            u:text(x + 18 * s, cy, it.bad and "!" or none and "–" or "✓", { size = 13, bold = true, align = 5,
-                                                                        color = it.bad and M.LAMP.warn or none and C.dim or M.LAMP.on })
-            local what
-            if it.id == "telemetry" then
-                what = it.have and ((raw.t.model and raw.t.model ~= "") and ("from the " .. raw.t.model) or "in the file") or "none in this file"
-            elseif it.id == "lens" then
-                what = f.zoom_varies and "changes as it goes: not supported yet"
-                       or f.lens and ((raw.g.lens and raw.g.lens.name) or "known") or "not known"
-            else
-                what = f.measured and "measured from the picture" or f.gyro and (model.steadied(f) and not f.turn and "gyro, the camera's turn not known" or "the camera's gyro")
-                       or model.steadied(f) and "the camera steadied it" or "none"
+        local ix, iw = x + 13 * s, w - 13 * s
+        local source = function() env.choose("source") end
+        -- Under water, once answered (the question asks it above till then)
+        if not asked(f) and not f.project then
+            local a = f.own or f.folder
+            local what = a == "auto" and ("Auto, " .. (model.flat(f) and "yes" or "no")) or a
+            y = input_line(u, ix, iw, y, "water", "✓", "Under water: " .. what .. (f.own == nil and ", the folder's answer" or ""), { "Change", source })
+            -- The folder's answer: given, or forgotten (the Under water picker will hold these)
+            if f.own and f.own ~= "auto" and f.own ~= f.folder then
+                y = link(u, ix + 18 * s, y - 4 * s, "simple:folder-set", "Same for the whole folder",
+                         run("script-message-to", "workspace", "folder-set", "underwater", f.own))
+            elseif f.folder then
+                y = link(u, ix + 18 * s, y - 4 * s, "simple:folder-forget", "Forget for the folder",
+                         run("script-message-to", "workspace", "folder-set", "underwater", "forget"))
             end
-            u:text(x + 30 * s, cy, INPUT_LABELS[it.id] .. ": " .. what, { size = 12, color = C.label })
-            y = y + 22 * s
-            if it.bad and it.id == "lens" and not f.zoom_varies then
-                y = u:button(x + 30 * s, w - 30 * s, y, "simple:lens", "Find the lens…", env.open_lens)
-            elseif it.bad and it.id == "lens" then
-                y = u:caption(x + 30 * s, w - 30 * s, y, "Next dive: HyperSmooth On instead of AutoBoost, RockSteady instead of RockSteady+")
-            elseif it.bad and it.id == "motion" then
-                y = u:button(x + 30 * s, w - 30 * s, y, "simple:measure", "Estimate the motion from the picture", "script-binding gyroflow/measure-motion",
-                             { disabled = not f.lens })
-                if not f.lens then y = u:caption(x + 30 * s, w - 30 * s, y - 4 * s, "Waits for the lens") end
-            end
+        end
+        -- The lens
+        local g = raw.g
+        if f.zoom_varies then
+            y = input_line(u, ix, iw, y, "lens", "!", "Lens: changes as it goes, not supported yet")
+            y = u:caption(ix + 18 * s, iw - 18 * s, y, "Next dive: HyperSmooth On instead of AutoBoost, RockSteady instead of RockSteady+")
+        elseif f.lens then
+            local l = type(g.lens) == "table" and g.lens or {}
+            local name = (l.lens or "") ~= "" and l.lens ~= "in the file" and l.lens or (l.camera or ""):gsub("^%s+", "")
+            y = input_line(u, ix, iw, y, "lens", "✓", "Lens: " .. (name ~= "" and name or "known"), { "Change", env.open_lens })
+        else
+            y = input_line(u, ix, iw, y, "lens", bad.lens and "!" or "–", "Lens: not known")
+            y = u:button(ix + 18 * s, iw - 18 * s, y, "simple:lens", "Find the lens…", env.open_lens, { primary = true })
+        end
+        -- The motion
+        if f.measured then
+            y = input_line(u, ix, iw, y, "motion", "✓", "Motion: measured from the picture")
+        elseif f.gyro then
+            y = input_line(u, ix, iw, y, "motion", bad.motion and "!" or "✓",
+                           "Motion: " .. ((model.steadied(f) and not f.turn) and "gyro, the camera's turn not known" or "the camera's gyro"))
+        elseif model.steadied(f) and not bad.motion then
+            y = input_line(u, ix, iw, y, "motion", "✓", "Motion: the camera steadied it")
+        else
+            y = input_line(u, ix, iw, y, "motion", bad.motion and "!" or "–", "Motion: none in this file")
+            y = u:button(ix + 18 * s, iw - 18 * s, y, "simple:measure", "Estimate the motion from the picture", "script-binding gyroflow/measure-motion",
+                         { primary = f.lens, disabled = not f.lens })
+            if not f.lens then y = u:caption(ix + 18 * s, iw - 18 * s, y - 4 * s, "Waits for the lens") end
+        end
+        -- How the camera was held
+        if not f.project then
+            local turn = tonumber(g.rotation) or 0
+            y = input_line(u, ix, iw, y, "turn", turn == 0 and "dim" or "✓", "Orientation: " .. (TURNS[turn] or (turn .. "°")), { "Change", source })
+        end
+        -- The telemetry
+        if f.telemetry then
+            y = input_line(u, ix, iw, y, "tele", "✓", "Telemetry: " .. (env.camera and env.camera(raw.t.model) and ("from the " .. env.camera(raw.t.model)) or "in the file"))
+        else
+            y = input_line(u, ix, iw, y, "tele", bad.telemetry and "!" or "–", "Telemetry: none in this file")
+        end
+        -- The colour profile: the log curve, or none
+        if f.log then
+            local by_hand = type(raw.ws.input) == "table" and raw.ws.input.curve ~= nil and raw.ws.input.curve ~= "auto"
+            y = input_line(u, ix, iw, y, "curve", "✓", "Colour profile: " .. (f.mode or "log") .. (by_hand and " (set by hand)" or ""), { "Change", source })
+        elseif f.hdr then
+            y = input_line(u, ix, iw, y, "curve", "✓", "Colour profile: " .. (f.mode or "HDR"), { "Change", source })
+        else
+            y = input_line(u, ix, iw, y, "curve", "✓", "Colour profile: standard", { "+ Add log curve", source })
         end
         return y + 6 * s
     end
@@ -242,33 +373,40 @@ function M.new(env)
     end
     -- Under water as it plays (the file says so, the answer, or unanswered and played as under water)
     local function under_water(f, raw) return model.flat(f) or raw.t.water == "in" or f.plays_flat == true end
-    -- The colour fringes taken out: switched on, and the lens under water (above it there are none to take out: the
-    -- switch shows off there, Anton 2026-12-10), not left off at this quality
-    local function fringes_on(f, raw) return raw.g.chromatic == true and model.flat(f) and raw.g.chromatic_skip ~= true end
     -- What a row that works says it does. Colour: the look the file is in (dlogm's look), whatever the screen: an HDR
     -- look stays HDR on an SDR screen, macOS tones it down (Anton 2026-12-10: "to SDR" for Dolby Vision in HDR read
     -- as EDR being off)
     local LOOKS = { hdr = "HDR", dv = "HDR · Dolby Vision", dvsdr = "SDR · Dolby Vision", tonemap = "SDR",
                     nbcu = "SDR (NBCU)", maker = "SDR (maker's LUT)" }
     local LEVELS = { weak = "Weak", medium = "Medium", strong = "Strong" }
+    -- The frame's shape after Lens & frame's line: its aspect, and a little frame (▭, or ▯ upright)
+    local function frame_of(g)
+        local a = type(g.frame_aspect) == "string" and g.frame_aspect ~= "original" and g.frame_aspect or g.source_aspect
+        if type(a) ~= "string" then return "" end
+        local fw, fh = a:match("^(%d+):(%d+)$")
+        return " · " .. a .. ((fw and tonumber(fw) < tonumber(fh)) and " ▯" or " ▭")
+    end
     local DOING = {
         -- (the underwater colour without its look: with it, the line was cut short)
         color = function(raw, f)
             if not f.log then return (f.mode or "SDR") .. " · underwater colour" end
             return (env.curve_name and env.curve_name(raw.d.curve) or "Log") .. " to " .. (LOOKS[raw.d.look or ""] or "HDR")
         end,
-        -- The projection it's straightened into, and the water's colour fringes (Anton 2026-12-10)
+        -- The projection it's straightened into, the chromatic aberration (under water: above it there's none) and
+        -- the frame's shape
         lens = function(raw, f)
             local kind = "Straightened"
             if env.lens_rows and raw.g.available == true then
                 local rows, chosen = env.lens_rows(raw.g)
                 for _, r in ipairs(rows) do if r.kind == chosen then kind = r.label end end
             end
-            if raw.g.chromatic_available == false then return kind end
-            return kind .. " · " .. (fringes_on(f, raw) and "fringes reduced" or "fringes kept")
+            if raw.g.chromatic_available ~= false and model.flat(f) then
+                kind = kind .. (raw.g.chromatic ~= true and " · CA kept" or raw.g.chromatic_skip == true and " · CA off at this quality" or " · CA removed")
+            end
+            return kind .. frame_of(raw.g)
         end,
         stab = function(raw) return (raw.g.view == "wide" and "Wide" or "Crop") .. " · " .. (LEVELS[raw.g.level] or "Medium") end,
-        dn = function(raw) return raw.g.denoise_strong and "Cleaned · stronger" or "Cleaned" end,
+        dn = function(raw) return raw.g.denoise_strong and "Cleaned · strong" or "Cleaned" end,
         tele = function(raw, f)
             local shown = type(raw.t.shown) == "table" and raw.t.shown or {}
             local out = {}
@@ -282,13 +420,16 @@ function M.new(env)
 
     local function inside(u, x, w, y, a, f, raw)
         local s = u.s
+        local off = not f.on[a] or not f.master
         if a == "color" then
+            if f.log then
+                y = u:caption(x, w, y, (f.mode or "Log") .. " converted for the screen")
             -- The underwater colour, its own box (Anton 2026-12-10): on by itself for a GoPro's SDR clip under water
             -- (uwcolor.conf on=auto), where the clip can have it (plain SDR)
-            if not f.log and raw.c.ok == true then
-                y = u:checkbox(x, w, y, "simple:uw", "Underwater colour correction", raw.uw, "script-message-to dlogm uw-set uw toggle")
+            elseif raw.c.ok == true then
+                y = u:checkbox(x, w, y, "simple:uw", "Underwater colour correction", raw.uw, "script-message-to dlogm uw-set uw toggle", not f.master)
                 y = u:caption(x + 22 * s, w - 22 * s, y, raw.uw and "The green and brown taken out, the water blue" or "As the camera recorded it")
-            elseif not f.log then
+            else
                 y = u:caption(x, w, y, "As the camera recorded it")
             end
         elseif a == "lens" then
@@ -296,29 +437,29 @@ function M.new(env)
             if env.lens_rows and raw.g.available == true then
                 local rows, chosen = env.lens_rows(raw.g)
                 y = u:select_row(x, w, y + 2 * s, "simple:projection", "Projection", rows, chosen ~= "as-recorded" and chosen or nil,
-                                 { disabled = not f.on.lens, field = math.floor(w * 0.56) })
+                                 { disabled = off, field = math.floor(w * 0.56) })
             end
             local wet = model.flat(f)
-            y = u:switch(x, w, y, "simple:fringes", "Reduce colour fringes", raw.g.chromatic == true and wet, "script-message-to gyroflow chromatic toggle",
-                         nil, not raw.g.chromatic_available or not wet)
-            if not wet then y = u:caption(x, w, y - 4 * s, "Under water only: above it there are none") end
-            -- Left as recorded at Fast and Fastest (the clip's own switch stays as it is)
-            if raw.g.chromatic_skip == true and raw.g.chromatic == true then
-                y = u:caption(x, w, y - 4 * s, "Off at " .. (QUALITY[f.quality] or "this") .. " quality", { color = AMBER })
+            y = u:switch(x, w, y, "simple:fringes", "Remove chromatic aberration", raw.g.chromatic == true and wet, "script-message-to gyroflow chromatic toggle",
+                         nil, off or not raw.g.chromatic_available or not wet)
+            if not wet then y = u:caption(x, w, y - 4 * s, "Under water only: above it there is none")
+            -- Left as recorded at Fastest (the clip's own switch stays as it is)
+            elseif raw.g.chromatic_skip == true and raw.g.chromatic == true then
+                y = u:caption(x, w, y - 4 * s, "Not allowed at this quality: Quality › Custom", { color = AMBER })
             end
         elseif a == "stab" then
             -- Crop: zoomed in so no edge shows; Wide: the whole picture, the edges filled. Taken from the view it's in, or
             -- was in before it was turned off
             local view = raw.g.view ~= "off" and raw.g.view or raw.g.last_view or "normal"
             y = u:segmented(x, w, y, "simple:view", { { "Crop", "script-message-to gyroflow view normal" }, { "Wide", "script-message-to gyroflow view wide" } },
-                            view == "wide" and 2 or 1, not f.on.stab) + 6 * s
+                            view == "wide" and 2 or 1, off) + 2 * s
             local lv = { weak = 1, medium = 2, strong = 3 }
             y = u:segmented(x, w, y, "simple:level", { { "Weak", "script-message-to gyroflow level weak" }, { "Medium", "script-message-to gyroflow level medium" },
-                                                       { "Strong", "script-message-to gyroflow level strong" } }, lv[raw.g.level], not f.on.stab)
+                                                       { "Strong", "script-message-to gyroflow level strong" } }, lv[raw.g.level], off)
             -- Horizon lock, where the motion has gravity in it (gyro data; not measured from the picture, not a project's)
             if raw.g.motion and type(raw.g.optical) ~= "table" and raw.g.kind ~= "project" then
-                y = u:switch(x, w, y + 4 * s, "simple:horizon", "Lock the horizon", raw.g.horizon_lock == "yes",
-                             "script-message-to gyroflow horizon-lock " .. (raw.g.horizon_lock == "yes" and "no" or "yes"), nil, not f.on.stab)
+                y = u:switch(x, w, y, "simple:horizon", "Horizon lock", raw.g.horizon_lock == "yes",
+                             "script-message-to gyroflow horizon-lock " .. (raw.g.horizon_lock == "yes" and "no" or "yes"), nil, off)
             end
         elseif a == "tele" then
             -- Four of the overlay's lines (the rest in the expert settings' Telemetry): depth under water, height
@@ -336,17 +477,17 @@ function M.new(env)
             local dh = shown.depth or shown.height or shown.altitude
             local dh_on = uw and { "depth" } or { "height", "altitude" }
             local dh_has = uw and has.depth or (not uw and (has.height or has.altitude))
-            local off = not f.on.tele or not f.telemetry
+            local toff = off or not f.telemetry
             local any = false
             local function line(id, label, on, cmd)
                 any = true
-                y = u:checkbox(x, w, y, "simple:tele:" .. id, label, on == true, cmd, off)
+                y = u:checkbox(x, w, y, "simple:tele:" .. id, label, on == true, cmd, toff)
             end
             if dh_has then
                 line("dh", uw and "Depth" or "Height", dh, dh and fields({ "depth", "height", "altitude" }, false) or fields(dh_on, true))
             end
             if has.water then line("water", "In or out of water", shown.water, fields({ "water" }, not shown.water)) end
-            if has.exposure then line("photo", "Photo (ISO, shutter, aperture)", shown.exposure, fields({ "exposure" }, not shown.exposure)) end
+            if has.exposure then line("photo", "Exposure (ISO, shutter, aperture)", shown.exposure, fields({ "exposure" }, not shown.exposure)) end
             if has.speed then line("speed", "Speed", shown.speed, fields({ "speed" }, not shown.speed)) end
             if not any then
                 y = u:caption(x, w, y, f.telemetry and "Nothing more to pick in this clip" or "None in this file")
@@ -357,37 +498,44 @@ function M.new(env)
                 y = u:caption(x, w, y, string.format("ISO reached %d at %d:%02d", f.iso.max, m, math.floor(f.iso.at - 60 * m))
                     .. (f.iso_threshold and string.format(" · cleaned from %d (not measured yet)", f.iso_threshold) or ""))
             end
-            y = u:switch(x, w, y, "simple:strong", "Stronger", raw.g.denoise_strong == true, "script-message-to gyroflow denoise-strong toggle", nil, not f.on.dn)
+            y = u:switch(x, w, y, "simple:strong", "Strong", raw.g.denoise_strong == true, "script-message-to gyroflow denoise-strong toggle", nil, off)
+        end
+        -- The block's Advanced settings: for now its part of the expert settings
+        local adv = ADVANCED[a]
+        if adv then
+            local where = (a == "color" and not f.log) and "water" or adv[2]
+            y = link(u, x, y + 2 * s, "simple:adv:" .. a, adv[1] .. " ›", function() env.choose(where) end)
         end
         return y
     end
 
-    local function aspect_row(u, x, w, y, a, f, raw)
+    -- A block: its light, its name and a chevron (it opens), its switch, and the line saying what it does
+    local function block(u, x, w, y, a, f, raw)
         local s = u.s
         local l = model.light(f, a, DOING[a](raw, f))
         local id = "simple:row:" .. a
         local h = 42 * s
-        local open = v.open_row == a
+        local open_ = v.open_row == a
         if u:hovered(id) then u:box(x - 6 * s, y, w - 40 * s, h, 6, C.card) end
         lamp(u, x + 5 * s, y + 14 * s, l.lamp ~= "" and l.lamp or "off")
         u:text(x + 18 * s, y + 14 * s, model.NAMES[a], { size = 13, bold = true })
-        -- A chevron after the names, one column for the four: the row opens (Anton 2026-12-10: nothing said so)
+        -- A chevron after the names, one column for the five: the block opens (Anton 2026-12-10: nothing said so)
         local names_w = 0
         for _, n in pairs(model.NAMES) do names_w = math.max(names_w, ui.text_width(n, 13, s, true)) end
-        u:chevron(x + 18 * s + names_w + 12 * s, y + 14 * s, open, u:hovered(id) and C.text or C.dim)
+        u:chevron(x + 18 * s + names_w + 12 * s, y + 14 * s, open_, u:hovered(id) and C.text or C.dim)
         local text = l.text
-        while #text > 4 and ui.text_width(text, 11, s) > w - 70 * s do text = text:sub(1, -6) .. "…" end
+        while #text > 4 and ui.text_width(text, 11, s) > w - 80 * s do text = text:sub(1, -6) .. "…" end
         u:text(x + 18 * s, y + 31 * s, text, { size = 11, color = l.lamp == "warn" and M.LAMP.warn or C.dim })
-        u:hit(x - 6 * s, y, w - 40 * s, h, id, function() v.open_row = (not open) and a or nil end)
-        -- The switch, never locked
+        u:hit(x - 6 * s, y, w - 40 * s, h, id, function() v.open_row = (not open_) and a or nil end)
+        -- The switch, never locked; dimmed while Enhancements is off
         local tw, th = 32 * s, 18 * s
         local tx, cy = x + w - tw, y + 14 * s
         local on = f.on[a] == true
         u:box(tx, cy - th / 2, tw, th, 9, on and C.accent or C.line, { alpha = f.master and "00" or "80" })
-        u:shape(ui.circle_path(on and (tx + tw - th / 2) or (tx + th / 2), cy, 7 * s), C.knob)
+        u:shape(ui.circle_path(on and (tx + tw - th / 2) or (tx + th / 2), cy, 7 * s), C.knob, { alpha = f.master and "00" or "80" })
         u:hit(tx - 4 * s, y, tw + 8 * s, h, "simple:on:" .. a, toggle(a, f, raw))
         y = y + h
-        if open then y = inside(u, x + 18 * s, w - 18 * s, y, a, f, raw) + 4 * s end
+        if open_ then y = inside(u, x + 18 * s, w - 18 * s, y, a, f, raw) + 4 * s end
         return y
     end
 
@@ -397,54 +545,78 @@ function M.new(env)
         u:box(x - 8 * s, top, w + 16 * s, bottom - top, 8, C.accent, { fill = false, border = 2 * s })
     end
 
-    -- Quality: Fastest · Fast · Balanced · Best (gyroflow's steps.lua), and what the step leaves off. Off the steps
-    -- (set one by one in the expert settings) none is picked
-    local OFF = { fastest = "denoise, colour fringes off", fast = "denoise, colour fringes off" }
-    local function quality(u, x, w, y, f)
+    -- Quality: Fastest · Balanced · Best (gyroflow's steps.lua) · Custom (anything else: set one by one, or Fast);
+    -- Custom opens the settings it's made of (for now the expert settings' Performance & Quality)
+    local OFF = { fastest = "denoise, CA off" }
+    local function quality(u, x, w, y, f, raw)
         local s = u.s
+        local step = f.quality
+        local custom = step == nil or step == "fast"
         u:text(x, y + 10 * s, "Quality", { size = 13, bold = true })
-        local note = f.quality and (OFF[f.quality] or "everything on") or "set one by one"
-        u:text(x + w, y + 10 * s, note, { size = 11, align = 6, color = OFF[f.quality] and AMBER or C.dim })
-        local opts = {}
-        local at
-        for i, step in ipairs(QUALITY_ORDER) do
-            opts[i] = { QUALITY[step], "script-message-to gyroflow quality-step " .. step }
-            if step == f.quality then at = i end
+        local note = custom and "your own settings" or OFF[step] or "everything on"
+        u:text(x + w, y + 10 * s, note, { size = 11, align = 6, color = OFF[step] and AMBER or C.dim })
+        local opts, at = {}, nil
+        for i, name in ipairs(QUALITY_ROW) do
+            opts[i] = { QUALITY[name], "script-message-to gyroflow quality-step " .. name }
+            if name == step then at = i end
         end
-        return u:segmented(x, w, y + 22 * s, "simple:quality", opts, at, false)
+        local edit = function() env.choose("quality") end
+        opts[#opts + 1] = { custom and "Custom ›" or "Custom", edit }
+        if custom then at = #opts end
+        y = u:segmented(x, w, y + 22 * s, "simple:quality", opts, at, false)
+        if custom then
+            -- (the chosen segment isn't clickable: its words open it)
+            u:hit(x + w * 3 / 4, y - 36 * s, w / 4, 30 * s, "simple:quality:custom", edit)
+            local g = raw.g
+            local sum = (RESOLUTION[tostring(g.resolution or "")] or tostring(g.resolution or "Auto")) .. " · denoise " .. tostring(g.temporal_denoise or "light")
+                        .. " · CA " .. (g.chromatic_skip == true and "kept" or "removed")
+            u:text(x, y + 6 * s, sum, { size = 12, color = C.dim })
+            link_at(u, x + ui.text_width(sum, 12, s) + 6 * s, y + 6 * s, "simple:quality:edit", "Edit ›", edit)
+            y = y + 18 * s
+        end
+        return y
     end
 
-    function v.part(u, x, w, y)
+    -- Home
+    local function home(u, x, w, y)
         local s = u.s
-        if not mp.get_property("path") then return u:caption(x, w, y, "Nothing plays") end
         local f, raw = v.facts()
-        y = master(u, x, w, y, f)
-        y = input_data(u, x, w, y + 10 * s, f, raw)
-        u:divider(x, w, y)
-        y = y + 4 * s
+        local ask = asked(f)
+        y = strip(u, x, w, y - 6 * s, raw, ask)
+        local master_top = y
+        if ask then y = water_card(u, x, w, y, f) end
+        y = input_data(u, x, w, y, f, raw)
+        -- Enhancements: the player's switch over the blocks (the h compare, #363)
+        u:divider(x, w, y + 2 * s)
+        local mt = y + 4 * s
+        y = u:switch(x, w, y + 8 * s, "simple:master", "Enhancements", f.master, "script-message-to gyroflow afp-compare toggle", "h")
+        local cap = f.master and "all on as set below" or "off: as the camera recorded"
+        u:text(x + w - 32 * s - 8 * s - 26 * s, y - 17 * s, cap, { size = 11, align = 6, color = C.dim })
+        if v.tour_hl == "master" then outline(u, x, w, ask and master_top or mt, y) end
         local rows_top = y
         for _, a in ipairs(model.ASPECTS) do
             local top = y
-            y = aspect_row(u, x, w, y, a, f, raw)
+            y = block(u, x, w, y, a, f, raw)
             if v.tour_hl == "row:" .. a then outline(u, x, w, top, y) end
         end
         if v.tour_hl == "rows" then outline(u, x, w, rows_top, y) end
         -- Saving (docs/design/simple-panel.md, "Saving"): once something differs from what the clip opened with (its
-        -- saved settings, else the defaults), Save changes · Undo changes; otherwise Reset to defaults
+        -- saved settings, else the defaults), Save · Revert; otherwise Reset to defaults. Under it, the transform's
+        -- settings as the default for new clips (gyroflow's remember)
         if raw.ws.path then
             local half = (w - 8 * s) / 2
             y = y + 8 * s
             if raw.ws.changes == true then
-                u:button(x, half, y, "simple:save", "Save changes", "script-message-to workspace changes-save", { primary = true })
-                y = u:button(x + half + 8 * s, half, y, "simple:undo", "Undo changes", "script-message-to workspace changes-undo")
+                u:button(x, half, y, "simple:save", "Save", "script-message-to workspace changes-save", { primary = true })
+                y = u:button(x + half + 8 * s, half, y, "simple:undo", "Revert", "script-message-to workspace changes-undo")
             else
                 y = u:button(x, w, y, "simple:defaults", "Reset to defaults", "script-message-to workspace changes-defaults")
             end
-            y = y + 2 * s
+            y = link(u, x, y - 4 * s, "simple:remember", "Set as default for new clips", "script-message-to gyroflow remember")
         end
-        u:divider(x, w, y + 2 * s)
-        local q_top = y + 4 * s
-        y = quality(u, x, w, y + 10 * s, f)
+        u:divider(x, w, y + 4 * s)
+        local q_top = y + 6 * s
+        y = quality(u, x, w, y + 12 * s, f, raw)
         if v.tour_hl == "quality" then outline(u, x, w, q_top, y) end
         u:divider(x, w, y + 4 * s)
         y = y + 12 * s
@@ -455,16 +627,24 @@ function M.new(env)
         if v.tour_hl == "keep" then outline(u, x, w, keep_top - 4 * s, y - 2 * s) end
         -- Expert settings: the rail of all the parts beside the panel (main.lua), as last left
         if env.expert then
-            u:divider(x, w, y + 10 * s)
+            u:divider(x, w, y + 4 * s)
             local on = env.expert()
-            y = u:switch(x, w, y + 16 * s, "simple:expert", "Show expert settings", on, function() env.set_expert(not on) end)
+            y = u:switch(x, w, y + 10 * s, "simple:expert", "Show expert settings", on, function() env.set_expert(not on) end)
         end
-        -- Shown when a clip starts or not (Tab, × and the right-click menu show or hide it for now)
+        -- Shown when a clip starts or not (Tab, the bar's buttons and the right-click menu show or hide it for now)
         if env.on_startup then
             local on = env.on_startup()
             y = u:switch(x, w, y, "simple:startup", "Show panel on startup", on, function() env.set_on_startup(not on) end)
         end
         return y
+    end
+
+    function v.part(u, x, w, y)
+        if not mp.get_property("path") then return u:caption(x, w, y, "Nothing plays") end
+        local top = v.top()
+        if top == "clip" and env.clip then return env.clip(u, x, w, y) end
+        if top ~= "home" then v.home() end
+        return home(u, x, w, y)
     end
 
     return v

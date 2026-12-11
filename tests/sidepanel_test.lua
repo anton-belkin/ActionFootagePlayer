@@ -593,9 +593,16 @@ mp.set_property_native("user-data/workspace", { path = "/footage/DJI_0001.MP4", 
 mp.set_property_native("user-data/uwcolor", { uw = false })
 messages.tab("simple")
 redraw()
-expect("simple: × in its header", find("simple:close") ~= nil, true)
+expect("simple: no × in its header (Tab and the bar close it)", find("simple:close"), nil)
 expect("simple: the player's switch", find("simple:master") ~= nil, true)
 expect("simple: Yes and No, no Auto (the camera doesn't record the water)", find("simple:water:1") ~= nil and find("simple:water:3") == nil, true)
+expect("simple: the clip strip opens This clip", find("simple:clip") ~= nil, true)
+click("simple:clip")
+redraw()
+expect("simple: This clip: the marks, the folder, ‹ Home", find("mark") ~= nil and find("clip:autoplay") ~= nil and find("simple:back") ~= nil, true)
+click("simple:back")
+redraw()
+expect("simple: ‹ Home: back", find("simple:master") ~= nil, true)
 expect("simple: four rows", find("simple:row:color") and find("simple:row:lens") and find("simple:row:stab") and find("simple:row:dn") and true, true)
 expect("simple: no folder link before an answer", find("simple:folder-set"), nil)
 click("simple:water:1")
@@ -603,11 +610,17 @@ expect("simple: Yes plays it under water", ran_has("script-message-to gyroflow u
 expect("simple: …and keeps it for the clip", last_ran(), "script-message-to workspace input-keep underwater yes")
 mp.set_property_native("user-data/workspace", { path = "/footage/DJI_0001.MP4", input = { underwater = "yes" }, folder = {} })
 redraw()
+expect("simple: answered, the question goes", find("simple:water:1"), nil)
+click("simple:input")
+redraw()
+expect("simple: …into Input data", find("simple:in:water") ~= nil, true)
 click("simple:folder-set")
 expect("simple: same for the whole folder", last_ran(), "script-message-to workspace folder-set underwater yes")
 mp.set_property_native("user-data/workspace", { path = "/footage/DJI_0001.MP4", input = { underwater = "yes" }, folder = { underwater = "yes" } })
 redraw()
 expect("simple: the folder has it: forget offered", find("simple:folder-forget") ~= nil and find("simple:folder-set") == nil, true)
+click("simple:input")
+redraw()
 click("simple:master")
 expect("simple: the player's switch is h's compare", last_ran(), "script-message-to gyroflow afp-compare toggle")
 click("simple:on:stab")
@@ -659,7 +672,7 @@ mp.set_property_native("user-data/dji_telemetry", { available = true, model = "d
 mp.set_property_native("user-data/workspace", { path = "/footage/DJI_0001.MP4", input = {}, folder = {} })
 redraw()
 expect("simple: Auto offered", find("simple:water:3") ~= nil, true)
-expect("simple: Auto is what plays", find("simple:water:1"), nil)
+expect("simple: Auto offered, not chosen (Anton 2026-12-11)", find("simple:water:1") ~= nil, true)
 
 -- Colour says the look the file is in, whatever the screen: Dolby Vision in HDR isn't "to SDR"
 local function drawn(s) for _, e in ipairs(panel and panel.events or {}) do if e:find(s, 1, true) then return true end end return false end
@@ -670,15 +683,26 @@ for look, says in pairs({ dv = "to HDR · Dolby Vision", hdr = "to HDR", dvsdr =
 end
 mp.set_property_native("user-data/dlogm", { log = false, curve = "", hdr = "", look = "" })
 
--- × closes the panel; Tab opens it again
-click("simple:close")
-panel = nil
-redraw()
-expect("simple: × closed it", find("simple:close"), nil)
+-- Tab closes the panel and opens it again; F8 shows the Playlist, F8 again closes it, Tab brings back Simple
 panel = nil
 bindings.toggle.fn()
 redraw()
-expect("simple: Tab opens it again", find("simple:close") ~= nil, true)
+expect("simple: Tab closed it", find("simple:master"), nil)
+panel = nil
+bindings.toggle.fn()
+redraw()
+expect("simple: Tab opens it again", find("simple:master") ~= nil, true)
+bindings.playlist.fn()
+redraw()
+expect("simple: F8: the Playlist", find("simple:master"), nil)
+panel = nil
+bindings.playlist.fn()
+redraw()
+expect("simple: F8 again closes it", panel == nil or #panel.hits == 0 or find("pl:1") == nil, true)
+bindings.playlist.fn()
+bindings.toggle.fn()
+redraw()
+expect("simple: Tab from the Playlist: Simple", find("simple:master") ~= nil, true)
 
 -- The hints over the video (simplehints.lua): a GoPro clip nobody has answered, the panel on another part
 local notify = require 'notify'
@@ -723,7 +747,7 @@ refresh()
 expect("hints: this clip can be improved", hint() and hint().title, "This clip can be improved")
 expect("hints: …a gain", hint() and hint().detail:find("Steadier and straighter", 1, true) ~= nil, true)
 answer("details", false)
-expect("hints: Details opens Simple", find("simple:close") ~= nil, true)
+expect("hints: Details opens Simple", find("simple:master") ~= nil, true)
 expect("hints: …with Input data open", find("simple:lens") ~= nil, true)
 messages.tab("output")
 expect("hints: ignored for this clip", hint(), nil)
@@ -802,7 +826,7 @@ click("simple:row:color")
 -- Lens: the projection and the fringes in its line; above water the fringes' switch is off and can't be turned on
 click("simple:row:lens")
 refresh()
-expect("lens: projection and fringes said", drawn("}Linear · fringes reduced") or drawn("}Linear · fringes kept"), true)
+expect("lens: projection and fringes said", drawn("}Linear · CA removed") or drawn("}Linear · CA kept"), true)
 local ws1 = props["user-data/workspace"]
 mp.set_property_native("user-data/workspace", { path = ws1.path, input = { underwater = "no" }, folder = {} })
 mp.set_property_native("user-data/dji_telemetry", { available = true, visible = true, water = "out", has = {} })

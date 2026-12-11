@@ -3,6 +3,11 @@
 **Status:** agreed with Anton 2026-12-09; steps 1–6 built (#371, #372, #373, #374, #375 and the welcome PR). Prototype and the full tables: https://claude.ai/artifact/U9iEpfoCzaqY4BifrmpTgr
 (v6). Build order and PRs at the end.
 
+**Redesign (2026-12-11):** Anton designed the panel again in a clickable prototype and declared it done
+(https://claude.ai/artifact/PyzqDBCWYQEqeKTzNKAcMH; the file `reports/simple-panel-prototype.html` in the shared
+checkout). It's being built in four PRs; *The redesigned panel* below says what each holds. Where it and the older
+sections disagree, the redesign wins.
+
 The side panel gets a second mode, **Simple**, open by default; the switch **Show expert settings** brings the rail of
 today's tabs beside it (since Anton's first feedback, 2026-12-10: before, an **All settings ›** link). It is
 built for the diver's first evening (the first persona): say honestly what the player can improve in
@@ -270,3 +275,56 @@ gives hints, one at a time:
    say the water is grainy. **Anton 2026-12-10: lower the threshold.** Under water it's now 200 for every camera
    (`simple.lua` ISO_THRESHOLDS `water`; the grain shows on open water at almost any ISO), still a placeholder until
    measured.
+
+## The redesigned panel (prototype of 2026-12-11)
+
+Only what the player already does, put in new places, with the prototype's English wording. Four PRs:
+
+1. **Home, navigation, This clip, Playlist, the bar's two buttons** (this PR).
+   - The header: **Auto** *set up for each clip* and `Tab`; no × (Tab and the bar's Adjustments button close it). A
+     view opened over Home has "‹ Home" and its title. The expert settings' parts opened from Home without the rail
+     get the same header, "‹ Home" back to Simple.
+   - **The clip strip** on top: five stars (`workspace tag-rate`; the one given again: none), ✓ Pick, ✕ Reject
+     (`tag-pick`), and its moments and tags (three, then +N), which open **This clip**. One line while the question
+     shows (Pick, or Reject when rejected), two once it's answered.
+   - **Under water?** *behind a flat port*: a card on top until the clip has its own answer (Auto included) or the
+     folder has one, for every camera except a Gyroflow project's; Auto offered where the camera senses water, but
+     nothing is chosen (Anton 2026-12-11), the caption amber: "Not answered: goes by Auto, the camera felt the
+     water" / "plays as under water. This camera doesn't sense water". Answered, it moves into Input data.
+   - **Input data**, collapsed, *Complete* / *Incomplete*: Under water (once answered; *Same for the whole folder* /
+     *Forget for the folder* under it), Lens (*Change*: the lens dialog; unknown: *Find the lens…*), Motion (none:
+     *Estimate the motion from the picture*, blue once the lens is known), Orientation (a grey tick while as
+     recorded), Telemetry, Colour profile (*+ Add log curve* when it isn't log). The links are at the right edge
+     (text is measured by an estimate). *Change* for water, orientation and the curve opens the Source part until the
+     pickers (PR 2).
+   - **Enhancements**: the player's switch (`afp-compare`, h) as a row right above the blocks, "all on as set below"
+     / "off: as the camera recorded".
+   - Five blocks, **Colour, Stabilization, Lens & frame, Denoise, Telemetry**. Lens & frame's line: projection, "CA
+     removed / kept / off at this quality" under water, the frame's aspect and ▭ (▯ upright). Inside: Crop · Wide,
+     Weak · Medium · Strong, *Horizon lock*; Projection, *Remove chromatic aberration*; *Strong*; the telemetry
+     lines. Each open block ends with its *Advanced … settings ›*, for now the expert part holding them (Output, or
+     Underwater colour for a plain clip; Transform; Performance & Quality; Telemetry).
+   - **Save · Revert** when something changed, else *Reset to defaults*; under it *Set as default for new clips*
+     (`gyroflow remember`: stabilization, lens & frame and denoise together).
+   - **Quality: Fastest · Balanced · Best · Custom.** Fast and anything set one by one read as Custom, with a line
+     of what it is ("Screen · denoise light · CA removed") and *Edit ›*; Custom opens Performance & Quality for now.
+   - Save photo, Export clip, Show expert settings, Show panel on startup, as before (the photo and export panels:
+     PR 3).
+   - **This clip**: Rating (stars, Pick · Unrated · Reject), Tags (chips, × takes one off, *+ Add tag*), then the
+     Project part's **Marks of this clip, Moments of this clip, Selected part** exactly as they are (main.lua's
+     `moments_section`; Anton: don't redesign them now), **In the folder** (Clip N of M, ‹ Previous clip · Next clip
+     ›, Autoplay next, Loop the clip) and **Project** (Open in Action Footage Library, Show all moments). The clip's
+     comment is the Library's alone: not here.
+   - **Playlist** (F8): the Playlist part as it is, with a header in Simple's look.
+   - **The bar**: two buttons at its right, *Playlist* (F8) and *Adjustments* (Tab); the one whose panel is open is
+     lit, and pressing it closes the panel. Tab from the Playlist brings Simple (Home).
+   - The tour's words follow: *Turn on Enhancements*, *Press Lens & frame.*, *Strong*, *pick Fastest*.
+   - `script-message-to side_panel simple view home|clip | row <aspect>|none | input open|closed`, for the rigs.
+2. **The pickers and the Advanced panels** (Apply · Cancel for Lens, Motion, Orientation, Colour profile, Under
+   water; Advanced colour, stabilization, lens & frame, denoise, telemetry; Custom quality).
+3. **Save photo… and Export… panels**, the export's progress on Home's button.
+4. **The animations**: shared elements flying between views, the water card into Input data's header.
+
+Not in the player, left out until Anton decides (2026-12-11): the clip's comment; choosing the gyro or the picture
+for a clip that has both; a JPEG still on the Mac and "Most devices"; the export's Balanced (size by the detail
+shown). 360° clips keep the 360 view part as before.
