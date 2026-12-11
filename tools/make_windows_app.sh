@@ -184,7 +184,7 @@ cp mpv/scripts/dji-telemetry/main.lua mpv/scripts/dji-telemetry/telemetry.lua "$
 cp mpv/scripts/highlights/main.lua mpv/scripts/highlights/markers.lua "$highlights/"
 cp mpv/scripts/side-panel/navkeys.lua mpv/scripts/side-panel/welcome.lua mpv/scripts/side-panel/tour.lua mpv/scripts/side-panel/unsaved.lua "$panel/"
 cp mpv/scripts/footage-menu/main.lua "$menu/"
-cp mpv/scripts/side-panel/main.lua mpv/scripts/side-panel/ui.lua mpv/scripts/side-panel/bar.lua mpv/scripts/side-panel/timeline.lua mpv/scripts/side-panel/exportkind.lua mpv/scripts/side-panel/tagchips.lua mpv/scripts/side-panel/lensdialog.lua mpv/scripts/side-panel/notify.lua mpv/scripts/side-panel/notify_client.lua mpv/scripts/side-panel/trace.lua mpv/scripts/side-panel/simple.lua mpv/scripts/side-panel/simpleview.lua mpv/scripts/side-panel/simpleclip.lua mpv/scripts/side-panel/simplepick.lua mpv/scripts/side-panel/simplehints.lua "$panel/"
+cp mpv/scripts/side-panel/main.lua mpv/scripts/side-panel/ui.lua mpv/scripts/side-panel/bar.lua mpv/scripts/side-panel/timeline.lua mpv/scripts/side-panel/exportkind.lua mpv/scripts/side-panel/tagchips.lua mpv/scripts/side-panel/lensdialog.lua mpv/scripts/side-panel/notify.lua mpv/scripts/side-panel/notify_client.lua mpv/scripts/side-panel/trace.lua mpv/scripts/side-panel/simple.lua mpv/scripts/side-panel/simpleview.lua mpv/scripts/side-panel/simpleclip.lua mpv/scripts/side-panel/simplepick.lua mpv/scripts/side-panel/simpleout.lua mpv/scripts/side-panel/simplehints.lua "$panel/"
 # The seek bar's pictures: scrub.lua, without its helper here yet. afp-scrub (tools/scrub/afp-scrub.c) needs libav's
 # DLLs, which this mpv (built statically) doesn't have beside it, and its IPC over mpv's named pipe; until then the bar
 # has no pictures on Windows

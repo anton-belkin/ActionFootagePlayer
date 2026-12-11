@@ -336,7 +336,18 @@ Only what the player already does, put in new places, with the prototype's Engli
      under it (Output or Underwater colour, Transform, Performance & Quality, Telemetry). **Custom ›** and *Edit ›*
      open **Custom quality**: the Quality row and the Performance & Quality part. The prototype's own Advanced
      layouts (only that block's settings) are left for later; nothing is lost meanwhile.
-3. **Save photo… and Export… panels**, the export's progress on Home's button.
+3. **Save photo… and Export… panels** (simpleout.lua; on part 2).
+   - Home's buttons read **Save photo…** and **Export…** and open their panels; while the clip exports, the second
+     reads "Exporting… N %" over its share (the gyroflow plugin publishes `user-data/gyroflow/export_share`, -1 when
+     the clip isn't exporting) and opens the panel.
+   - **Save photo**: Kind Still · Live; Live on a Mac asks Compatibility Apple (Live Photo) · Android, Windows (Motion
+     Photo); elsewhere Live is the Motion Photo. *Frame the photo* (the crop mode): aspect in two rows, Zoom and
+     Horizon sliders, Back to the start. Size and quality as Save frame's. Cancel · **Save photo**; leaving the panel
+     takes the frame off the video.
+   - **Export video**: What (the whole clip, or the marked part with Mark start / Mark end), Picture (exportkind's
+     kinds as radios, remembered per kind of clip), Quality (size, encoding, quality), Show the last export.
+     Cancel · **Export**; running, its share with Keep playing · Cancel export.
+   - Left out (not in the player): "Most devices" and a JPEG still on the Mac; the export's own Balanced.
 4. **The animations**: shared elements flying between views, the water card into Input data's header.
 
 Not in the player, left out until Anton decides (2026-12-11): the clip's comment; choosing the gyro or the picture

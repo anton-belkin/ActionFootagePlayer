@@ -32,6 +32,7 @@ M.TITLE, M.SUBTITLE = "Auto", "set up for each clip"
 -- The views over Home: their titles
 M.TITLES = { clip = "This clip", quality = "Custom quality" }
 for k, t in pairs(require('simplepick').TITLES) do M.TITLES[k] = t end
+for k, t in pairs(require('simpleout').TITLES) do M.TITLES[k] = t end
 -- The Advanced panels of the blocks: their titles, and the expert settings' part shown under the block (all the
 -- settings it holds)
 local ADVANCED = { color = { "Advanced colour settings", "output" }, stab = { "Advanced stabilization settings", "transform" },
@@ -57,8 +58,13 @@ function M.new(env)
     local pick = require('simplepick').new({ state = env.state, curves = env.curves or {}, curve_name = env.curve_name or function() end,
                                              model = model, back = function() if #v.stack > 1 then table.remove(v.stack) end end })
     function v.go(name) v.stack[#v.stack + 1] = name; pick.opened(name) end
-    function v.back() pick.cancel(); if #v.stack > 1 then table.remove(v.stack) end end
-    function v.home() pick.cancel(); v.stack = { "home" } end
+    -- Save photo left: the frame over the video goes with it
+    local function leaving()
+        local c = st("gyroflow").crop
+        if v.top() == "photo" and type(c) == "table" and c.active then mp.commandv("script-message-to", "gyroflow", "crop", "no") end
+    end
+    function v.back() pick.cancel(); leaving(); if #v.stack > 1 then table.remove(v.stack) end end
+    function v.home() pick.cancel(); leaving(); v.stack = { "home" } end
 
     -- What the model needs, from the plugins' user-data
     function v.facts()
@@ -627,8 +633,20 @@ function M.new(env)
         y = y + 12 * s
         local half = (w - 8 * s) / 2
         local keep_top = y
-        u:button(x, half, y, "simple:photo", "Save photo", "script-message-to gyroflow photo")
-        y = u:button(x + half + 8 * s, half, y, "simple:export", "Export clip", "script-binding gyroflow/export")
+        u:button(x, half, y, "simple:photo", "Save photo…", function() v.go("photo") end)
+        -- Exporting: its share on the button, which opens the panel with Cancel export
+        local g = raw.g
+        if g.exporting then
+            local share = math.max(0, tonumber(g.export_share) or 0)
+            local bx = x + half + 8 * s
+            u:box(bx, y, half, 30 * s, 6, C.field)
+            u:box(bx, y, math.max(12 * s, half * share), 30 * s, 6, C.accent, { alpha = "60" })
+            u:text(bx + half / 2, y + 15 * s, string.format("Exporting… %d %%", math.floor(share * 100)), { size = 12, align = 5 })
+            u:hit(bx, y, half, 30 * s, "simple:export", function() v.go("export") end)
+            y = y + 38 * s
+        else
+            y = u:button(x + half + 8 * s, half, y, "simple:export", "Export…", function() v.go("export") end)
+        end
         if v.tour_hl == "keep" then outline(u, x, w, keep_top - 4 * s, y - 2 * s) end
         -- Expert settings: the rail of all the parts beside the panel (main.lua), as last left
         if env.expert then
@@ -651,6 +669,11 @@ function M.new(env)
         if top ~= "home" and top ~= "clip" then
             local f, raw = v.facts()
             if M.TITLES[top] and top:find("^in") then return pick.draw(u, x, w, y, top, f) end
+            if (top == "photo" or top == "export") and env.out then
+                env.out.back = function() if #v.stack > 1 then table.remove(v.stack) end end
+                env.out.state = env.state
+                return require('simpleout').draw(u, x, w, y, top, env.out)
+            end
             local a = top:match("^adv:(.+)$")
             if a and ADVANCED[a] then
                 -- The block as on Home, open; then every setting its expert part holds
