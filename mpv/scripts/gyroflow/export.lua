@@ -161,8 +161,12 @@ local function clock(s)
     return string.format("%d:%02d", math.floor(s / 60), s % 60)
 end
 
--- Each export a card (the side panel's, side-panel/notify.lua): its share done, the speed and the time left
+-- Each export a card (the side panel's, side-panel/notify.lua): its share done, the speed and the time left; the clip
+-- playing's share for the panel's Export button (user-data/gyroflow/export_share, -1 when it isn't exporting)
 local function redraw()
+    local mine = running[clip_path() or ""]
+    local ms = mine and mine.state or {}
+    mp.set_property_native("user-data/gyroflow/export_share", mine and (ms.total and ms.done / math.max(1, ms.total) or 0) or -1)
     for _, path in ipairs(order) do
         local job = running[path]
         local st = job.state or {}

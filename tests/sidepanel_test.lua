@@ -663,6 +663,35 @@ expect("adv: the block, open, without its link", find("simple:row:stab") ~= nil 
 expect("adv: …then the Transform part", find("view") ~= nil or find("level") ~= nil or #panel.hits > 8, true)
 click("simple:back")
 redraw()
+-- Save photo…: its own panel; Live picked, the photo saved, Home again
+click("simple:photo")
+redraw()
+expect("photo: its panel", find("photo:save") ~= nil and find("simple:master") == nil, true)
+click("photo:kind")
+expect("photo: framing offered", find("photo:frame") ~= nil, true)
+click("photo:save")
+redraw()
+expect("photo: saved", ran_has("script-message-to gyroflow photo"), true)
+expect("photo: …and Home again", find("simple:master") ~= nil, true)
+-- Export…: its panel; the kind as it plays, Export starts it; while it runs, its share on Home's button
+click("simple:export")
+redraw()
+expect("export: its panel", find("export:go") ~= nil and find("export:kind:hdr") ~= nil, true)
+expect("export: the marked part waits for marks", find("export:part"), nil)
+click("export:go")
+expect("export: started as it plays", last_ran(), "script-message-to gyroflow export hdr")
+local g0 = props["user-data/gyroflow"]
+local g1 = {}
+for k, val in pairs(g0) do g1[k] = val end
+g1.exporting, g1.export_share = true, 0.42
+mp.set_property_native("user-data/gyroflow", g1)
+redraw()
+expect("export: running, Cancel export offered", find("export:stop") ~= nil and find("export:go") == nil, true)
+click("export:keep")
+redraw()
+expect("export: Home's button says how far", (function() for _, e in ipairs(panel.events) do if e:find("Exporting… 42 %", 1, true) then return true end end return false end)(), true)
+mp.set_property_native("user-data/gyroflow", g0)
+redraw()
 click("simple:row:stab")
 redraw()
 click("simple:folder-set")
