@@ -30,12 +30,14 @@ local RESOLUTION = { auto = "Auto", display = "Screen", ["1080"] = "1080p", ["72
 -- The header's words
 M.TITLE, M.SUBTITLE = "Auto", "set up for each clip"
 -- The views over Home: their titles
-M.TITLES = { clip = "This clip" }
--- The Advanced links of the blocks: for now each opens the expert settings' part that holds the block's settings
--- (the Advanced panels of the prototype come next)
+M.TITLES = { clip = "This clip", quality = "Custom quality" }
+for k, t in pairs(require('simplepick').TITLES) do M.TITLES[k] = t end
+-- The Advanced panels of the blocks: their titles, and the expert settings' part shown under the block (all the
+-- settings it holds)
 local ADVANCED = { color = { "Advanced colour settings", "output" }, stab = { "Advanced stabilization settings", "transform" },
                    lens = { "Advanced lens & frame settings", "transform" }, dn = { "Advanced denoise settings", "quality" },
                    tele = { "Advanced telemetry settings", "telemetry" } }
+for a, adv in pairs(ADVANCED) do M.TITLES["adv:" .. a] = adv[1] end
 
 function M.new(env)
     -- tour_hl: what the tour outlines (tour.lua): "master", "row:<aspect>", "rows", "quality", "keep"
@@ -51,9 +53,12 @@ function M.new(env)
     local function st(name) local t = env.state(name); return type(t) == "table" and t or {} end
     -- The view on top, a view opened over it, back to the one under it
     function v.top() return v.stack[#v.stack] end
-    function v.go(name) v.stack[#v.stack + 1] = name end
-    function v.back() if #v.stack > 1 then table.remove(v.stack) end end
-    function v.home() v.stack = { "home" } end
+    -- The pickers (simplepick.lua): what's previewed put back when one is left without Apply
+    local pick = require('simplepick').new({ state = env.state, curves = env.curves or {}, curve_name = env.curve_name or function() end,
+                                             model = model, back = function() if #v.stack > 1 then table.remove(v.stack) end end })
+    function v.go(name) v.stack[#v.stack + 1] = name; pick.opened(name) end
+    function v.back() pick.cancel(); if #v.stack > 1 then table.remove(v.stack) end end
+    function v.home() pick.cancel(); v.stack = { "home" } end
 
     -- What the model needs, from the plugins' user-data
     function v.facts()
@@ -292,12 +297,12 @@ function M.new(env)
         y = y + h
         if not v.input_open then return y + 4 * s end
         local ix, iw = x + 13 * s, w - 13 * s
-        local source = function() env.choose("source") end
+        local function to(view) return function() v.go(view) end end
         -- Under water, once answered (the question asks it above till then)
         if not asked(f) and not f.project then
             local a = f.own or f.folder
             local what = a == "auto" and ("Auto, " .. (model.flat(f) and "yes" or "no")) or a
-            y = input_line(u, ix, iw, y, "water", "✓", "Under water: " .. what .. (f.own == nil and ", the folder's answer" or ""), { "Change", source })
+            y = input_line(u, ix, iw, y, "water", "✓", "Under water: " .. what .. (f.own == nil and ", the folder's answer" or ""), { "Change", to("inwater") })
             -- The folder's answer: given, or forgotten (the Under water picker will hold these)
             if f.own and f.own ~= "auto" and f.own ~= f.folder then
                 y = link(u, ix + 18 * s, y - 4 * s, "simple:folder-set", "Same for the whole folder",
@@ -315,17 +320,18 @@ function M.new(env)
         elseif f.lens then
             local l = type(g.lens) == "table" and g.lens or {}
             local name = (l.lens or "") ~= "" and l.lens ~= "in the file" and l.lens or (l.camera or ""):gsub("^%s+", "")
-            y = input_line(u, ix, iw, y, "lens", "✓", "Lens: " .. (name ~= "" and name or "known"), { "Change", env.open_lens })
+            y = input_line(u, ix, iw, y, "lens", "✓", "Lens: " .. (name ~= "" and name or "known"), { "Change", to("inlens") })
         else
             y = input_line(u, ix, iw, y, "lens", bad.lens and "!" or "–", "Lens: not known")
-            y = u:button(ix + 18 * s, iw - 18 * s, y, "simple:lens", "Find the lens…", env.open_lens, { primary = true })
+            y = u:button(ix + 18 * s, iw - 18 * s, y, "simple:lens", "Find the lens…", to("inlens"), { primary = true })
         end
         -- The motion
         if f.measured then
-            y = input_line(u, ix, iw, y, "motion", "✓", "Motion: measured from the picture")
+            y = input_line(u, ix, iw, y, "motion", "✓", "Motion: measured from the picture", { "Change", to("inmotion") })
         elseif f.gyro then
             y = input_line(u, ix, iw, y, "motion", bad.motion and "!" or "✓",
-                           "Motion: " .. ((model.steadied(f) and not f.turn) and "gyro, the camera's turn not known" or "the camera's gyro"))
+                           "Motion: " .. ((model.steadied(f) and not f.turn) and "gyro, the camera's turn not known" or "the camera's gyro"),
+                           { "Change", to("inmotion") })
         elseif model.steadied(f) and not bad.motion then
             y = input_line(u, ix, iw, y, "motion", "✓", "Motion: the camera steadied it")
         else
@@ -337,7 +343,7 @@ function M.new(env)
         -- How the camera was held
         if not f.project then
             local turn = tonumber(g.rotation) or 0
-            y = input_line(u, ix, iw, y, "turn", turn == 0 and "dim" or "✓", "Orientation: " .. (TURNS[turn] or (turn .. "°")), { "Change", source })
+            y = input_line(u, ix, iw, y, "turn", turn == 0 and "dim" or "✓", "Orientation: " .. (TURNS[turn] or (turn .. "°")), { "Change", to("inturn") })
         end
         -- The telemetry
         if f.telemetry then
@@ -348,11 +354,11 @@ function M.new(env)
         -- The colour profile: the log curve, or none
         if f.log then
             local by_hand = type(raw.ws.input) == "table" and raw.ws.input.curve ~= nil and raw.ws.input.curve ~= "auto"
-            y = input_line(u, ix, iw, y, "curve", "✓", "Colour profile: " .. (f.mode or "log") .. (by_hand and " (set by hand)" or ""), { "Change", source })
+            y = input_line(u, ix, iw, y, "curve", "✓", "Colour profile: " .. (f.mode or "log") .. (by_hand and " (set by hand)" or ""), { "Change", to("incurve") })
         elseif f.hdr then
-            y = input_line(u, ix, iw, y, "curve", "✓", "Colour profile: " .. (f.mode or "HDR"), { "Change", source })
+            y = input_line(u, ix, iw, y, "curve", "✓", "Colour profile: " .. (f.mode or "HDR"), { "Change", to("incurve") })
         else
-            y = input_line(u, ix, iw, y, "curve", "✓", "Colour profile: standard", { "+ Add log curve", source })
+            y = input_line(u, ix, iw, y, "curve", "✓", "Colour profile: standard", { "+ Add log curve", to("incurve") })
         end
         return y + 6 * s
     end
@@ -500,11 +506,10 @@ function M.new(env)
             end
             y = u:switch(x, w, y, "simple:strong", "Strong", raw.g.denoise_strong == true, "script-message-to gyroflow denoise-strong toggle", nil, off)
         end
-        -- The block's Advanced settings: for now its part of the expert settings
+        -- The block's Advanced panel (not inside it, where the block is shown open)
         local adv = ADVANCED[a]
-        if adv then
-            local where = (a == "color" and not f.log) and "water" or adv[2]
-            y = link(u, x, y + 2 * s, "simple:adv:" .. a, adv[1] .. " ›", function() env.choose(where) end)
+        if adv and v.top() == "home" then
+            y = link(u, x, y + 2 * s, "simple:adv:" .. a, adv[1] .. " ›", function() v.go("adv:" .. a) end)
         end
         return y
     end
@@ -560,7 +565,7 @@ function M.new(env)
             opts[i] = { QUALITY[name], "script-message-to gyroflow quality-step " .. name }
             if name == step then at = i end
         end
-        local edit = function() env.choose("quality") end
+        local edit = function() if v.top() ~= "quality" then v.go("quality") end end
         opts[#opts + 1] = { custom and "Custom ›" or "Custom", edit }
         if custom then at = #opts end
         y = u:segmented(x, w, y + 22 * s, "simple:quality", opts, at, false)
@@ -641,9 +646,29 @@ function M.new(env)
 
     function v.part(u, x, w, y)
         if not mp.get_property("path") then return u:caption(x, w, y, "Nothing plays") end
-        local top = v.top()
+        local top, s_ = v.top(), u.s
         if top == "clip" and env.clip then return env.clip(u, x, w, y) end
-        if top ~= "home" then v.home() end
+        if top ~= "home" and top ~= "clip" then
+            local f, raw = v.facts()
+            if M.TITLES[top] and top:find("^in") then return pick.draw(u, x, w, y, top, f) end
+            local a = top:match("^adv:(.+)$")
+            if a and ADVANCED[a] then
+                -- The block as on Home, open; then every setting its expert part holds
+                local saved = v.open_row
+                v.open_row = a
+                y = block(u, x, w, y, a, f, raw)
+                v.open_row = saved
+                u:box(x, y + 4 * s_, w, 1 * s_, 0, C.divider)
+                local where = (a == "color" and not f.log) and "water" or ADVANCED[a][2]
+                return env.part and env.part(where, u, x, w, y + 14 * s_) or y
+            end
+            if top == "quality" then
+                y = quality(u, x, w, y, f, raw)
+                u:box(x, y + 8 * s_, w, 1 * s_, 0, C.divider)
+                return env.part and env.part("quality", u, x, w, y + 18 * s_) or y
+            end
+            v.home()
+        end
         return home(u, x, w, y)
     end
 
