@@ -1920,6 +1920,9 @@ local simple = require('simpleview').new({
     on_startup = function() return on_startup end,
     set_on_startup = function(on) set_on_startup(on) end,
     curve_name = function(id) return CURVE_NAMES[id] end,
+    curves = CURVES,
+    -- An expert part drawn under an Advanced panel's block (Custom quality's settings too)
+    part = function(name, u, x, w, y) return PARTS[name] and PARTS[name](u, x, w, y) or y end,
     -- The camera that recorded the telemetry, by its format
     camera = function(model) return CAMERAS[model or ""] end,
     -- This clip (simpleclip.lua): its rating and tags, the Project part's marks, moments and part as they are
