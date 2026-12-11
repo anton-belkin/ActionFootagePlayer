@@ -136,7 +136,7 @@ check("file beats folder", S.flat(copy(A6, { folder = "no" })), true)
 check("folder: no water hint", S.hint(copy(GP12, { folder = "yes" })), nil)
 
 -- The switches: off with the player; Denoise off at Fast quality; a switch is never locked
-check("master off", S.light(copy(A6, { master = false }), "stab").text, "Off with the player")
+check("master off", S.light(copy(A6, { master = false }), "stab").text, "Off with Enhancements")
 check("fast quality", S.light(copy(A6, { quality = "fast" }), "dn").text, "Off at Fast quality")
 check("switched off", S.light(copy(A6, { on = { stab = false } }), "stab").text, "Off · as recorded")
 check("hint missing shut", S.hint(A6EIS, { missing = true }), nil)

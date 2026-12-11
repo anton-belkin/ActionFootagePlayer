@@ -492,7 +492,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | gyroflow | `projection` | `mpv/scripts/gyroflow/main.lua` | — |
 | gyroflow | `quality` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 | gyroflow | `quality-step` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/side-panel/simpleview.lua` |
-| gyroflow | `remember` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
+| gyroflow | `remember` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleview.lua` |
 | gyroflow | `remember-quality` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/side-panel/main.lua` |
 | gyroflow | `reveal-last-export` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 | gyroflow | `rotate` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/side-panel/main.lua`, `mpv/scripts/workspace/viewsave.lua` |
@@ -517,6 +517,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | side_panel | `part-b` | `mpv/scripts/side-panel/main.lua` | `mpv/scripts/side-panel/main.lua` |
 | side_panel | `popover` | `mpv/scripts/side-panel/main.lua` | `tests/lens_dialog_ipc.py` |
 | side_panel | `scrub` | `mpv/scripts/side-panel/main.lua` | — |
+| side_panel | `simple` | `mpv/scripts/side-panel/main.lua` | — |
 | side_panel | `tab` | `mpv/scripts/side-panel/main.lua` | `mpv/scripts/workspace/common.lua`, `tests/afp_motion_ipc.py`, `tests/lens_dialog_ipc.py` |
 | side_panel | `tour` | `mpv/scripts/side-panel/tour.lua` | — |
 | side_panel | `welcome` | `mpv/scripts/side-panel/welcome.lua` | — |
@@ -534,7 +535,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | view360 | `view360-size` | `mpv/scripts/view360/main.lua` | — |
 | view360 | `view360-tidy` | `mpv/scripts/view360/main.lua` | — |
 | view360 | `view360-undo` | `mpv/scripts/view360/main.lua` | — |
-| workspace | `autoplay` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/main.lua` |
+| workspace | `autoplay` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleclip.lua` |
 | workspace | `catalog-note` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/gyroflow/export.lua`, `mpv/scripts/gyroflow/gyroflowapp.lua`, `mpv/scripts/gyroflow/measure.lua`, `mpv/scripts/highlights/main.lua` and 1 more |
 | workspace | `changes-defaults` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/simpleview.lua`, `tests/sidepanel_test.lua` |
 | workspace | `changes-save` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/simpleview.lua`, `mpv/scripts/side-panel/unsaved.lua`, `tests/sidepanel_test.lua`, `tests/unsaved_test.lua` |
@@ -559,25 +560,25 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | workspace | `moment-rename` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 | workspace | `moment-reveal` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 | workspace | `moments-alone` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
-| workspace | `moments-folder` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
+| workspace | `moments-folder` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleclip.lua` |
 | workspace | `notify-answer` | `mpv/scripts/side-panel/notify_client.lua` | — |
-| workspace | `open-library` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
+| workspace | `open-library` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleclip.lua` |
 | workspace | `open-original` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `tests/live_photo_ipc.py` |
 | workspace | `photo-link` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/gyroflow/export.lua` |
 | workspace | `preview-done` | `mpv/scripts/workspace/main.lua` | — |
 | workspace | `project-folder` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 | workspace | `save-moment` | `mpv/scripts/workspace/main.lua` | — |
 | workspace | `tag` | `mpv/scripts/workspace/main.lua` | — |
-| workspace | `tag-ask` | `mpv/scripts/workspace/main.lua` | `tests/sidepanel_test.lua` |
-| workspace | `tag-pick` | `mpv/scripts/workspace/main.lua` | `tests/sidepanel_test.lua` |
-| workspace | `tag-rate` | `mpv/scripts/workspace/main.lua` | `tests/sidepanel_test.lua` |
-| workspace | `tag-toggle` | `mpv/scripts/workspace/main.lua` | `tests/sidepanel_test.lua` |
+| workspace | `tag-ask` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/simpleclip.lua`, `tests/sidepanel_test.lua` |
+| workspace | `tag-pick` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/simpleclip.lua`, `mpv/scripts/side-panel/simpleview.lua`, `tests/sidepanel_test.lua` |
+| workspace | `tag-rate` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/simpleclip.lua`, `mpv/scripts/side-panel/simpleview.lua`, `tests/sidepanel_test.lua` |
+| workspace | `tag-toggle` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/simpleclip.lua`, `tests/sidepanel_test.lua` |
 | workspace | `view-auto` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/main.lua` |
 | workspace | `view-own` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 | workspace | `view-revert` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/main.lua` |
 | workspace | `view-save` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 
-156 messages in 10 plugins. A message with no sender by name is sent by the panel's or menu's tables, a forwarding helper, or the Library's IPC with a computed name.
+157 messages in 10 plugins. A message with no sender by name is sent by the panel's or menu's tables, a forwarding helper, or the Library's IPC with a computed name.
 <!-- END GENERATED: script-messages -->
 ### user-data keys
 <!-- BEGIN GENERATED: user-data -->
