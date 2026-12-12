@@ -207,9 +207,18 @@ function M.new(env)
         local bw = ui.text_width(back, 13, s, true)
         u:text(px + 14 * s, cy, back, { size = 13, bold = true, color = u:hovered("simple:back") and C.text or LINK })
         u:hit(px + 8 * s, cy - 14 * s, bw + 14 * s, 28 * s, "simple:back", fn)
+        -- In the middle when it fits there; else at the right, after the back link ("‹ Export video  Custom" was
+        -- "C…"), cut a letter at a time only when even that's too narrow
         local room = pw - 2 * (bw + 24 * s)
-        while #title > 4 and ui.text_width(title, 13, s, true) > room do title = title:sub(1, -6) .. "…" end
-        u:text(px + pw / 2, cy, title, { size = 13, bold = true, align = 5 })
+        if ui.text_width(title, 13, s, true) <= room then
+            u:text(px + pw / 2, cy, title, { size = 13, bold = true, align = 5 })
+        else
+            room = pw - bw - 14 * s - 16 * s - 16 * s
+            while #title > 4 and ui.text_width(title, 13, s, true) > room do
+                title = title:gsub("…$", ""):gsub("[^\128-\191][\128-\191]*$", "") .. "…"
+            end
+            u:text(px + pw - 16 * s, cy, title, { size = 13, bold = true, align = 6 })
+        end
         local e = share(SLIDE)
         if e then ui.move(u.events, i0, #u.events, 0, 0, e) end
     end

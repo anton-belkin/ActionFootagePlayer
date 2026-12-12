@@ -901,6 +901,14 @@ expect("export: the quality row", find("video:quality:3") ~= nil and find("video
 click("video:quality:edit")
 redraw()
 expect("export: Custom's own view", find("video:encode:2") ~= nil and find("export:go") == nil, true)
+expect("export: Custom's title whole beside ‹ Export video, not C…", (function()
+    local whole = false
+    for _, e in ipairs(panel.events) do
+        if e:find("C…", 1, true) then return false end
+        if e:find("}Custom$") then whole = true end
+    end
+    return whole
+end)(), true)
 expect("export: Custom's temporal denoise, as it plays", find("video:denoise:1") ~= nil and find("video:denoise:2") == nil, true)
 click("simple:back")
 redraw()
