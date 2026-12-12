@@ -20,7 +20,12 @@ lua = read("mpv/scripts/gyroflow/exportsettings.lua")
 export = "\n".join(read(f) for f in files("vs-gyroflow/src/bin/gyroflow-export", [".rs"]))
 plugin = read("mpv/scripts/gyroflow/main.lua")
 settings = {s["key"]: s for s in reg["settings"]}
-c.expect("the registry's export settings", set(settings) == {"size", "encode", "quality"}, str(sorted(settings)))
+c.expect("the registry's export settings", set(settings) == {"size", "encode", "quality", "denoise", "radius", "edges", "chromatic"}, str(sorted(settings)))
+# Custom's parts: taken with Custom only (the quality's first choice, "displayed"); their first value is as it plays
+c.expect("Custom is the quality's default", settings["quality"]["choices"][0]["value"] == "displayed")
+c.expect("Custom's parts are marked", {k for k, s in settings.items() if s.get("custom")} == {"size", "encode", "denoise", "radius", "edges", "chromatic"})
+c.expect("the Library's recipe leaves Custom's parts out with another quality", "export_custom(key)" in read("library/src/renders.rs"))
+c.expect("the Library's Share shows them with Custom only", "EXPORT_CUSTOM" in read("library/ui/share.js"))
 c.expect("each kind's settings are the registry's", all(set(v) <= set(settings) for v in reg["kinds"].values()), str(reg["kinds"]))
 
 # gyroflow-export takes them

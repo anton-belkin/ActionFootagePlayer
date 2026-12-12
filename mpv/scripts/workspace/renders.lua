@@ -177,11 +177,12 @@ local function export_next()
         mkdir(m.making)
         return mp.commandv("script-message-to", "gyroflow", "photo-at", utils.format_json({
             id = tostring(j.id), clip = m.original, t = m.photo.t, view = m.rendered, crop = m.photo.crop, camera = m.photo.camera,
-            link = utils.format_json(l), still = true, out_dir = m.making, export = m.export, reply = mp.get_script_name(), done = "export-batch-done" }))
+            link = utils.format_json(l), still = true, out_dir = m.making, export = m.export, width = m.width, height = m.height, reply = mp.get_script_name(), done = "export-batch-done" }))
     end
     mp.commandv("script-message-to", "gyroflow", "export-batch", utils.format_json({
         id = tostring(j.id), clip = m.original, view = m.rendered, project = m.project, alone = m.alone,
         from = m.link["in"], to = m.link.out, output = output, link = utils.format_json(l), sdr = sdr, export = m.export,
+        width = m.width, height = m.height,
         dv = not sdr and m.dv or nil,
         progress = j.progress, reply = mp.get_script_name(), done = "export-batch-done",
     }))
@@ -296,6 +297,8 @@ local function render_moments(root, profiles, items)
                 photo = it.of == "photo" and { t = it.t, crop = it.crop, camera = it.camera } or nil,
                 -- The Library's export settings (docs/design/export-settings.md): size, encoder, quality preset
                 export = type(it.export) == "table" and it.export or nil,
+                -- The clip's size as it's shown (turned), for Balanced's size (exportsettings.lua balanced_size)
+                width = movie and movie.width, height = movie and movie.height,
                 -- An HDR render's Dolby Vision, for its transfer (renders.rs dolby_vision: hlg, pq, uw)
                 dv = type(it.dv) == "string" and it.dv or nil,
             }
@@ -310,6 +313,7 @@ local function render_moments(root, profiles, items)
                 share_used[#share_used + 1] = { out = it.out, player = mine }
                 local w, h = movie and movie.width, movie and movie.height
                 if w and h and (((movie.turn or 0) + (tonumber(it.view.rotation) or 0)) % 180) == 90 then w, h = h, w end
+                m.width, m.height = w, h
                 m.rendered = copy(it.view)
                 m.rendered.frame_aspect = transform.concrete(it.view.aspect, it.view.orientation, w, h)
                 if it.alone ~= nil then m.alone = it.alone == true end

@@ -356,8 +356,30 @@ local function export_settings(view, how)
         if how.sdr then st.sdr = "nbcu" elseif how.dv then with_dv(st, how.dv) end
     end
     if how.youtube then st.sdr, st.dv_rpu, st.dv_live_l1 = nil, nil, nil end
-    if how.export then es.apply(st, how.export, how.kind or "video") end
+    if how.export then es.apply(st, how.export, how.kind or "video", how.facts) end
     return st
+end
+
+-- What Balanced's size is worked out from (exportsettings.apply's facts): the playing clip's short side, its aspect
+-- (as decoded: a turned clip turns after), a photo's framing
+local function clip_facts(photo)
+    local w, h = mp.get_property_number("video-params/w"), mp.get_property_number("video-params/h")
+    if not w or not h or w <= 0 or h <= 0 then return nil end
+    local f = { short = math.min(w, h) }
+    if photo then f.photo_zoom = es.photo_zoom(mp.get_property_native("user-data/gyroflow/crop"), w / h) end
+    return f
+end
+
+-- The same for a clip that isn't playing (the Library's renders): its size as the request says (renders.lua's)
+local function request_facts(req, photo)
+    local w, h = tonumber(req.width), tonumber(req.height)
+    if not w or not h or w <= 0 or h <= 0 then return nil end
+    local f = { short = math.min(w, h) }
+    if photo and (type(req.crop) == "table" or type(req.camera) == "table") then
+        local c = type(req.camera) == "table" and req.camera or nil
+        f.photo_zoom = es.photo_zoom({ active = true, frame = req.crop, camera = c, margin = 0.8, flat = not c and { zoom = 0 } or nil }, w / h)
+    end
+    return f
 end
 
 -- The settings into gyroflow-export's arguments (as JSON: the log shows them, and the command runs again as it is)
@@ -393,7 +415,7 @@ local function start(path, how, named)
     if control then table.insert(args, "--control"); table.insert(args, control) end
     if playing then table.insert(args, "--background") end
     -- As it plays, with the export's settings: its size, encoder and quality preset
-    with_settings(args, export_settings(nil, { sdr = how == "sdr", youtube = how == "youtube", export = settings("video"), kind = "video" }))
+    with_settings(args, export_settings(nil, { sdr = how == "sdr", youtube = how == "youtube", export = settings("video"), kind = "video", facts = clip_facts() }))
     if how == "youtube" then table.insert(args, "--youtube"); table.insert(args, youtube_look()) end
     local a, b = mp.get_property_number("ab-loop-a"), mp.get_property_number("ab-loop-b")
     -- The workspace plugin's part, in the clip's time (a moment playing is a video of its own, from 0)
@@ -651,7 +673,7 @@ mp.register_script_message("export-batch", function(json)
     if control then table.insert(args, "--control"); table.insert(args, control) end
     -- The Library's export settings (Share's dialog), else the defaults; its HDR renders with Dolby Vision (`dv`)
     local dv = req.sdr ~= true and (req.dv == "hlg" or req.dv == "pq" or req.dv == "uw") and req.dv or nil
-    local st = export_settings(type(req.view) == "table" and req.view or {}, { sdr = req.sdr == true, dv = dv, export = es.normalize(req.export, "video"), kind = "video" })
+    local st = export_settings(type(req.view) == "table" and req.view or {}, { sdr = req.sdr == true, dv = dv, export = es.normalize(req.export, "video"), kind = "video", facts = request_facts(req) })
     if type(req.project) == "string" then st.project = req.project end
     with_settings(args, st)
     if req.alone == true then table.insert(args, "--alone") elseif req.alone == false and type(req.project) == "string" then table.insert(args, "--whole") end
@@ -838,12 +860,19 @@ local function photo_full()
     local args = { EXPORT, "--photo", string.format("%.4f", t) }
     local mode = mp.get_property_native("user-data/gyroflow/live_photo") or "no"
     local live = mode == "live" or mode == "motion"
+    -- For most devices there's no live photo (none plays on both Apple's and Android's): the Save photo panel says so
+    local sys = mp.get_property_native("user-data/gyroflow/photo_system")
+    if live and sys == "any" then
+        return mp.notify({ id = "photo-any-live", kind = "info", seconds = 5, title = "No live photo for most devices",
+                           detail = "None plays on both Apple's devices and Android, Windows. Pick Still, or one side" })
+    end
     if live then table.insert(args, "--live") end
-    -- A Motion Photo is a JPEG (the default off macOS)
-    if mode == "motion" then table.insert(args, "--format"); table.insert(args, "jpeg") end
+    -- A Motion Photo is a JPEG (the default off macOS), and so is a still for Android, Windows or most devices: an
+    -- Ultra HDR JPEG
+    if mode == "motion" or (mode == "no" and (sys == "other" or sys == "any")) then table.insert(args, "--format"); table.insert(args, "jpeg") end
     -- The photo's settings: its size and quality preset (its motion's too)
     local s = settings("photo")
-    with_settings(args, export_settings(nil, { photo = true, live = live, export = s, kind = "photo" }))
+    with_settings(args, export_settings(nil, { photo = true, live = live, export = s, kind = "photo", facts = clip_facts(true) }))
     -- A moment stabilized on its own (by its part's motion alone, the gyroflow plugin's fixed()), as it plays: its
     -- part of the clip; one with a project of its own, the project's "only within the trim range" as it's viewed
     local moment = type(ws) == "table" and ws.path == mp.get_property("path")
@@ -858,9 +887,9 @@ local function photo_full()
     local dir = photo_dir()
     if dir then table.insert(args, "--out"); table.insert(args, dir) end
     -- On the GPU path, the frame as it's rendered, taken now (quick: no decoding and stabilizing it again); at the
-    -- highest quality gyroflow-export renders it itself, at its best
+    -- best qualities (and Custom with its parts set) gyroflow-export renders it itself (exportsettings photo_renders)
     local frame_args, frame_file
-    if s.quality ~= "highest" then frame_args, frame_file = gpu_frame() end
+    if not es.photo_renders(s) then frame_args, frame_file = gpu_frame() end
     for _, a in ipairs(frame_args or {}) do table.insert(args, a) end
     table.insert(args, path)
     photos = photos + 1
@@ -942,13 +971,16 @@ mp.register_script_message("photo-at", function(json)
     local mode = mp.get_property_native("user-data/gyroflow/live_photo") or "no"
     -- `still`: a still whatever Save frame's choice is (a render for the Library's Share)
     if req.still == true then mode = "no" end
+    -- (for most devices: no live photo, the still alone; Save frame's other choices as photo_full has them)
+    local sys = req.still ~= true and mp.get_property_native("user-data/gyroflow/photo_system") or nil
+    if sys == "any" then mode = "no" end
     if mode == "live" or mode == "motion" then table.insert(args, "--live") end
-    if mode == "motion" then table.insert(args, "--format"); table.insert(args, "jpeg") end
+    if mode == "motion" or (mode == "no" and (sys == "other" or sys == "any")) then table.insert(args, "--format"); table.insert(args, "jpeg") end
     local view = type(req.view) == "table" and req.view or {}
     -- Its settings: the Library's (Share's dialog), else this player's for photos
     local s = type(req.export) == "table" and es.normalize(req.export, "photo") or settings("photo")
     -- Cleaned up as that clip's view says (a recipe's denoise and its amount, #319), else as the session has it
-    with_settings(args, export_settings(view, { export = s, kind = "photo" }))
+    with_settings(args, export_settings(view, { export = s, kind = "photo", facts = request_facts(req, true) }))
     -- A photo link's own frame (its crop in shares of the frame, its camera), and what its link is to carry
     local c, f = req.camera, req.crop
     if type(c) == "table" and c.yaw and c.pitch and c.roll and c.zoom then
@@ -1001,4 +1033,21 @@ mp.register_script_message("live-photo", function(how)
     mp.set_property_native("user-data/gyroflow/live_photo", how)
     platform.save_options("gyroflow", { { "live_photo", how } })
     mp.osd_message("Photos: " .. MODE_NAMES[how], 2)
+end)
+
+-- photo-system apple|other|any: whose devices a photo is for (gyroflow.conf's photo_system): a live photo follows it
+-- (Apple's Live Photo, Android's Motion Photo); any has none, its still is an Ultra HDR JPEG as for other
+mp.register_script_message("photo-system", function(sys)
+    if sys ~= "other" and sys ~= "any" and not (sys == "apple" and platform.macos) then return end
+    mp.set_property_native("user-data/gyroflow/photo_system", sys)
+    local mode = mp.get_property_native("user-data/gyroflow/live_photo") or "no"
+    local saved = { { "photo_system", sys } }
+    if mode ~= "no" and sys ~= "any" then
+        local want = sys == "apple" and "live" or "motion"
+        if want ~= mode then
+            mp.set_property_native("user-data/gyroflow/live_photo", want)
+            saved[#saved + 1] = { "live_photo", want }
+        end
+    end
+    platform.save_options("gyroflow", saved)
 end)

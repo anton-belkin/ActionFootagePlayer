@@ -395,6 +395,33 @@ Only what the player already does, put in new places, with the prototype's Engli
    - **Denoise** says "Not for 360° clips yet", without a switch: the clean still frame isn't made for the sphere.
    - Left out of Reframe: the flat video's Size (1080p, 4K) stays as last set, in the expert settings' 360° tab.
 
+- **Part 7: Save photo and Export as the prototype has them; the trackpad** (Anton, 2026-12-12: "the photo export
+  isn't as designed, nor the video one; the trackpad stopped working in photo framing; the panel scrolls in jerks"):
+   - **Quality** is one row in both: Quickest · Balanced · Highest · Custom…, each said under it. Balanced says its
+     size and why ("1080p: the picture shows about 1510 of the clip's 2160 lines after the stabilization's crop: the
+     smallest size that keeps it all"). Custom… is a card starting as this computer plays (Quality Balanced, say):
+     Size, the frames a photo is cleaned up from or a video's Temporal denoise, Edge fill, Allow chromatic aberration
+     removal, a video's Encoding. The model: [export-settings.md](export-settings.md).
+   - **Save photo's Compatibility** is shown for Still too: Apple (HEIC with a gain map; Live Photo) · Android,
+     Windows (Ultra HDR JPEG; Motion Photo) · Most devices (Ultra HDR JPEG; no live photo plays on both: Live struck
+     out, Save off, said in amber). `photo-system` message, `photo_system` in gyroflow.conf. gyroflow-export already
+     wrote a still Ultra HDR JPEG on the Mac with `--format jpeg`: nothing new there.
+   - **Export:** "At the frame on screen. Keys: [ and ]" under Mark start / end, and `[` and `]` now mark them (they
+     were mpv's speed keys; a user's input.conf still wins). "Show the last export" only when there is one (as before).
+   - **Trackpad in framing:** the panel takes the window's dragging while the mouse is over it and gave back what it
+     had found as the mouse left. Framing turned on from the panel found `false` (the panel's) and kept it, and the
+     panel then gave back `true`: a drag on the video moved the window. Now the panel says what it holds
+     (`user-data/afp/window_dragging`), the gestures take that as theirs to give back, and while framing's or the 360
+     view's gestures are on (`user-data/afp/gestures/<prefix>`) the panel leaves the window still as the mouse leaves.
+     With the usage trace on, each hand-over is a `panel-mouse` record (the dragging, the gestures, the trackpad's
+     messages), for a report if it happens again.
+   - **Scrolling:** a trackpad sends many small wheel steps and each drew the whole panel. Now the first step draws at
+     once and the ones within the next 1/60 s are drawn together. A render takes ~0.7 ms headless (0.55 on main), so
+     the cost was the number of redraws queued behind the overlay, not one draw; the live feel is Anton's to judge.
+
+   ![Save photo, before and after](../img/simple-panel/redesign7-photo-before-after.jpg)
+   ![Export video, before and after](../img/simple-panel/redesign7-export-before-after.jpg)
+   ![The Library's Share, before and after](../img/simple-panel/redesign7-library-share-before-after.jpg)
+
 Not in the player, left out until Anton decides (2026-12-11): the clip's comment; choosing the gyro or the picture
-for a clip that has both; a JPEG still on the Mac and "Most devices"; the export's Balanced (size by the detail
-shown). 360° clips keep the 360 view part as before.
+for a clip that has both. 360° clips keep the 360 view part as before.

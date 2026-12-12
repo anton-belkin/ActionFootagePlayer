@@ -7,7 +7,8 @@
 // States: unsaved (a tag that couldn't be written), saving (changes still being written, in Tasks), closing (the
 // window closed with changes waiting), tagged (a tag just added, the app not answered yet), catalog (Checks' catalog part
 // after a check against the files), histleft / histback / histfwd (a folder, then the mouse's Back, then its Forward),
-// traceoff / trace / tracemark (the usage trace off, on, and Something's wrong here asked: docs/design/usage-trace.md).
+// traceoff / trace / tracemark (the usage trace off, on, and Something's wrong here asked: docs/design/usage-trace.md),
+// share / sharebalanced (Share… on two clips: the export's settings, Quality Custom with its parts, or Balanced).
 
 const fs = require("fs");
 const os = require("os");
@@ -53,6 +54,10 @@ const STATES = {
   traceoff: { set_tags: { never: true }, does: "S.path = ['Day 1']; renderAll(); pick('C.MP4');" },
   trace: { trace: true, set_tags: { never: true }, does: "S.path = ['Day 1']; renderAll(); pick('C.MP4');" },
   tracemark: { trace: true, set_tags: { never: true }, does: "S.path = ['Day 1']; renderAll(); pick('C.MP4'); setTimeout(() => { Journal.mark('key'); document.getElementById('afpTraceNoteText').value = 'the list jumped to the top'; }, 300);" },
+  // Share… on two clips: the dialog with the export's settings (docs/design/export-settings.md); sharecustom: Quality
+  // Custom, its parts under it
+  share: { set_tags: { never: true }, does: "S.path = ['Day 1']; renderAll(); setTimeout(() => { S.sel = {}; for (const it of items()) if (it.dir === 'Day 1' && it.name !== 'C.MP4') S.sel['i:' + (it.key || it.id)] = true; renderMain(); renderSide(); askShare(); }, 200);" },
+  sharebalanced: { set_tags: { never: true }, does: "remembered = (k, d) => k === 'afl.share.video.quality' ? 'balanced' : d; S.path = ['Day 1']; renderAll(); setTimeout(() => { S.sel = {}; for (const it of items()) if (it.dir === 'Day 1' && it.name !== 'C.MP4') S.sel['i:' + (it.key || it.id)] = true; renderMain(); renderSide(); askShare(); }, 200);" },
   catalog: { set_tags: { never: true }, care: { kind: "check", busy: false, changes: 2, corrected: ["/P/Day 1/A.afp.json", "/P/Generated/2026-11-01 Moments/Day 1/A m.mp4"],
     unreadable_now: ["/P/Day 1/C.afp.json"] }, does: "S.path = ['Day 1']; showTab('checks'); renderAll(); sel(['Day 1/A.MP4']);" },
 };

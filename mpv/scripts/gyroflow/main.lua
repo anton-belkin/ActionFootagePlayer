@@ -145,6 +145,9 @@
 --                (a .mov next to the HEIC, for Apple's devices; macOS only), motion, a Motion Photo (an Ultra HDR JPEG
 --                with the video in it, for Android's), no, the still alone; yes: Live Photos on macOS, Motion Photos
 --                elsewhere. The Save frame panel's choice sets it, kept here at once (export.lua)
+--   photo_system=   whose devices a photo is for (the Save photo panel's Compatibility): apple (a HEIC with a gain map,
+--                a Live Photo; macOS only), other (Android's and Windows': an Ultra HDR JPEG, a Motion Photo) or any (an
+--                Ultra HDR JPEG, which opens everywhere; no live photo plays on both). Default: apple on macOS, else other
 --   gyroflow_app=   Gyroflow for Ctrl+e on Linux and Windows: its executable (default: gyroflow in PATH on Linux,
 --                   the app .gyroflow files open with on Windows). macOS opens the app by its bundle id
 --   sphere_width=0  a 360 camera's own file (below): the sphere's width (its height half of it), 0 for the plugin's
@@ -196,7 +199,7 @@ do
     if ok then longpath.install(utils) end
 end
 
-local o = { hwdec = true, ask_when_slow = true, view = "wide", level = "medium", lookahead = 4, horizon_lock = "project", underwater = "auto", chromatic = true, chromatic_skip = false, aspect = "original", orientation = "as-is", projection = "linear", lens = "corrected", edges = "sphere", edges_blur = 2, resolution = "auto", still = true, translation = true, temporal_denoise = "light", denoise_strong = false, still_radius = 5, still_delay = 0.4, still_grain = 0.25, still_tolerance = 1.5, live_photo = "yes", export_size = "original", export_encode = "fast", export_quality = "displayed", photo_size = "original", photo_quality = "displayed", gyroflow_app = "", sphere_width = 0, stitching_distance = 0, gpu_flush = "auto", render_args = "", lens_quick = true,
+local o = { hwdec = true, ask_when_slow = true, view = "wide", level = "medium", lookahead = 4, horizon_lock = "project", underwater = "auto", chromatic = true, chromatic_skip = false, aspect = "original", orientation = "as-is", projection = "linear", lens = "corrected", edges = "sphere", edges_blur = 2, resolution = "auto", still = true, translation = true, temporal_denoise = "light", denoise_strong = false, still_radius = 5, still_delay = 0.4, still_grain = 0.25, still_tolerance = 1.5, live_photo = "yes", photo_system = "", export_size = "original", export_encode = "fast", export_quality = "displayed", photo_size = "original", photo_quality = "displayed", export_denoise = "displayed", export_edges = "displayed", export_chromatic = "yes", photo_radius = "displayed", photo_edges = "displayed", photo_chromatic = "yes", gyroflow_app = "", sphere_width = 0, stitching_distance = 0, gpu_flush = "auto", render_args = "", lens_quick = true,
             -- The VapourSynth path's, from before (a gyroflow.conf may have them): read and ignored
             gpu = "", workers = "", max_fps = "", fps_limit = "", edge_fill_rate = "", paused_full_size = "", zoom_margin = "", sphere_max_fps = "", sphere_cache_mb = "" }
 options.read_options(o, "gyroflow")
@@ -330,14 +333,19 @@ do
     local v = tostring(o.live_photo)
     if v ~= "no" and v ~= "motion" and not (v == "live" and platform.macos) then v = platform.macos and "live" or "motion" end
     mp.set_property_native("user-data/gyroflow/live_photo", v)
+    local sys = tostring(o.photo_system)
+    if sys ~= "other" and sys ~= "any" and not (sys == "apple" and platform.macos) then sys = platform.macos and "apple" or "other" end
+    mp.set_property_native("user-data/gyroflow/photo_system", sys)
 end
 -- The export's settings (exportsettings.lua: a video's size, encoder and quality preset, a photo's size and preset),
 -- as gyroflow.conf keeps them; export.lua's export-setting message changes them
 do
     local es = require 'exportsettings'
     mp.set_property_native("user-data/gyroflow/export_settings", {
-        video = es.normalize({ size = o.export_size, encode = o.export_encode, quality = o.export_quality }, "video"),
-        photo = es.normalize({ size = o.photo_size, quality = o.photo_quality }, "photo"), choices = es.CHOICES })
+        video = es.normalize({ size = o.export_size, encode = o.export_encode, quality = o.export_quality, denoise = o.export_denoise,
+                               edges = o.export_edges, chromatic = o.export_chromatic }, "video"),
+        photo = es.normalize({ size = o.photo_size, quality = o.photo_quality, radius = o.photo_radius, edges = o.photo_edges,
+                               chromatic = o.photo_chromatic }, "photo"), choices = es.CHOICES })
 end
 require 'export'
 

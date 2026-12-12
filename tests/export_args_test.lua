@@ -235,19 +235,48 @@ props.path = "/clips/e.MP4"
 bindings.export()
 s = sent()
 no_settings_flag("Shift+E quickest")
-expect("Shift+E: the size", s.resolution, "1080")
-expect("Shift+E: the encoder", s.encode, "quality")
+-- (Quickest has its own size and encoder: the clip's, real-time; the size and encoder set are Custom's)
+expect("Shift+E quickest: the clip's own size", s.resolution, nil)
+expect("Shift+E quickest: the real-time encoder", s.encode, nil)
 expect("Shift+E quickest: no denoise", s.temporal_denoise, "off")
 expect("Shift+E quickest: bilinear", s.interpolation, "bilinear")
 expect("Shift+E: the clip still last", last():match("(%S+) $"), "/clips/e.MP4")
+messages["export-setting"]("video", "quality", "displayed")
+props.path = "/clips/e2.MP4"
+bindings.export()
+s = sent()
+expect("Shift+E Custom: the size", s.resolution, "1080")
+expect("Shift+E Custom: the encoder", s.encode, "quality")
+messages["export-setting"]("video", "denoise", "off")
+messages["export-setting"]("video", "edges", "smooth")
+props.path = "/clips/e3.MP4"
+bindings.export()
+s = sent()
+expect("Shift+E Custom: its denoise", s.temporal_denoise, "off")
+expect("Shift+E Custom: its edges", s.edges, "smooth")
+expect("…kept in gyroflow.conf", saved["gyroflow.export_denoise"], "off")
+-- Balanced: its size from the clip's (4K, the wider view at medium: 1940 lines, its own) and the real-time encoder
+messages["export-setting"]("video", "quality", "balanced")
+props["video-params/w"], props["video-params/h"] = 5312, 2988
+local live_was = props["user-data/gyroflow/settings"]
+props["user-data/gyroflow/settings"] = { lens = "stabilized", level = "strong", denoise = true, temporal_denoise = "light" }
+props.path = "/clips/e4.MP4"
+bindings.export()
+s = sent()
+-- (as it plays: the playing settings, level strong: 2090 of the clip's 2988 lines, so 4K)
+expect("Shift+E balanced: 4K of a 5.3K clip at strong", s.resolution, "2160")
+expect("Shift+E balanced: the real-time encoder", s.encode, nil)
+props["user-data/gyroflow/settings"] = live_was
+props["video-params/w"], props["video-params/h"] = nil, nil
+messages["export-setting"]("video", "quality", "quickest")
 -- The Library's request carries its own
 props["user-data/gyroflow/temporal_denoise"] = "off"
 requests.req = { id = 1, clip = "/clips/a.MP4", output = "/out/a.mov", reply = "workspace", view = { denoise = true, temporal_denoise = "light" },
                  export = { size = "720", encode = "fast", quality = "highest" } }
 messages["export-batch"]("req")
 s = sent()
-expect("batch: the Library's size", s.resolution, "720")
-expect("batch: its encoder (fast: nothing)", s.encode, nil)
+expect("batch highest: the clip's own size (Custom's 720 not taken)", s.resolution, nil)
+expect("batch highest: the encoder's quality mode", s.encode, "quality")
 expect("batch highest: the full denoise over the recipe's light", s.temporal_denoise, "full")
 expect("batch highest: Lanczos", s.engine_interpolation, "lanczos")
 requests.req.export = nil
@@ -255,10 +284,24 @@ messages["export-batch"]("req")
 s = sent()
 expect("batch without settings: as before", s.resolution == nil and s.encode == nil and s.interpolation == nil, true)
 expect("batch without settings: the recipe's light", s.temporal_denoise, "light")
-requests.photo = { id = 3, clip = "/clips/c.MP4", t = 4.5, reply = "workspace", view = {}, export = { size = "1080", quality = "quickest" } }
+-- Balanced from the Library: its size from the clip's as the request says
+requests.req.export = { quality = "balanced" }
+requests.req.width, requests.req.height = 5312, 2988
+requests.req.view = { denoise = true, temporal_denoise = "light", level = "strong", lens = "stabilized" }
+messages["export-batch"]("req")
+expect("batch balanced: 4K (2090 of the clip's 2988 lines)", sent().resolution, "2160")
+requests.req.width, requests.req.height = nil, nil
+messages["export-batch"]("req")
+expect("batch balanced, size unknown: the clip's own", sent().resolution, nil)
+requests.req.export, requests.req.view = nil, { denoise = true, temporal_denoise = "light" }
+requests.photo = { id = 3, clip = "/clips/c.MP4", t = 4.5, reply = "workspace", view = {}, export = { size = "1080", quality = "displayed", radius = "0" } }
 messages["photo-at"]("photo")
 s = sent()
 expect("photo-at: the Library's size", s.resolution, "1080")
+expect("photo-at Custom: not cleaned up", s.still_radius, 0)
+requests.photo.export = { size = "1080", quality = "quickest" }
+messages["photo-at"]("photo")
+s = sent()
 expect("photo-at quickest: not cleaned up", s.still_radius, 0)
 requests.photo.export = nil
 messages["photo-at"]("photo")
