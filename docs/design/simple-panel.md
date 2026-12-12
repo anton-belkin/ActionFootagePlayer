@@ -379,7 +379,21 @@ Only what the player already does, put in new places, with the prototype's Engli
      gyro and the motion measured from the picture (the clip with gyro plays with it).
    - Out of the panel (the features stay): Auto save, Sideways jerks (Ctrl+j). A moment's "Settings of its own"
      moved to This clip, under the moment that plays.
-   - 360° clips: the Simple panel has no 360 rows yet (Reframe, Advanced 360° stabilization): later.
+   - 360° clips: in part 6.
+6. **360° clips** (on the fix round). A clip the view360 plugin shows as a sphere:
+   - No Under water? question (360 under water isn't supported). Input data: the lens is the camera's own,
+     stitched here; the motion is the gyro in its frames (or none, for a clip stitched elsewhere); no Orientation.
+   - **Stabilization** says what the view follows: Way · Camera · North · World (`view360-heading`), the ones the
+     clip lacks greyed out (no GPS: the way, north), held while a take records or the recording plays. It has no
+     switch and no Advanced panel: view360 always follows something, and Advanced 360° stabilization is for later.
+   - **360° view** in place of Lens & frame: its switch is the view on or off (off: the sphere unrolled flat);
+     Projection (Auto, Rectilinear, Stereographic, Little planet), Field of view (20–300°), Look ahead again.
+   - Its Advanced panel is **Reframe**: the Horizon (−45…45°) and the card Record a flat video (Record / Stop,
+     the takes, Undo the last take, Clear the recording, Play the recording, Smooth the turns, Level the horizon,
+     Hold on what's in the middle, Frame 16:9 · 9:16 · 1:1). The file comes from Export…, which has 360° video and
+     Flat.
+   - **Denoise** says "Not for 360° clips yet", without a switch: the clean still frame isn't made for the sphere.
+   - Left out of Reframe: the flat video's Size (1080p, 4K) stays as last set, in the expert settings' 360° tab.
 
 Not in the player, left out until Anton decides (2026-12-11): the clip's comment; choosing the gyro or the picture
 for a clip that has both; a JPEG still on the Mac and "Most devices"; the export's Balanced (size by the detail

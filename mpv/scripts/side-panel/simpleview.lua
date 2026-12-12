@@ -39,6 +39,15 @@ local ADVANCED = { color = { "Advanced colour settings", "output" }, stab = { "A
                    lens = { "Advanced lens & frame settings", "transform" }, dn = { "Advanced denoise settings", "quality" },
                    tele = { "Advanced telemetry settings", "telemetry" } }
 for a, adv in pairs(ADVANCED) do M.TITLES["adv:" .. a] = adv[1] end
+-- A 360° clip's 360° view: its Advanced panel is Reframe (the flat video recorded from the view); its stabilization
+-- has none
+M.TITLES.reframe = "Reframe"
+-- What a 360° view follows (view360's heading modes), as the prototype says them
+local FOLLOWS = { { "travel", "Way", "Along the way you move: the GPS course, the camera's turns tied to it. Standing, the way it went is held" },
+                  { "camera", "Camera", "Where the camera points, smoothed over a few seconds" },
+                  { "north", "North", "True north, from the GPS track" },
+                  { "world", "World", "Where the camera looked at the start, held in the real world: the gyro's drift taken out by GPS" } }
+local PROJ360 = { { "auto", "Auto" }, { "rectilinear", "Rectilinear" }, { "stereographic", "Stereographic" }, { "planet", "Little planet" } }
 
 function M.new(env)
     -- tour_hl: what the tour outlines (tour.lua): "master", "row:<aspect>", "rows", "quality", "keep"
@@ -140,7 +149,18 @@ function M.new(env)
             -- shown, where there's some, or switched on for this clip (then "on, but none": yellow)
             tele = t.visible == true and (t.available == true or t.asked == true),
         }
-        return f, { g = g, d = d, t = t, c = c, uw = uw, ws = here and ws or {} }
+        -- A 360° clip (the view360 plugin shows it): no water question (not supported under water), its lens the
+        -- camera's own, its motion in its frames (a 360 camera's own file); the 360° view on or off; its stabilization
+        -- always follows something (there's no off), and the still frame's denoise doesn't apply to it
+        local v360 = st("view360")
+        if v360.available == true then
+            f.is360, f.stamped = true, v360.stamped == true
+            f.answer, f.own, f.folder, f.plays_flat, f.water = "no", "no", nil, nil, nil
+            f.lens, f.zoom_varies, f.in_camera, f.measured = true, false, nil, false
+            f.gyro, f.turn = f.stamped, f.stamped
+            f.on.lens, f.on.stab, f.on.dn = v360.active == true, true, false
+        end
+        return f, { g = g, d = d, t = t, c = c, uw = uw, ws = here and ws or {}, v = v360 }
     end
 
     local function lamp(u, cx, cy, kind)
@@ -275,7 +295,7 @@ function M.new(env)
             mp.commandv("script-message-to", "workspace", "input-keep", "underwater", value)
         end
     end
-    local function asked(f) return not f.project and f.own == nil and f.folder == nil end
+    local function asked(f) return not f.is360 and not f.project and f.own == nil and f.folder == nil end
     local function water_card(u, x, w, y, f)
         local s = u.s
         local top = y
@@ -337,7 +357,7 @@ function M.new(env)
         local ix, iw = x + 13 * s, w - 13 * s
         local function to(view) return function() v.go(view) end end
         -- Under water, once answered (the question asks it above till then)
-        if not asked(f) and not f.project then
+        if not asked(f) and not f.project and not f.is360 then
             local a = f.own or f.folder
             local what = a == "auto" and ("Auto, " .. (model.flat(f) and "yes" or "no")) or a
             y = input_line(u, ix, iw, y, "water", "✓", "Under water: " .. what .. (f.own == nil and ", the folder's answer" or ""), { "Change", to("inwater") })
@@ -352,7 +372,13 @@ function M.new(env)
         end
         -- The lens
         local g = raw.g
-        if f.zoom_varies then
+        if f.is360 then
+            -- A 360 camera's own: its lenses, stitched here; its motion in each frame
+            local rig = type(g.rig360) == "table" and g.rig360 or {}
+            local cam = ((rig.brand or "") .. " " .. (rig.model or "")):gsub("^%s+", ""):gsub("%s+$", "")
+            y = input_line(u, ix, iw, y, "lens", "✓", "Lens: " .. (cam ~= "" and (cam .. ", stitched here") or "the camera's own"))
+            y = input_line(u, ix, iw, y, "motion", f.stamped and "✓" or "–", f.stamped and "Motion: the camera's gyro" or "Motion: none in the frames")
+        elseif f.zoom_varies then
             y = input_line(u, ix, iw, y, "lens", "!", "Lens: changes as it goes, not supported yet")
             y = u:caption(ix + 18 * s, iw - 18 * s, y, "Next dive: HyperSmooth On instead of AutoBoost, RockSteady instead of RockSteady+")
         elseif f.lens then
@@ -364,7 +390,9 @@ function M.new(env)
             y = u:button(ix + 18 * s, iw - 18 * s, y, "simple:lens", "Find the lens…", to("inlens"), { primary = true })
         end
         -- The motion
-        if f.measured then
+        if f.is360 then
+            -- (above, with the lens)
+        elseif f.measured then
             y = input_line(u, ix, iw, y, "motion", "✓", "Motion: measured from the picture", { "Change", to("inmotion") })
         elseif f.gyro then
             y = input_line(u, ix, iw, y, "motion", bad.motion and "!" or "✓",
@@ -379,7 +407,7 @@ function M.new(env)
             if not f.lens then y = u:caption(ix + 18 * s, iw - 18 * s, y - 4 * s, "Waits for the lens") end
         end
         -- How the camera was held
-        if not f.project then
+        if not f.project and not f.is360 then
             local turn = tonumber(g.rotation) or 0
             y = input_line(u, ix, iw, y, "turn", turn == 0 and "dim" or "✓", "Orientation: " .. (TURNS[turn] or (turn .. "°")), { "Change", to("inturn") })
         end
@@ -403,6 +431,7 @@ function M.new(env)
 
     -- Each aspect: its switch's command, given whether it's on
     local function toggle(a, f, raw)
+        if a == "lens" and f.is360 then return "script-message-to view360 view360 toggle" end
         if a == "color" then
             -- Log: the conversion off and on, the look and the screen's HDR kept (dlogm's color)
             if f.log then return "script-message-to dlogm color " .. (f.on.color and "off" or "on") end
@@ -439,6 +468,15 @@ function M.new(env)
         -- The projection it's straightened into, the chromatic aberration (under water: above it there's none) and
         -- the frame's shape
         lens = function(raw, f)
+            if f.is360 then
+                -- The projection, the field of view, the takes recorded
+                local p = raw.v.projection
+                for _, r in ipairs(PROJ360) do if r[1] == p then p = r[2] end end
+                local r = type(raw.v.recording) == "table" and raw.v.recording or {}
+                local n = tonumber(r.parts) or 0
+                return string.format("%s · %.0f°", tostring(p or "Auto"), tonumber(raw.v.fov) or 100)
+                    .. (n > 0 and string.format(" · %d take%s recorded", n, n == 1 and "" or "s") or "")
+            end
             local kind = "Straightened"
             if env.lens_rows and raw.g.available == true then
                 local rows, chosen = env.lens_rows(raw.g)
@@ -449,7 +487,15 @@ function M.new(env)
             end
             return kind .. frame_of(raw.g)
         end,
-        stab = function(raw) return (raw.g.view == "wide" and "Wide" or "Crop") .. " · " .. (LEVELS[raw.g.level] or "Medium") end,
+        stab = function(raw, f)
+            if f.is360 then
+                for _, h in ipairs(FOLLOWS) do
+                    if h[1] == raw.v.heading then return "Follows the " .. h[2]:lower() .. " · horizon level" end
+                end
+                return "Horizon level"
+            end
+            return (raw.g.view == "wide" and "Wide" or "Crop") .. " · " .. (LEVELS[raw.g.level] or "Medium")
+        end,
         dn = function(raw) return raw.g.denoise_strong and "Cleaned · strong" or "Cleaned" end,
         tele = function(raw, f)
             local shown = type(raw.t.shown) == "table" and raw.t.shown or {}
@@ -476,6 +522,55 @@ function M.new(env)
             else
                 y = u:caption(x, w, y, "As the camera recorded it")
             end
+        elseif a == "lens" and f.is360 then
+            -- The 360° view: the projection (two rows of two), the field of view, looking ahead again
+            local vv = raw.v
+            u:text(x, y + 9 * s, "Projection", { size = 12, color = C.label })
+            y = y + 20 * s
+            for row = 0, 1 do
+                local opts, at = {}, nil
+                for i = 1, 2 do
+                    local p = PROJ360[row * 2 + i]
+                    opts[i] = { p[2], "script-message-to view360 view360-projection " .. p[1] }
+                    if vv.projection == p[1] then at = i end
+                end
+                y = u:segmented(x, w, y, "simple:p360:" .. row, opts, at, off) + 2 * s
+            end
+            local fmin, fmax, fov = tonumber(vv.fov_min) or 20, tonumber(vv.fov_max) or 300, tonumber(vv.fov) or 100
+            u:text(x, y + 9 * s, "Field of view", { size = 12, color = C.label })
+            u:text(x + w, y + 9 * s, string.format("%.0f°", fov), { size = 12, color = C.dim, align = 6 })
+            y = u:slider(x, w, y + 20 * s, "simple:fov", math.log(fov / fmin) / math.log(fmax / fmin), function(p)
+                mp.commandv("script-message-to", "view360", "view360-set", "fov", string.format("%.2f", fmin * (fmax / fmin) ^ p))
+            end, "Closer", "Wider", off)
+            y = u:caption(x, w, y, "Drag the video to look around, scroll to zoom")
+            y = link(u, x, y - 4 * s, "simple:look-ahead", "Look ahead again", "script-message-to view360 view360-reset")
+        elseif a == "stab" and f.is360 then
+            -- What the view follows; the modes this clip lacks (no GPS: the way, north) greyed out. A take recording or
+            -- the recording playing holds it
+            local vv = raw.v
+            local modes = type(vv.modes) == "table" and vv.modes or nil
+            local r = type(vv.recording) == "table" and vv.recording or {}
+            local locked = r.taking == true or r.playing == true
+            local opts, at = {}, nil
+            for i, h in ipairs(FOLLOWS) do
+                local has = h[1] == "camera" or h[1] == "world" or (modes and type(modes[h[1]]) == "table" and modes[h[1]].available == true)
+                opts[i] = { h[2], "script-message-to view360 view360-heading " .. h[1], not has }
+                if vv.heading == h[1] then at = i end
+            end
+            y = u:segmented(x, w, y, "simple:follows", opts, at, off or not f.stamped or locked)
+            local note = "Only your head turns: this clip has no motion data in its frames"
+            if f.stamped then
+                for _, h in ipairs(FOLLOWS) do if h[1] == vv.heading then note = h[3] end end
+                -- The world held by GPS only where there's some: else the gyro's drift turns it slowly
+                local wm = modes and type(modes.world) == "table" and modes.world or {}
+                if vv.heading == "world" and not wm.held_by then
+                    note = "Where the camera looked at the start: it turns slowly with the gyro's drift (no GPS to hold it)"
+                end
+                if locked then note = (r.taking and "Recording" or "Playing the recording") .. ": it keeps what it follows" end
+                local m = modes and modes[vv.heading]
+                if type(m) == "table" and m.available ~= true and m.why then note = tostring(m.why) end
+            end
+            y = u:caption(x, w, y, note)
         elseif a == "lens" then
             -- The projection the lens is corrected into (Linear, the fisheyes; over a Gyroflow project its own first)
             if env.lens_rows and raw.g.available == true then
@@ -536,6 +631,8 @@ function M.new(env)
             if not any then
                 y = u:caption(x, w, y, f.telemetry and "Nothing more to pick in this clip" or "None in this file")
             end
+        elseif a == "dn" and f.is360 then
+            y = u:caption(x, w, y, "The clean still frame isn't made for 360° clips yet")
         elseif a == "dn" then
             if f.iso then
                 local m = math.floor(f.iso.at / 60)
@@ -546,7 +643,12 @@ function M.new(env)
         end
         -- The block's Advanced panel (not inside it, where the block is shown open)
         local adv = ADVANCED[a]
-        if adv and v.top() == "home" then
+        if f.is360 and (a == "stab" or a == "lens") then
+            -- 360: Reframe under the 360° view; nothing under the stabilization (Advanced 360° stabilization: later)
+            if a == "lens" and v.top() == "home" then
+                y = link(u, x, y + 2 * s, "simple:reframe", "Reframe: record a flat video ›", function() v.go("reframe") end)
+            end
+        elseif adv and v.top() == "home" then
             y = link(u, x, y + 2 * s, "simple:adv:" .. a, adv[1] .. " ›", function() v.go("adv:" .. a) end)
         end
         return y
@@ -561,7 +663,7 @@ function M.new(env)
         local open_ = v.open_row == a
         if u:hovered(id) then u:box(x - 6 * s, y, w - 40 * s, h, 6, C.card) end
         lamp(u, x + 5 * s, y + 14 * s, l.lamp ~= "" and l.lamp or "off")
-        u:text(x + 18 * s, y + 14 * s, model.NAMES[a], { size = 13, bold = true })
+        u:text(x + 18 * s, y + 14 * s, (f.is360 and a == "lens") and "360° view" or model.NAMES[a], { size = 13, bold = true })
         -- A chevron after the names, one column for the five: the block opens (Anton 2026-12-10: nothing said so)
         local names_w = 0
         for _, n in pairs(model.NAMES) do names_w = math.max(names_w, ui.text_width(n, 13, s, true)) end
@@ -570,7 +672,14 @@ function M.new(env)
         while #text > 4 and ui.text_width(text, 11, s) > w - 80 * s do text = text:sub(1, -6) .. "…" end
         u:text(x + 18 * s, y + 31 * s, text, { size = 11, color = l.lamp == "warn" and M.LAMP.warn or C.dim })
         u:hit(x - 6 * s, y, w - 40 * s, h, id, function() v.open_row = (not open_) and a or nil end)
-        -- The switch, never locked; dimmed while Enhancements is off
+        -- The switch, never locked; dimmed while Enhancements is off. A 360° clip's stabilization and denoise have
+        -- none: view360 always follows something, and the still frame isn't made for the sphere
+        y = y + h
+        if f.is360 and (a == "stab" or a == "dn") then
+            if open_ then y = inside(u, x + 18 * s, w - 18 * s, y, a, f, raw) + 4 * s end
+            return y
+        end
+        y = y - h
         local tw, th = 32 * s, 18 * s
         local tx, cy = x + w - tw, y + 14 * s
         local on = f.on[a] == true
@@ -657,7 +766,9 @@ function M.new(env)
             y = block(u, x, w, y, a, f, raw)
             v.at["row:" .. a] = { x = x, y = top }
             -- Back from its Advanced panel: the block flies down to its place
-            if v.anim and v.anim.from == "adv:" .. a and v.at.adv then shared = { j0, #u.events, 0, v.at.adv - top } end
+            if v.anim and (v.anim.from == "adv:" .. a or (a == "lens" and v.anim.from == "reframe")) and v.at.adv then
+                shared = { j0, #u.events, 0, v.at.adv - top }
+            end
             if v.tour_hl == "row:" .. a then outline(u, x, w, top, y) end
         end
         if v.tour_hl == "rows" then outline(u, x, w, rows_top, y) end
@@ -726,7 +837,7 @@ function M.new(env)
     -- An Advanced panel's settings under its block, or Custom quality's (simpleadv.lua)
     local function adv_draw(u, x, w, y, what, f)
         return require('simpleadv').draw(u, x, w, y, what, {
-            state = env.state, facts = f, go = function(view) v.go(view) end,
+            state = env.state, facts = f, go = function(view) v.go(view) end, tick = env.tick,
             look_title = env.look_title or function(_, l) return l end,
             subtitles = env.subtitles or function(_, _, _, _, yy) return yy end })
     end
@@ -746,7 +857,7 @@ function M.new(env)
                 if sh and from and v.anim and v.anim.from == "home" then return y, { sh[1], sh[2], from.x - sh[3], from.y - sh[4] } end
                 return y
             end
-            local a = top:match("^adv:(.+)$")
+            local a = top:match("^adv:(.+)$") or (top == "reframe" and "lens")
             if a and ADVANCED[a] then
                 -- The block as on Home, open; then only its further settings (simpleadv.lua)
                 local saved = v.open_row
@@ -757,7 +868,7 @@ function M.new(env)
                 v.at.adv = yb
                 local from = v.at["row:" .. a]
                 local shared = (from and v.anim and v.anim.from == "home") and { j0, #u.events, 0, from.y - yb } or nil
-                return adv_draw(u, x, w, y + 4 * s_, a, f), shared
+                return adv_draw(u, x, w, y + 4 * s_, top == "reframe" and "reframe" or a, f), shared
             end
             if top == "quality" then
                 local j0, yq = #u.events + 1, y

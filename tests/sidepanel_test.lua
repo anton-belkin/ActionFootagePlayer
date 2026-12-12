@@ -730,6 +730,60 @@ click("adv:q-ca")
 expect("quality: disallowing CA removal", last_ran(), "script-message-to gyroflow quality chromatic_skip yes")
 click("simple:back")
 redraw()
+-- A 360° clip (the view360 plugin shows it): no water question; the lens and the motion are the camera's own, no
+-- Orientation; the 360° view (projection, field of view, Reframe) and what the stabilization follows; no switch on
+-- the stabilization and the denoise
+do
+    local was_v, was_g = mp.get_property_native("user-data/view360"), mp.get_property_native("user-data/gyroflow")
+    local g360 = {}
+    for k, val in pairs(was_g or {}) do g360[k] = val end
+    g360.rig360 = { brand = "Insta360", model = "X5" }
+    mp.set_property_native("user-data/gyroflow", g360)
+    mp.set_property_native("user-data/view360", { available = true, stamped = true, active = true, heading = "camera", projection = "auto",
+        fov = 100, fov_min = 20, fov_max = 300, roll = 0,
+        modes = { travel = { available = false, why = "no GPS in this clip" }, north = { available = false }, camera = { available = true }, world = { available = true } },
+        recording = { can = true, parts = 2, spans = { { 1, 3 }, { 5, 8 } }, undo = 1, frame = "16:9", follows = "camera",
+                      tidy = { turns = "medium", level = true, picture = false } } })
+    redraw()
+    -- (a 360° clip opens the expert settings' 360° tab; Simple again)
+    if find("rail:simple") and not find("simple:master") then click("rail:simple"); redraw() end
+    local function drawn(text) for _, e in ipairs(panel.events) do if e:find(text, 1, true) then return true end end return false end
+    expect("360: no water question", find("simple:water:1"), nil)
+    if not find("simple:in:lens") and not drawn("Lens: Insta360 X5") then click("simple:input"); redraw() end
+    expect("360: Input data, the camera's lens and gyro", drawn("Lens: Insta360 X5, stitched here") and drawn("Motion: the camera's gyro"), true)
+    expect("360: no Orientation", drawn("Orientation:"), false)
+    expect("360: the 360° view block", drawn("360° view") and drawn("Auto · 100°"), true)
+    expect("360: no switch on the stabilization or the denoise", find("simple:on:stab") == nil and find("simple:on:dn") == nil and find("simple:on:lens") ~= nil, true)
+    click("simple:on:lens")
+    expect("360: the view's switch", last_ran(), "script-message-to view360 view360 toggle")
+    -- (the row left open before stays open: Stabilization)
+    local stab_was_open = find("simple:follows:4") ~= nil
+    if not stab_was_open then click("simple:row:stab"); redraw() end
+    expect("360: Follows, the way and north greyed out without GPS", find("simple:follows:4") ~= nil and find("simple:follows:1") == nil and find("simple:follows:3") == nil, true)
+    click("simple:follows:4")
+    expect("360: follows the world", last_ran(), "script-message-to view360 view360-heading world")
+    expect("360: no Advanced under the stabilization", find("simple:adv:stab"), nil)
+    click("simple:row:lens")
+    redraw()
+    click("simple:p360:1:2")
+    expect("360: Little planet", last_ran(), "script-message-to view360 view360-projection planet")
+    click("simple:look-ahead")
+    expect("360: Look ahead again", last_ran(), "script-message-to view360 view360-reset")
+    click("simple:reframe")
+    redraw()
+    expect("360: Reframe, the recording's card", find("adv:record") ~= nil and find("adv:undo") ~= nil and find("adv:rec-hold") ~= nil, true)
+    click("adv:rec-frame:2")
+    expect("360: the frame 9:16", last_ran(), "script-message-to view360 view360-frame 9:16")
+    click("adv:record")
+    expect("360: Record", last_ran(), "script-message-to view360 view360-record start")
+    click("simple:back")
+    redraw()
+    -- (as it was: Stabilization open)
+    if stab_was_open then click("simple:row:stab") else click("simple:row:lens") end
+    mp.set_property_native("user-data/view360", was_v)
+    mp.set_property_native("user-data/gyroflow", was_g)
+    redraw()
+end
 -- Save photo…: its own panel; Live picked, the photo saved, Home again
 click("simple:photo")
 redraw()

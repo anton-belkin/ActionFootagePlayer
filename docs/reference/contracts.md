@@ -523,18 +523,18 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | side_panel | `welcome` | `mpv/scripts/side-panel/welcome.lua` | — |
 | view360 | `gesture` | `mpv/scripts/gyroflow/gestures.lua` | — |
 | view360 | `notify-answer` | `mpv/scripts/side-panel/notify_client.lua` | — |
-| view360 | `view360` | `mpv/scripts/view360/main.lua` | — |
-| view360 | `view360-clear` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/main.lua` |
-| view360 | `view360-frame` | `mpv/scripts/view360/main.lua` | — |
-| view360 | `view360-heading` | `mpv/scripts/view360/main.lua` | `tests/sidepanel_test.lua` |
-| view360 | `view360-play-recording` | `mpv/scripts/view360/main.lua` | — |
-| view360 | `view360-projection` | `mpv/scripts/view360/main.lua` | — |
-| view360 | `view360-record` | `mpv/scripts/view360/main.lua` | — |
-| view360 | `view360-reset` | `mpv/scripts/view360/main.lua` | — |
-| view360 | `view360-set` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/main.lua` |
+| view360 | `view360` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/simpleview.lua`, `tests/sidepanel_test.lua` |
+| view360 | `view360-clear` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleadv.lua` |
+| view360 | `view360-frame` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/simpleadv.lua`, `tests/sidepanel_test.lua` |
+| view360 | `view360-heading` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/simpleview.lua`, `tests/sidepanel_test.lua` |
+| view360 | `view360-play-recording` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/simpleadv.lua` |
+| view360 | `view360-projection` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/simpleview.lua`, `tests/sidepanel_test.lua` |
+| view360 | `view360-record` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/simpleadv.lua`, `tests/sidepanel_test.lua` |
+| view360 | `view360-reset` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/simpleview.lua`, `tests/sidepanel_test.lua` |
+| view360 | `view360-set` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleadv.lua`, `mpv/scripts/side-panel/simpleview.lua` |
 | view360 | `view360-size` | `mpv/scripts/view360/main.lua` | — |
-| view360 | `view360-tidy` | `mpv/scripts/view360/main.lua` | — |
-| view360 | `view360-undo` | `mpv/scripts/view360/main.lua` | — |
+| view360 | `view360-tidy` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/simpleadv.lua` |
+| view360 | `view360-undo` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/simpleadv.lua` |
 | workspace | `autoplay` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleclip.lua` |
 | workspace | `catalog-note` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/gyroflow/export.lua`, `mpv/scripts/gyroflow/gyroflowapp.lua`, `mpv/scripts/gyroflow/measure.lua`, `mpv/scripts/highlights/main.lua` and 1 more |
 | workspace | `changes-defaults` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/simpleview.lua`, `tests/sidepanel_test.lua` |
