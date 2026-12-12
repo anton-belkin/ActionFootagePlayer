@@ -4,7 +4,7 @@
 --            enlarged (gyroflow-export --resolution)
 --   encode   fast (the default: the encoder's real-time mode, the source's bit rate for the size) or quality (its
 --            quality mode, half as much bit rate again) (gyroflow-export --encode)
---   quality  displayed ("Custom", the default: the picture-quality settings this computer plays with, Performance &
+--   quality  displayed ("Custom", the first: the picture-quality settings this computer plays with, Performance &
 --            Quality's, as every export took them so far, each part changed on its own below), quickest (each of them
 --            at its lightest), balanced (each at its best but the encoder's real-time mode, at the smallest size that
 --            keeps all the picture shows) or highest (each at its best, the clip's own size)
@@ -14,7 +14,9 @@
 --   edges    displayed, sphere (the trail), smooth (the frame's edge spread out), off (a plain colour)
 --   chromatic yes (the colour fringes taken out where the clip says so), no (left as recorded)
 -- A photo: size, quality and its parts, the same names; it has no encoder to choose.
--- The defaults are what was exported before these settings existed: nothing changes for who doesn't touch them.
+-- Each setting's first choice is what was exported before these settings existed: a request without it (the Library's
+-- renders as they were made) gets that. Where the player starts is registry.json's default where it has one: Quality
+-- Balanced (gyroflow.conf's export_quality, photo_quality; M.START).
 -- Plain Lua, no mpv (registry.lua on package.path): tests/exportsettings_test.lua
 
 local M = {}
@@ -22,11 +24,12 @@ local M = {}
 -- Each setting's choices, in order: { value, label, note }, the first its default; the settings each kind of file has.
 -- registry.json's (the workspace plugin's, beside this one), which the Library's Share dialog and its recipe read too
 local reg = require 'registry'
-M.CHOICES, M.DEFAULT = {}, {}
+M.CHOICES, M.DEFAULT, M.START = {}, {}, {}
 for _, s in ipairs(reg.export.settings) do
     M.CHOICES[s.key] = {}
     for _, c in ipairs(s.choices) do table.insert(M.CHOICES[s.key], { c.value, c.label, c.note }) end
     M.DEFAULT[s.key] = s.choices[1].value
+    M.START[s.key] = s.default or s.choices[1].value
 end
 M.KEYS = reg.export.kinds
 M.CUSTOM = {}

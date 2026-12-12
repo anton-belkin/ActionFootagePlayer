@@ -15,6 +15,11 @@ parts:
   keep their hash). The presets have their own size and encoder: Quickest and Highest the clip's own size, Quickest
   the real-time encoder, Highest the quality mode; **Balanced** Highest's picture settings with the real-time
   encoder, at the smallest size that keeps every line the picture shows (below).
+- **Balanced is where it starts** (Anton, 2026-12-12, as in the design): registry.json's `"default": "balanced"` on
+  Quality, gyroflow.conf's `export_quality` and `photo_quality`, the Library's Share. Custom stays the first choice:
+  what was rendered before, what a request or recipe without a quality means, left out of the recipe's hash. So the
+  Library's renders made before keep their hash under Custom, and Share at Balanced asks for new ones, once
+  (accepted). A quality kept in gyroflow.conf or in Share's memory stays as it was chosen.
 - **Custom's parts** (registry.json `custom: true`): Size, Encoding, and new: a video's Temporal denoise (Off, Light,
   Full), a photo's clean-up from the frames around it (Off, 3, 7 each side), Edge fill (Trail, Edge spread, Colour)
   and Allow chromatic aberration removal. Each new one starts at "as it plays" (`displayed`; for the fringes `yes`),

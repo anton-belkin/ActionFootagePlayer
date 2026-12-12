@@ -56,6 +56,10 @@ pub struct ExportSetting {
     /// A part of Quality's Custom (the quality "displayed"): taken only with it
     #[serde(default)]
     pub custom: bool,
+    /// Where the player's options and Share start, where it isn't the first choice (Quality: Balanced). The first
+    /// stays what was rendered before: a recipe leaves it out
+    #[serde(default)]
+    pub default: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

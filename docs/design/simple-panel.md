@@ -401,7 +401,8 @@ Only what the player already does, put in new places, with the prototype's Engli
      size and why ("1080p: the picture shows about 1510 of the clip's 2160 lines after the stabilization's crop: the
      smallest size that keeps it all"). Custom… is a card starting as this computer plays (Quality Balanced, say):
      Size, the frames a photo is cleaned up from or a video's Temporal denoise, Edge fill, Allow chromatic aberration
-     removal, a video's Encoding. The model: [export-settings.md](export-settings.md).
+     removal, a video's Encoding. Balanced is where both start (Anton's decision on #394). The model:
+     [export-settings.md](export-settings.md).
    - **Save photo's Compatibility** is shown for Still too: Apple (HEIC with a gain map; Live Photo) · Android,
      Windows (Ultra HDR JPEG; Motion Photo) · Most devices (Ultra HDR JPEG; no live photo plays on both: Live struck
      out, Save off, said in amber). `photo-system` message, `photo_system` in gyroflow.conf. gyroflow-export already

@@ -23,7 +23,7 @@
       { "key": "encode", "flag": "--encode", "custom": true, "choices": [
         { "value": "fast", "label": "Fast", "note": "the encoder's real-time mode, the source's bit rate" },
         { "value": "quality", "label": "Quality", "note": "the encoder's quality mode, 1.5× the bit rate" } ] },
-      { "key": "quality", "choices": [
+      { "key": "quality", "default": "balanced", "choices": [
         { "value": "displayed", "label": "Custom", "note": "Starts as this computer plays it (Performance & Quality's temporal denoise and edges); each part can be set below" },
         { "value": "quickest", "label": "Quickest", "note": "The clip's own size, each at its lightest: no temporal denoise, the frame's edge spread out, fringes left, bilinear, the encoder's real-time mode" },
         { "value": "balanced", "label": "Balanced", "note": "The smallest size that keeps all the picture shows, each at its best but the encoder's real-time mode; photos cleaned up from 7 frames each side" },
@@ -47,6 +47,7 @@
         { "value": "yes", "label": "Allowed", "note": "the colour fringes taken out where the clip says so" },
         { "value": "no", "label": "Not allowed", "note": "the colour fringes left as recorded" } ] }
     ],
+    "default_about": "default: where the player's options and the Library's Share start, where it isn't the first choice. The first stays what was rendered before (a request or recipe without the setting): Custom, as this computer plays",
     "custom_about": "custom: a part of Quality's Custom (the quality \"displayed\"): taken only with it, and its first value is as this computer plays (so a render with the defaults keeps its hash)",
     "kinds": { "video": ["size", "encode", "quality", "denoise", "edges", "chromatic"], "photo": ["size", "quality", "radius", "edges", "chromatic"] },
     "photo_radius_max": 7

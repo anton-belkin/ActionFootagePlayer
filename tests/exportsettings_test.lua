@@ -35,6 +35,10 @@ expect("a stale value: its default", es.normalize({ size = "8K", quality = "best
 expect("…the other kept", es.normalize({ size = "720", quality = "best" }, "video").size, "720")
 expect("defaults are default", es.is_default({}, "video"), true)
 expect("…a size isn't", es.is_default({ size = "1080" }, "video"), false)
+-- Where the player starts: Balanced (registry.json's default); a request without a quality is the render as made before
+expect("the player starts at Balanced", es.START.quality, "balanced")
+expect("…a request without one is Custom", es.normalize({}, "video").quality, "displayed")
+expect("…the other settings start at their first", es.START.size, "original")
 
 -- The defaults change nothing: an export is what it was (exportsettings apply, on the settings JSON gyroflow-export takes)
 local base = { curve = "dlogm", edges = "sphere", denoise = true, temporal_denoise = "light", chromatic = true }

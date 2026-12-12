@@ -941,6 +941,13 @@ pub(crate) mod tests {
         let defaults = json!({ "video": { "size": "original", "encode": "fast", "quality": "displayed" }, "photo": { "size": "original", "quality": "displayed" } });
         assert_eq!(export_settings(&defaults, false), json!({}));
         assert_eq!(hash(&recipe_with(&ctx, &moment, hdr, &export_settings(&defaults, false))), base);
+        // Where Share and the player start (registry.json's default: Quality Balanced) is another render than the ones
+        // made before it was: those are re-rendered once, at Balanced
+        let start = crate::lists::get().export.settings.iter().find(|s| s.key == "quality").and_then(|s| s.default.clone());
+        assert_eq!(start.as_deref(), Some("balanced"));
+        let balanced = export_settings(&json!({ "video": { "quality": "balanced", "size": "original", "encode": "fast" } }), false);
+        assert_eq!(balanced, json!({ "quality": "balanced" }));
+        assert_ne!(hash(&recipe_with(&ctx, &moment, hdr, &balanced)), base);
         // Each other value is another render
         let mut seen = HashSet::from([base.clone()]);
         for (k, v) in [("size", "1080"), ("size", "720"), ("encode", "quality"), ("quality", "quickest"), ("quality", "balanced"), ("quality", "highest"),

@@ -21,18 +21,22 @@ const EXPORT_LABELS = { size: "Size", encode: "Encoding", quality: "Quality", de
 // "displayed"), so shown with it only; the renders' recipe leaves them out with another (renders.rs export_settings)
 const EXPORT_CUSTOM = new Set(window.AFP_LISTS.export.settings.filter((s) => s.custom).map((s) => s.key));
 const EXPORT_KEYS = window.AFP_LISTS.export.kinds;
+// Where Share starts (registry.json's default: Quality Balanced); the first choice stays the render as it was made
+// before, the one the views know of (shareDefault)
+const EXPORT_START = Object.fromEntries(window.AFP_LISTS.export.settings.map((s) => [s.key, s.default || s.choices[0].value]));
 function shareSettings() {
   const out = {};
   for (const kind of ["video", "photo"]) {
     out[kind] = {};
     for (const k of EXPORT_KEYS[kind]) {
-      const v = remembered("afl.share." + kind + "." + k, EXPORT_CHOICES[k][0][0]);
-      out[kind][k] = EXPORT_CHOICES[k].some((c) => c[0] === v) ? v : EXPORT_CHOICES[k][0][0];
+      const v = remembered("afl.share." + kind + "." + k, EXPORT_START[k]);
+      out[kind][k] = EXPORT_CHOICES[k].some((c) => c[0] === v) ? v : EXPORT_START[k];
     }
   }
   return out;
 }
-// Whether a kind's settings are the defaults: then the renders the views know of are the ones Share would use
+// Whether a kind's settings are the first choices (as rendered before): then the renders the views know of are the ones
+// Share would use
 function shareDefault(settings, kind) { return EXPORT_KEYS[kind].every((k) => settings[kind][k] === EXPORT_CHOICES[k][0][0]); }
 function shareSetting(kindKey, value) {
   const [kind, k] = String(kindKey).split(".");
