@@ -102,6 +102,11 @@ end
 
 -- Whether the aspect improves this clip: { need, why }
 function M.need(f, a)
+    -- A 360° clip: its view and its stabilization always do something; the still frame's denoise isn't for it
+    if f.is360 then
+        if a == "lens" or a == "stab" then return { need = true } end
+        if a == "dn" then return { need = false, why = "Not for 360° clips yet" } end
+    end
     local flat = M.flat(f)
     if a == "color" then
         if f.log then return { need = true } end
@@ -161,6 +166,8 @@ function M.light(f, a, doing)
     if f.master == false then return { lamp = n.need and "" or "nn", text = mode .. "Off with Enhancements" } end
     if a == "color" and f.mode and not on then return { lamp = n.need and "" or "nn", text = f.mode .. " · as recorded" } end
     if a == "tele" and not on then return { lamp = "", text = f.telemetry and "Off" or "Off · none in this file" } end
+    if f.is360 and a == "dn" then return { lamp = "nn", text = "Not for 360° clips yet" } end
+    if f.is360 and a == "lens" and not on then return { lamp = "", text = "Off: the sphere unrolled flat" } end
     if not on then return n.need and { lamp = "", text = "Off · as recorded" } or { lamp = "nn", text = "Not needed · " .. n.why } end
     if a == "color" and not M.works(f, a) then return { lamp = "warn", text = "Not working · pick the curve" } end
     -- Short enough for the row: Input data, just above, says what to do

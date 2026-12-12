@@ -223,7 +223,85 @@ local function quality(u, x, w, y, env)
                     "script-message-to gyroflow quality ask_when_slow " .. (g.ask_when_slow == false and "yes" or "no"))
 end
 
-local DRAW = { stab = stab, lens = lens, color = color, dn = dn, tele = tele, quality = quality }
+-- Reframe (a 360° clip's 360° view): the horizon, and the flat video recorded from the view as it plays (the view360
+-- plugin's recording, docs/design/360-reframe.md): Record / Stop, the takes, Undo and Clear, playing it, how it's tidied,
+-- its frame. The file itself comes from Export… on Home
+local CLEAR_SECONDS = 4
+local clear_asked = nil
+local function clock(t)
+    t = math.max(0, tonumber(t) or 0)
+    return string.format("%d:%02d", math.floor(t / 60), math.floor(t % 60))
+end
+local function reframe(u, x, w, y, env)
+    local s = u.s
+    local v = st(env, "view360")
+    local f = env.facts
+    local off = not f.master or not f.on.lens
+    local roll = tonumber(v.roll) or 0
+    y = kv(u, x, w, y + 6 * s, "Horizon", string.format("%.1f°", roll))
+    y = u:slider(x, w, y - 4 * s, "adv:roll", math.max(0, math.min(1, (roll + 45) / 90)), function(p)
+        mp.commandv("script-message-to", "view360", "view360-set", "roll", string.format("%.1f", p * 90 - 45))
+    end, "−45°", "45°", off)
+    y = u:caption(x, w, y + 2 * s, "Alt+drag or turning two fingers turns it too")
+
+    -- The card: Record a flat video
+    local r = type(v.recording) == "table" and v.recording or {}
+    local at = y + 8 * s
+    local ix, iw = x + 10 * s, w - 20 * s
+    y = u:heading(ix, iw, at + 8 * s, "Record a flat video")
+    y = u:caption(ix, iw, y - 4 * s, "Look around as it plays: your turns become the camera of a flat video. Pausing, seeking or the clip's end stop a take")
+    if r.taking then
+        y = u:button(ix, iw, y + 2 * s, "adv:record", "■  Stop · " .. clock(r.seconds), "script-message-to view360 view360-record stop", { primary = true })
+    else
+        y = u:button(ix, iw, y + 2 * s, "adv:record", "●  Record", "script-message-to view360 view360-record start",
+                     { primary = r.can == true and not off, disabled = r.can ~= true or off })
+    end
+    if r.can ~= true and r.why then y = u:caption(ix, iw, y, "Can't record here: " .. tostring(r.why), { color = AMBER }) end
+    local parts = tonumber(r.parts) or 0
+    if parts > 0 then
+        local spans = {}
+        for _, sp in ipairs(type(r.spans) == "table" and r.spans or {}) do spans[#spans + 1] = clock(sp[1]) .. "–" .. clock(sp[2]) end
+        local listed = #spans > 3 and (spans[1] .. ", " .. spans[2] .. " … " .. spans[#spans]) or table.concat(spans, ", ")
+        y = u:caption(ix, iw, y, string.format("Recorded %s · %d part%s", listed, parts, parts == 1 and "" or "s"), { color = C.text })
+        local half = (iw - 8 * s) / 2
+        local asking = clear_asked and mp.get_time() < clear_asked + CLEAR_SECONDS
+        u:button(ix, half, y, "adv:undo", "Undo the last take", "script-message-to view360 view360-undo", { disabled = (tonumber(r.undo) or 0) == 0 or r.taking })
+        y = u:button(ix + half + 8 * s, half, y, "adv:clear", asking and "Sure? Click again" or "Clear the recording", function()
+            if clear_asked and mp.get_time() < clear_asked + CLEAR_SECONDS then
+                clear_asked = nil
+                mp.commandv("script-message-to", "view360", "view360-clear")
+            else
+                clear_asked = mp.get_time()
+                if env.tick then env.tick(CLEAR_SECONDS + 0.05) end
+            end
+        end, { disabled = r.taking })
+        y = u:switch(ix, iw, y + 4 * s, "adv:rec-play", "Play the recording", r.playing == true, "script-message-to view360 view360-play-recording toggle", nil, r.taking)
+        local FOLLOWS = { travel = "the way", camera = "the camera", north = "north", world = "the world" }
+        y = u:caption(ix, iw, y - 2 * s, r.playing and "The recorded turns play; a drag takes the view back"
+            or ("Relative to what the view follows: " .. (FOLLOWS[r.follows or v.heading] or "the view")))
+        local tidy = type(r.tidy) == "table" and r.tidy or {}
+        local smooth = tidy.turns ~= nil and tidy.turns ~= "off"
+        y = u:switch(ix, iw, y, "adv:rec-smooth", "Smooth the turns", smooth, "script-message-to view360 view360-tidy turns toggle", nil, r.taking)
+        if smooth then
+            y = seg(u, ix, iw, y, "adv:rec-strength", { { "light", "Light" }, { "medium", "Medium" }, { "strong", "Strong" } }, tidy.turns,
+                    "script-message-to view360 view360-tidy turns ", r.taking) + 2 * s
+        end
+        y = u:switch(ix, iw, y, "adv:rec-level", "Level the horizon", tidy.level == true, "script-message-to view360 view360-tidy level toggle", nil, r.taking)
+        y = u:switch(ix, iw, y, "adv:rec-hold", "Hold on what's in the middle", tidy.picture == true, "script-message-to view360 view360-tidy picture toggle", nil, r.taking)
+        if r.measuring then
+            y = u:caption(ix, iw, y - 2 * s, string.format("Measuring… %d %%. The smoothed turns play meanwhile", tonumber(r.measuring) or 0))
+        elseif r.tidying then
+            y = u:caption(ix, iw, y - 2 * s, "Tidying the recording…")
+        end
+    end
+    y = kv(u, ix, iw, y + 4 * s, "Frame")
+    y = seg(u, ix, iw, y - 4 * s, "adv:rec-frame", { { "16:9", "16:9" }, { "9:16", "9:16" }, { "1:1", "1:1" } }, r.frame or "16:9",
+            "script-message-to view360 view360-frame ")
+    u:box(x, at, w, y - at + 8 * s, 8, C.card, { fill = false, border = 1 * s, border_color = C.line })
+    return u:caption(x, w, y + 16 * s, "To a file: Export… on Home makes the flat video, or the whole 360° sphere")
+end
+
+local DRAW = { stab = stab, lens = lens, color = color, dn = dn, tele = tele, quality = quality, reframe = reframe }
 function M.draw(u, x, w, y, what, env)
     local fn = DRAW[what]
     return fn and fn(u, x, w, y, env) or y
