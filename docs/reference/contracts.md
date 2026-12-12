@@ -529,10 +529,10 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | view360 | `view360-frame` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/simpleadv.lua`, `tests/sidepanel_test.lua` |
 | view360 | `view360-heading` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/simpleview.lua`, `tests/sidepanel_test.lua` |
 | view360 | `view360-play-recording` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/simpleadv.lua` |
-| view360 | `view360-projection` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/simpleview.lua`, `tests/sidepanel_test.lua` |
+| view360 | `view360-projection` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/simpleadv.lua`, `tests/sidepanel_test.lua` |
 | view360 | `view360-record` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/simpleadv.lua`, `tests/sidepanel_test.lua` |
 | view360 | `view360-reset` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/simpleview.lua`, `tests/sidepanel_test.lua` |
-| view360 | `view360-set` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleadv.lua`, `mpv/scripts/side-panel/simpleview.lua` |
+| view360 | `view360-set` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleadv.lua` |
 | view360 | `view360-size` | `mpv/scripts/view360/main.lua` | — |
 | view360 | `view360-tidy` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/simpleadv.lua` |
 | view360 | `view360-undo` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/simpleadv.lua` |

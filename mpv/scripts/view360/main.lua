@@ -44,7 +44,8 @@
 --   view360-play-recording [toggle|yes|no]  the view following the recording
 --   view360-undo                            the last take taken back (up to 20, for as long as the clip is open)
 --   view360-clear                           nothing recorded (the panel asks first)
---   view360-frame 16:9|9:16|1:1, view360-size 1080p|4K   the flat export's, kept with the recording
+--   view360-frame 16:9|9:16|1:1, view360-size 1080p|4K   the flat export's, kept with the recording (the size no
+--                                           longer used: the export's Quality sets it, 2026-12-12)
 --   view360-tidy turns off|light|medium|strong|toggle, view360-tidy level|picture yes|no|toggle   how the recording
 --                                           is tidied (smoothed, leveled, held on what's in the middle), kept with it:
 --                                           the preview and the export both. The hold is measured in the background

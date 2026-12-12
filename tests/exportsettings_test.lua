@@ -103,10 +103,13 @@ es.apply(a, { quality = "highest" }, "photo")
 expect("highest photo: 7 frames each side", a.still_radius, 7)
 
 -- What can't be had
-expect("360: its own size", es.unavailable("size", "360") ~= nil, true)
-expect("flat: its own size", es.unavailable("size", "flat") ~= nil, true)
-expect("an HDR export: any size", es.unavailable("size", "hdr"), nil)
-expect("360: nor its quality (its own renderer)", es.unavailable("quality", "360") ~= nil, true)
+expect("360: the Quality's size", es.unavailable("size", "360"), nil)
+expect("flat: the Quality's encoding", es.unavailable("encode", "flat"), nil)
+expect("360: the Quality itself", es.unavailable("quality", "360"), nil)
+expect("360: no temporal denoise (its own renderer)", es.unavailable("denoise", "360") ~= nil, true)
+expect("flat: no edge fill", es.unavailable("edges", "flat") ~= nil, true)
+expect("360: no chromatic aberration removal", es.unavailable("chromatic", "360") ~= nil, true)
+expect("an HDR export: denoise", es.unavailable("denoise", "hdr"), nil)
 expect("SDR: all", es.unavailable("encode", "sdr"), nil)
 
 -- Balanced: the smallest size keeping every line the picture shows

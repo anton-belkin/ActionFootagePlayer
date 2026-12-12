@@ -250,8 +250,9 @@ gyroflow-export --reframe recording --size 1920x1080 <clip>
 `--reframe recording` takes the recording and its tidying options from the clip's `.afp.json`, so the export and the
 preview are the same code and the same file. The `"t:yaw,…;…"` keyframes form stays for scripts.
 
-- **Frame and size:** from the tab. 16:9, 9:16 and 1:1, at 1080p or 4K: 1920×1080, 1080×1920, 1080×1080 or
-  3840×2160, 2160×3840, 2160×2160.
+- **Frame and size:** the frame from the tab (16:9, 9:16, 1:1), at 4K (3840×2160, 2160×3840, 2160×2160), its
+  short side at most the export's Quality size (since 2026-12-12: the tab's own 1080p/4K choice is gone; Balanced
+  makes 1080p).
 - **FOV:** the recorded one, measured across the picture's width as in the player. For 9:16 that is the width of a
   standing frame, so a recording made in a landscape window keeps its horizontal FOV and loses the top and bottom,
   as the outline showed while recording.

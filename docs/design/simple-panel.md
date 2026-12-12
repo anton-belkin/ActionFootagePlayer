@@ -393,7 +393,8 @@ Only what the player already does, put in new places, with the prototype's Engli
      Hold on what's in the middle, Frame 16:9 · 9:16 · 1:1). The file comes from Export…, which has 360° video and
      Flat.
    - **Denoise** says "Not for 360° clips yet", without a switch: the clean still frame isn't made for the sphere.
-   - Left out of Reframe: the flat video's Size (1080p, 4K) stays as last set, in the expert settings' 360° tab.
+   - Left out of Reframe: the flat video's Size (1080p, 4K) stays as last set, in the expert settings' 360° tab
+     (part 9: gone, the export's Quality sets it).
 
 - **Part 7: Save photo and Export as the prototype has them; the trackpad** (Anton, 2026-12-12: "the photo export
   isn't as designed, nor the video one; the trackpad stopped working in photo framing; the panel scrolls in jerks"):
@@ -438,6 +439,25 @@ Only what the player already does, put in new places, with the prototype's Engli
      script the mouse's position once per turn of its loop. Now the messages waiting are gathered and applied as one
      change once they're handled (`gestures.lua` with `h.move`, crop.lua's `move`), as the 360 view's apply_soon
      does. Headless (vo=null) a message costs ~0.4 ms in the script; the measured numbers are in the PR.
+- **Part 9: 360° clips, one section** (Anton, 2026-12-12: "a separate Stabilization section isn't needed, there'll
+  be only the 360 section"; "Advanced 360°: that's where most of it is, the head's recording, the projections";
+  "why not take out its own Size, there's the common one close by"):
+   - **No Stabilization row** for a 360° clip. The **360° view** row: its switch (looking around on or off), its line
+     what it follows and the field of view ("Follows the camera · 100°", the projection only when not Auto), and,
+     open, Follows (Way · Camera · North · World, greyed without GPS, one caption), Look ahead again and **Advanced
+     360° settings ›**. The projection and the field of view left Home (the wheel or a pinch on the video zooms).
+   - **Advanced 360° settings** (the view that was Reframe) has what the expert settings' 360° tab has but its
+     export: Follows with the full caption (the GPS or compass it comes from, how sure it is now, why a mode is
+     missing), Projection and its note, Field of view, Horizon, where it looks and Look ahead again, the gestures,
+     then the card Record a flat video as before.
+   - **The 360° exports take the export's Quality** (Quickest · Balanced · Highest · Custom…): Size and Encoding
+     reach `gyroflow-export --360` and `--reframe` as `resolution` and `encode` in the settings JSON. The sphere
+     (gyroflow.conf's `sphere_width`, else 5760 × 2880) or the flat frame at 4K is capped on its short side by the
+     size; quality encoding is 1.5× the bit rate and the encoder's quality mode, as the other exports. Balanced: the
+     sphere whole, the flat video at 1080p (a 100° view of a 5760 sphere is some 1600 pixels across). In Custom,
+     Temporal denoise, Edge fill and chromatic aberration are greyed out, saying "not for 360° exports". The 360°
+     tab's own Size (1080p, 4K) is gone; `view360-size` is still taken and kept, unused.
+   - Denoise stays "Not for 360° clips yet": neither the live sphere nor `export_360` has one.
 
    ![Custom quality, before and after](../img/simple-panel/redesign8-custom-quality.jpg)
 

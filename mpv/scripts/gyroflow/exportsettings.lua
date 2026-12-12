@@ -170,10 +170,12 @@ function M.apply(st, t, kind, facts)
     return s
 end
 
--- Why the settings can't be had for this export, nil when they can: the 360° tab's exports (the whole sphere, the Flat
--- video along the recording) are their own renderer, with their own size (the Flat video's, the sphere's width)
+-- Why a setting can't be had for this export, nil when it can: the 360° exports (the whole sphere, the Flat video along
+-- the recording) are their own renderer: the size and the encoding they take, the temporal denoise, the edge fill and
+-- the chromatic aberration removal they haven't
+local NOT_360 = { denoise = true, edges = true, chromatic = true, radius = true }
 function M.unavailable(key, export_kind)
-    if M.DEFAULT[key] and (export_kind == "360" or export_kind == "flat") then return "Not for 360° exports: their size is set in the 360° tab" end
+    if NOT_360[key] and (export_kind == "360" or export_kind == "flat") then return "Not for 360° exports" end
     return nil
 end
 

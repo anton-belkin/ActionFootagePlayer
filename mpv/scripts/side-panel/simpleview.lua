@@ -39,9 +39,10 @@ local ADVANCED = { color = { "Advanced colour settings", "output" }, stab = { "A
                    lens = { "Advanced lens & frame settings", "transform" }, dn = { "Advanced denoise settings", "quality" },
                    tele = { "Advanced telemetry settings", "telemetry" } }
 for a, adv in pairs(ADVANCED) do M.TITLES["adv:" .. a] = adv[1] end
--- A 360° clip's 360° view: its Advanced panel is Reframe (the flat video recorded from the view); its stabilization
--- has none
-M.TITLES.reframe = "Reframe"
+-- A 360° clip: one block, the 360° view, with what it follows (no Stabilization row: Anton 2026-12-12, "a separate
+-- Stabilization section isn't needed, only the 360 one"); its Advanced panel holds the rest: the projection, the field
+-- of view, the horizon, the head's recording (the flat video)
+M.TITLES.reframe = "Advanced 360° settings"
 -- What a 360° view follows (view360's heading modes), as the prototype says them
 local FOLLOWS = { { "travel", "Way", "Along the way you move: the GPS course, the camera's turns tied to it. Standing, the way it went is held" },
                   { "camera", "Camera", "Where the camera points, smoothed over a few seconds" },
@@ -485,13 +486,13 @@ function M.new(env)
         -- the frame's shape
         lens = function(raw, f)
             if f.is360 then
-                -- The projection, the field of view, the takes recorded
+                -- What it follows, the projection, the field of view
                 local p = raw.v.projection
                 for _, r in ipairs(PROJ360) do if r[1] == p then p = r[2] end end
-                local r = type(raw.v.recording) == "table" and raw.v.recording or {}
-                local n = tonumber(r.parts) or 0
-                return string.format("%s · %.0f°", tostring(p or "Auto"), tonumber(raw.v.fov) or 100)
-                    .. (n > 0 and string.format(" · %d take%s recorded", n, n == 1 and "" or "s") or "")
+                local follows = "Level"
+                for _, h in ipairs(FOLLOWS) do if f.stamped and h[1] == raw.v.heading then follows = "Follows the " .. h[2]:lower() end end
+                -- (the projection only when not Auto, the takes in Advanced and Export's list: the line is short)
+                return follows .. ((p and p ~= "Auto") and (" · " .. tostring(p)) or "") .. string.format(" · %.0f°", tonumber(raw.v.fov) or 100)
             end
             local kind = "Straightened"
             if env.lens_rows and raw.g.available == true then
@@ -539,30 +540,9 @@ function M.new(env)
                 y = u:caption(x, w, y, "As the camera recorded it")
             end
         elseif a == "lens" and f.is360 then
-            -- The 360° view: the projection (two rows of two), the field of view, looking ahead again
-            local vv = raw.v
-            u:text(x, y + 9 * s, "Projection", { size = 12, color = C.label })
-            y = y + 20 * s
-            for row = 0, 1 do
-                local opts, at = {}, nil
-                for i = 1, 2 do
-                    local p = PROJ360[row * 2 + i]
-                    opts[i] = { p[2], "script-message-to view360 view360-projection " .. p[1] }
-                    if vv.projection == p[1] then at = i end
-                end
-                y = u:segmented(x, w, y, "simple:p360:" .. row, opts, at, off) + 2 * s
-            end
-            local fmin, fmax, fov = tonumber(vv.fov_min) or 20, tonumber(vv.fov_max) or 300, tonumber(vv.fov) or 100
-            u:text(x, y + 9 * s, "Field of view", { size = 12, color = C.label })
-            u:text(x + w, y + 9 * s, string.format("%.0f°", fov), { size = 12, color = C.dim, align = 6 })
-            y = u:slider(x, w, y + 20 * s, "simple:fov", math.log(fov / fmin) / math.log(fmax / fmin), function(p)
-                mp.commandv("script-message-to", "view360", "view360-set", "fov", string.format("%.2f", fmin * (fmax / fmin) ^ p))
-            end, "Closer", "Wider", off)
-            y = u:caption(x, w, y, "Drag the video to look around, scroll to zoom")
-            y = link(u, x, y - 4 * s, "simple:look-ahead", "Look ahead again", "script-message-to view360 view360-reset")
-        elseif a == "stab" and f.is360 then
-            -- What the view follows; the modes this clip lacks (no GPS: the way, north) greyed out. A take recording or
-            -- the recording playing holds it
+            -- The 360° view: what it follows (the modes this clip lacks, no GPS: the way, north, greyed out; a take
+            -- recording or the recording playing holds it), and looking ahead again. The projection, the field of view
+            -- and the rest are in its Advanced panel (the wheel or a pinch on the video zooms)
             local vv = raw.v
             local modes = type(vv.modes) == "table" and vv.modes or nil
             local r = type(vv.recording) == "table" and vv.recording or {}
@@ -587,6 +567,7 @@ function M.new(env)
                 if type(m) == "table" and m.available ~= true and m.why then note = tostring(m.why) end
             end
             y = u:caption(x, w, y, note)
+            y = link(u, x, y - 4 * s, "simple:look-ahead", "Look ahead again", "script-message-to view360 view360-reset")
         elseif a == "lens" then
             -- The projection the lens is corrected into (Linear, the fisheyes; over a Gyroflow project its own first)
             if env.lens_rows and raw.g.available == true then
@@ -660,9 +641,9 @@ function M.new(env)
         -- The block's Advanced panel (not inside it, where the block is shown open)
         local adv = ADVANCED[a]
         if f.is360 and (a == "stab" or a == "lens") then
-            -- 360: Reframe under the 360° view; nothing under the stabilization (Advanced 360° stabilization: later)
+            -- 360: everything else of the view in its Advanced panel
             if a == "lens" and v.top() == "home" then
-                y = link(u, x, y + 2 * s, "simple:reframe", "Reframe: record a flat video ›", function() v.go("reframe") end)
+                y = link(u, x, y + 2 * s, "simple:reframe", "Advanced 360° settings ›", function() v.go("reframe") end)
             end
         elseif adv and v.top() == "home" then
             y = link(u, x, y + 2 * s, "simple:adv:" .. a, adv[1] .. " ›", function() v.go("adv:" .. a) end)
@@ -777,6 +758,7 @@ function M.new(env)
         if v.tour_hl == "master" then outline(u, x, w, ask and master_top or mt, y) end
         local rows_top = y
         for _, a in ipairs(model.ASPECTS) do
+            if f.is360 and a == "stab" then goto next_row end
             local top = y
             local j0 = #u.events + 1
             y = block(u, x, w, y, a, f, raw)
@@ -786,6 +768,7 @@ function M.new(env)
                 shared = { j0, #u.events, 0, v.at.adv - top }
             end
             if v.tour_hl == "row:" .. a then outline(u, x, w, top, y) end
+            ::next_row::
         end
         if v.tour_hl == "rows" then outline(u, x, w, rows_top, y) end
         -- Saving (docs/design/simple-panel.md, "Saving"): once something differs from what the clip opened with (its

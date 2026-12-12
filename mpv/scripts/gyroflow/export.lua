@@ -509,14 +509,14 @@ end)
 
 -- A 360° clip (a 360 camera's own file, the view360 plugin's view): `360`, the whole sphere stabilized and turned
 -- along what the view follows (gyroflow-export --360); `flat`, the view recorded as you looked around
--- (--reframe recording: the recording in the clip's .afp.json, its frame and size). The part marked (A-B), else for
--- flat the recorded parts' span and for 360 the whole clip. In the look it plays in: the log curve's HLG, or its SDR
--- (--sdr, --nbcu) when the look is SDR; colors as recorded when it isn't log
-local FLAT_SIZES = {
-    ["16:9"] = { ["1080p"] = "1920x1080", ["4K"] = "3840x2160" },
-    ["9:16"] = { ["1080p"] = "1080x1920", ["4K"] = "2160x3840" },
-    ["1:1"] = { ["1080p"] = "1080x1080", ["4K"] = "2160x2160" },
-}
+-- (--reframe recording: the recording in the clip's .afp.json, its frame). The part marked (A-B), else for flat the
+-- recorded parts' span and for 360 the whole clip. In the look it plays in: the log curve's HLG, or its SDR (--sdr,
+-- --nbcu) when the look is SDR; colors as recorded when it isn't log. Its size and encoding from the export's Quality,
+-- as every video export (Anton 2026-12-12: the 360 tab's own Size taken out): the sphere's width (gyroflow.conf's,
+-- 5760 × 2880 by default) or the flat frame at 4K, their short side at most Size's. Balanced: the sphere whole, the
+-- flat video at 1080p (a 100° view of a 5760 sphere is some 1600 pixels across: 1080p keeps what's there)
+local FLAT_SIZES = { ["16:9"] = "3840x2160", ["9:16"] = "2160x3840", ["1:1"] = "2160x2160" }
+local SPHERE_WIDTH = 5760
 local function start_360(path, how)
     if not installed("Export") then return end
     local v = mp.get_property_native("user-data/view360")
@@ -533,12 +533,18 @@ local function start_360(path, how)
     if playing then table.insert(args, "--background") end
     -- The look as it plays (the curve, the underwater colour's, the SDR choice), the sphere as the player makes it (its
     -- width, its stitching distance: gyroflow.conf's) and what straight ahead follows; the rest is the 360 view's own
-    local st, sphere = export_settings(nil, {}), {}
-    for _, k in ipairs({ "curve", "uw_strength", "uw_highlights", "sdr", "sphere_width", "stitching_distance" }) do sphere[k] = st[k] end
+    local live = mp.get_property_native("user-data/gyroflow/settings")
+    local sw = tonumber(type(live) == "table" and live.sphere_width) or 0
+    local short = how == "flat" and 2160 or math.floor((sw > 0 and sw or SPHERE_WIDTH) / 2)
+    local st, sphere = export_settings(nil, { export = settings("video"), kind = "video",
+                                              facts = { short = short, photo_zoom = how == "flat" and 2 or nil } }), {}
+    -- (the size and the encoding: the rest of the export's settings, denoise, edges, chromatic aberration, aren't
+    -- for the sphere's renderer)
+    for _, k in ipairs({ "curve", "uw_strength", "uw_highlights", "sdr", "sphere_width", "stitching_distance", "resolution", "encode" }) do sphere[k] = st[k] end
     sphere.heading = how ~= "flat" and v.heading or nil
     with_settings(args, sphere)
     if how == "flat" then
-        local size = (FLAT_SIZES[r.frame] or FLAT_SIZES["16:9"])[r.size] or "1920x1080"
+        local size = FLAT_SIZES[r.frame] or FLAT_SIZES["16:9"]
         table.insert(args, "--reframe"); table.insert(args, "recording")
         table.insert(args, "--size"); table.insert(args, size)
     else
