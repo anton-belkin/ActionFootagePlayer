@@ -454,7 +454,8 @@ Only what the player already does, put in new places, with the prototype's Engli
      reach `gyroflow-export --360` and `--reframe` as `resolution` and `encode` in the settings JSON. The sphere
      (gyroflow.conf's `sphere_width`, else 5760 × 2880) or the flat frame at 4K is capped on its short side by the
      size; quality encoding is 1.5× the bit rate and the encoder's quality mode, as the other exports. Balanced: the
-     sphere whole, the flat video at 1080p (a 100° view of a 5760 sphere is some 1600 pixels across). In Custom,
+     sphere whole, the flat video at 1080p (a 100° view of a 5760 sphere is some 1600 pixels across). Quickest:
+     1080p for both (the sphere 2160 × 1080), the fast encoder (Anton: "Quickest at 1080p"). In Custom,
      Temporal denoise, Edge fill and chromatic aberration are greyed out, saying "not for 360° exports". The 360°
      tab's own Size (1080p, 4K) is gone; `view360-size` is still taken and kept, unused.
    - Denoise stays "Not for 360° clips yet": neither the live sphere nor `export_360` has one.

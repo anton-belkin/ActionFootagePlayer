@@ -209,7 +209,9 @@ local function quality_part(u, x, w, y, env, kind, xk, in_view)
         elseif q == "highest" then
             return u:caption(x, w, y, whole .. ", the encoder's quality mode, 1.5× the bit rate. Slowest")
         end
-        return u:caption(x, w, y, whole .. ", the encoder's real-time mode. Fastest")
+        -- (Quickest: 1080p for both, Anton 2026-12-12)
+        return u:caption(x, w, y, (xk == "flat" and "1080p in the recorded frame" or "The whole sphere at 2160 × 1080")
+            .. ", the encoder's real-time mode. Fastest")
     end
     if q == "balanced" then
         local size, because = balanced(g, photo)

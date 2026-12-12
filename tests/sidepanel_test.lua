@@ -830,6 +830,16 @@ do
     click("export:kind:360")
     redraw()
     expect("360 export: the Quality row", find("video:quality:1") ~= nil, true)
+    local gq = mp.get_property_native("user-data/gyroflow")
+    gq.export_settings = gq.export_settings or {}
+    local was_q = gq.export_settings.video
+    gq.export_settings.video = { quality = "quickest" }
+    mp.set_property_native("user-data/gyroflow", gq)
+    redraw()
+    expect("360 export: Quickest, the sphere at 1080p", drawn("The whole sphere at 2160 × 1080, the encoder's real-time mode"), true)
+    gq.export_settings.video = was_q
+    mp.set_property_native("user-data/gyroflow", gq)
+    redraw()
     if find("video:quality:edit") then click("video:quality:edit") else click("video:quality:4") end
     redraw()
     expect("360 export: Custom's size and encoding", find("video:size:2") ~= nil and find("video:encode:2") ~= nil, true)

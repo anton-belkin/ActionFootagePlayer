@@ -514,7 +514,8 @@ end)
 -- --nbcu) when the look is SDR; colors as recorded when it isn't log. Its size and encoding from the export's Quality,
 -- as every video export (Anton 2026-12-12: the 360 tab's own Size taken out): the sphere's width (gyroflow.conf's,
 -- 5760 × 2880 by default) or the flat frame at 4K, their short side at most Size's. Balanced: the sphere whole, the
--- flat video at 1080p (a 100° view of a 5760 sphere is some 1600 pixels across: 1080p keeps what's there)
+-- flat video at 1080p (a 100° view of a 5760 sphere is some 1600 pixels across: 1080p keeps what's there). Quickest:
+-- 1080p for both
 local FLAT_SIZES = { ["16:9"] = "3840x2160", ["9:16"] = "2160x3840", ["1:1"] = "2160x2160" }
 local SPHERE_WIDTH = 5760
 local function start_360(path, how)
@@ -541,6 +542,8 @@ local function start_360(path, how)
     -- (the size and the encoding: the rest of the export's settings, denoise, edges, chromatic aberration, aren't
     -- for the sphere's renderer)
     for _, k in ipairs({ "curve", "uw_strength", "uw_highlights", "sdr", "sphere_width", "stitching_distance", "resolution", "encode" }) do sphere[k] = st[k] end
+    -- Quickest: 1080p on the short side, both (Anton 2026-12-12: "Quickest at 1080p"; the sphere 2160 × 1080)
+    if settings("video").quality == "quickest" then sphere.resolution = "1080" end
     sphere.heading = how ~= "flat" and v.heading or nil
     with_settings(args, sphere)
     if how == "flat" then

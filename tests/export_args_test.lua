@@ -408,6 +408,19 @@ messages.export("flat")
 a, s = last(), sent()
 expect("flat Highest: 4K", s.resolution, nil)
 expect("flat Highest: the quality mode", s.encode, "quality")
+-- Quickest: 1080p for both, the fast encoder (Anton 2026-12-12)
+messages["export-setting"]("video", "quality", "quickest")
+props.path = "/clips/x6.insv"
+messages.export("flat")
+s = sent()
+expect("flat Quickest: 1080p", s.resolution, "1080")
+expect("flat Quickest: real-time", s.encode, nil)
+props["user-data/view360"] = { available = true, stamped = true, heading = "north" }
+props.path = "/clips/x7.insv"
+messages.export("360")
+s = sent()
+expect("360 Quickest: the sphere at 1080p (2160 × 1080)", s.resolution, "1080")
+expect("360 Quickest: real-time", s.encode, nil)
 
 print(("%d checks, %d failed"):format(checks, failures))
 os.exit(failures == 0 and 0 or 1)

@@ -116,7 +116,7 @@ copied the original or cut its part losslessly. With a smaller Size it is now re
 
 - **360° exports** (the whole sphere, Flat along the recording) are their own renderer: they take Quality's size and
   encoding (the sphere, else the flat frame at 4K, capped on the short side; Balanced: the sphere whole, flat at
-  1080p), but have no temporal denoise, edge fill or chromatic aberration removal. With one of them chosen, those
+  1080p; Quickest: 1080p for both), but have no temporal denoise, edge fill or chromatic aberration removal. With one of them chosen, those
   rows are greyed out, saying "not for 360° exports".
 - **Photos have no encoding** choice: the row isn't there (Save frame, and the Library's Photos part).
 - In a **project**, the player's photo key (Alt+s) keeps a photo link and renders nothing: the Library's Share renders
