@@ -23,8 +23,9 @@ parts:
 - **Custom's parts** (registry.json `custom: true`): Size, Encoding, and new: a video's Temporal denoise (Off, Light,
   Full), a photo's clean-up from the frames around it (Off, 3, 7 each side), Edge fill (Trail, Edge spread, Colour)
   and Allow chromatic aberration removal. Each new one starts at "as it plays" (`displayed`; for the fringes `yes`),
-  its first value, so Custom untouched is the export as it was. The panel shows what that is (this computer's
-  denoise and edge fill) and a click sets it on its own. They're taken with Custom only: the player's `apply` ignores
+  its first value, so Custom untouched is the export as it was. Custom… opens a view of its own over Save photo or
+  Export (as playback's Custom… does, simple-panel.md part 8), which shows what that is (this computer's denoise and
+  edge fill) and where a click sets each on its own; the panel itself says Custom in one line. They're taken with Custom only: the player's `apply` ignores
   them with another quality, the Library's recipe leaves them out of the hash (`renders.rs` `export_settings`), its
   Share dialog shows them only while Quality is Custom. gyroflow.conf: `export_denoise`, `export_edges`,
   `export_chromatic`, `photo_radius`, `photo_edges`, `photo_chromatic`.

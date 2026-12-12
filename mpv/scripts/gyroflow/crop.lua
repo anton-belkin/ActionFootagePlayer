@@ -231,7 +231,7 @@ end
 
 -- The picture moved by dx, dy screen pixels, the point at x, y (where the mouse is; the middle when nil) taken there
 -- from x - dx, y - dy: the camera turns so that what's under the mouse stays under it, in the middle as anywhere
-local function pan(dx, dy, x, y)
+local function turn(dx, dy, x, y)
     local v = video_rect()
     if not v then return end
     if cam then
@@ -269,26 +269,35 @@ local function pan(dx, dy, x, y)
         local s = 2 ^ flat.zoom
         flat.x, flat.y = flat.x + u / s, flat.y + w / s
     end
-    changed()
 end
+local function pan(dx, dy, x, y) turn(dx, dy, x, y); changed() end
 
 -- Zoomed in by `factor` (above 1: closer)
-local function zoom(factor)
+local function closer(factor)
     anchor = nil
     if cam then
         cam.zoom = math.max(ZOOM_MIN, math.min(ZOOM_MAX, cam.zoom / factor))
     else
         flat.zoom = math.max(-1, math.min(3, flat.zoom + math.log(factor) / math.log(2)))
     end
-    changed()
 end
+local function zoom(factor) closer(factor); changed() end
 
-local function roll(degrees)
+local function level(degrees)
     if not cam then return end
     anchor = nil
     cam.roll = cam.roll + ROLL_SIGN * degrees
     if cam.roll > 180 then cam.roll = cam.roll - 360 elseif cam.roll < -180 then cam.roll = cam.roll + 360 end
-    changed()
+end
+local function roll(degrees) level(degrees); changed() end
+
+-- The trackpad's gestures of one frame together (gestures.lua): one change for the warp
+local function move(m)
+    local any = false
+    if m.dx ~= 0 or m.dy ~= 0 then turn(m.dx, m.dy, m.x, m.y); any = true end
+    if m.zoom ~= 1 then closer(m.zoom); any = true end
+    if m.roll ~= 0 and cam then level(m.roll); any = true end
+    if any then changed() end
 end
 
 local function reset()
@@ -298,7 +307,7 @@ local function reset()
 end
 
 local input = gestures.new({
-    prefix = "crop", pan = pan, zoom = zoom, roll = roll, reset = reset,
+    prefix = "crop", pan = pan, zoom = zoom, roll = roll, reset = reset, move = move,
     released = function() end,
     width = function() local v = video_rect(); return v and v.w end,
     bindings = {

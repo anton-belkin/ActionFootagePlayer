@@ -413,7 +413,7 @@ Only what the player already does, put in new places, with the prototype's Engli
      had found as the mouse left. Framing turned on from the panel found `false` (the panel's) and kept it, and the
      panel then gave back `true`: a drag on the video moved the window. Now the panel says what it holds
      (`user-data/afp/window_dragging`), the gestures take that as theirs to give back, and while framing's or the 360
-     view's gestures are on (`user-data/afp/gestures/<prefix>`) the panel leaves the window still as the mouse leaves.
+     view's gestures are on (`user-data/afp/gestures`) the panel leaves the window still as the mouse leaves.
      With the usage trace on, each hand-over is a `panel-mouse` record (the dragging, the gestures, the trackpad's
      messages), for a report if it happens again.
    - **Scrolling:** a trackpad sends many small wheel steps and each drew the whole panel. Now the first step draws at
@@ -423,6 +423,23 @@ Only what the player already does, put in new places, with the prototype's Engli
    ![Save photo, before and after](../img/simple-panel/redesign7-photo-before-after.jpg)
    ![Export video, before and after](../img/simple-panel/redesign7-export-before-after.jpg)
    ![The Library's Share, before and after](../img/simple-panel/redesign7-library-share-before-after.jpg)
+- **Part 8: Custom export quality in its own view; the trackpad in photo framing** (Anton, 2026-12-12: "custom export
+  quality should go into a sub-panel, as with playback quality"; "the trackpad in the photo crop is slow and laggy:
+  pinch, two-finger pan and rotate, while the mouse's drag and the trackpad's click-drag are perfect"):
+   - **Custom…** in Save photo and Export opens a view of its own (`photo-quality`, `export-quality`, titled Custom,
+     back to the panel it came from), as playback's Custom… does: the Quality row on top, then Size, the frames a
+     photo is cleaned up from or a video's Temporal denoise, Edge fill, Allow chromatic aberration removal and a
+     video's Encoding, each kept for the next one at once (no Apply, as playback's). In the panel, Custom chosen is
+     one line of what it is ("Original · denoise Light · Trail · CA removed · Fast encoding") and Edit ›. The frame
+     over the video stays on while Save photo's Custom is open over it. `simple view a/b` opens b over a (the rig's).
+   - **Trackpad in framing:** every gesture message was one new camera for the warp, and setting `glsl-shader-opts`
+     waits for the VO, up to a refresh. A trackpad sends 120 messages a second and more (a pinch's magnify and rotate
+     interleaved), so the script fell further and further behind the fingers. The mouse's drag doesn't: mpv hands a
+     script the mouse's position once per turn of its loop. Now the messages waiting are gathered and applied as one
+     change once they're handled (`gestures.lua` with `h.move`, crop.lua's `move`), as the 360 view's apply_soon
+     does. Headless (vo=null) a message costs ~0.4 ms in the script; the measured numbers are in the PR.
+
+   ![Custom quality, before and after](../img/simple-panel/redesign8-custom-quality.jpg)
 
 Not in the player, left out until Anton decides (2026-12-11): the clip's comment; choosing the gyro or the picture
 for a clip that has both. 360° clips keep the 360 view part as before.

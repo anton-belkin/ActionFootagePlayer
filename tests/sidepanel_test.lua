@@ -835,14 +835,32 @@ do
     local was = props["user-data/gyroflow"]
     local function with(t) local c = {} for k, v in pairs(was) do c[k] = v end for k, v in pairs(t) do c[k] = v end
         mp.set_property_native("user-data/gyroflow", c); redraw() end
-    -- Quality: Quickest · Balanced · Highest · Custom…, Custom (as it plays) a card of its parts
+    -- Quality: Quickest · Balanced · Highest · Custom…; Custom (as it plays) in a line, its parts in a view of its own
+    -- (as playback's Custom…)
     expect("photo quality: the row, Custom chosen", find("photo:quality:1") ~= nil and find("photo:quality:4") == nil, true)
-    expect("photo quality: Custom's card, its parts", find("photo:radius:2") ~= nil and find("photo:edges:2") ~= nil and find("photo:chromatic") ~= nil, true)
-    expect("photo quality: Custom starts as it plays", drawn("Starts as it plays on this computer"), true)
+    expect("photo quality: Custom's parts not here", find("photo:radius:2") == nil and find("photo:edges:2") == nil, true)
+    expect("photo quality: Custom in a line", drawn("Original · the frame alone · Trail · CA removed"), true)
     click("photo:quality:2")
     expect("photo quality: Balanced picked", last_ran(), "script-message-to gyroflow export-setting photo quality balanced")
+    click("photo:quality:edit")
+    redraw()
+    expect("photo quality: Custom's own view", find("photo:radius:2") ~= nil and find("photo:edges:2") ~= nil and find("photo:chromatic") ~= nil
+        and find("photo:save") == nil, true)
+    expect("photo quality: Custom starts as it plays", drawn("Starts as it plays on this computer"), true)
     click("photo:radius:3")
     expect("photo quality: 7 each side", last_ran(), "script-message-to gyroflow export-setting photo radius 7")
+    click("simple:back")
+    redraw()
+    expect("photo quality: back in Save photo", find("photo:save") ~= nil and find("photo:radius:2") == nil, true)
+    -- Framing stays on over Custom quality's view, and when it comes back
+    with({ crop = { active = true } })
+    click("photo:quality:edit")
+    redraw()
+    click("photo:radius:2")
+    click("simple:back")
+    redraw()
+    expect("photo quality: the frame kept", last_ran(), "script-message-to gyroflow export-setting photo radius 3")
+    with({ crop = false })
     props["video-params/w"], props["video-params/h"] = 3840, 2160
     local es = require 'exportsettings'
     local function quality(q) local e = { video = es.normalize({ quality = q }, "video"), photo = es.normalize({ quality = q }, "photo"), choices = es.CHOICES }
@@ -879,8 +897,13 @@ redraw()
 expect("export: its panel", find("export:go") ~= nil and find("export:kind:hdr") ~= nil, true)
 expect("export: the marked part waits for marks", find("export:part"), nil)
 expect("export: the keys said", (function() for _, e in ipairs(panel.events) do if e:find("Keys: [ and ]", 1, true) then return true end end return false end)(), true)
-expect("export: the quality row", find("video:quality:3") ~= nil and find("video:encode:2") ~= nil, true)
+expect("export: the quality row", find("video:quality:3") ~= nil and find("video:encode:2") == nil, true)
+click("video:quality:edit")
+redraw()
+expect("export: Custom's own view", find("video:encode:2") ~= nil and find("export:go") == nil, true)
 expect("export: Custom's temporal denoise, as it plays", find("video:denoise:1") ~= nil and find("video:denoise:2") == nil, true)
+click("simple:back")
+redraw()
 click("export:go")
 expect("export: started as it plays", last_ran(), "script-message-to gyroflow export hdr")
 local g0 = props["user-data/gyroflow"]

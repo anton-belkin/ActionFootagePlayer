@@ -2575,7 +2575,8 @@ end)
 -- Simple's views, for the rigs and the tour: "view home|clip", "row <aspect>|none", "input open|closed"
 mp.register_script_message("simple", function(what, arg)
     tab, open, shown = "simple", true, true
-    if what == "view" then simple.home(); if arg and arg ~= "home" then simple.go(arg) end
+    -- (view a/b: b opened over a, as photo/photo-quality)
+    if what == "view" then simple.home(); for name in (arg or ""):gmatch("[^/]+") do if name ~= "home" then simple.go(name) end end
     elseif what == "row" then simple.open_row = arg ~= "none" and arg or nil
     elseif what == "input" then simple.input_open = arg == "open" end
     update()
