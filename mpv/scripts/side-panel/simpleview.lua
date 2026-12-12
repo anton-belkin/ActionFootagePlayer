@@ -57,14 +57,36 @@ function M.new(env)
     -- The pickers (simplepick.lua): what's previewed put back when one is left without Apply
     local pick = require('simplepick').new({ state = env.state, curves = env.curves or {}, curve_name = env.curve_name or function() end,
                                              model = model, back = function() if #v.stack > 1 then table.remove(v.stack) end end })
-    function v.go(name) v.stack[#v.stack + 1] = name; pick.opened(name) end
+    -- The animations (docs/design/simple-panel.md, part 4): a view slides in from its side as the one under it fades;
+    -- what both show (a block, Quality, Home's Save photo… and Export… buttons) flies from where it was. at: where
+    -- those were on Home, and the block's top in its Advanced panel
+    local SLIDE, FLY, FOLD, FLASH = 0.24, 0.32, 0.30, 1.2
+    v.anim, v.at = nil, {}
+    local function tick(dur) if env.tick then env.tick(dur) end end
+    local function start(from, to, dir)
+        if from == to then return end
+        v.anim = { t0 = mp.get_time(), from = from, to = to, dir = dir }
+        tick(FLY)
+    end
+    function v.go(name) start(v.top(), name, 1); v.stack[#v.stack + 1] = name; pick.opened(name) end
     -- Save photo left: the frame over the video goes with it
     local function leaving()
         local c = st("gyroflow").crop
         if v.top() == "photo" and type(c) == "table" and c.active then mp.commandv("script-message-to", "gyroflow", "crop", "no") end
     end
-    function v.back() pick.cancel(); leaving(); if #v.stack > 1 then table.remove(v.stack) end end
-    function v.home() pick.cancel(); leaving(); v.stack = { "home" } end
+    function v.back()
+        pick.cancel(); leaving()
+        if #v.stack > 1 then start(v.top(), v.stack[#v.stack - 1], -1); table.remove(v.stack) end
+    end
+    function v.home() pick.cancel(); leaving(); start(v.top(), "home", -1); v.stack = { "home" } end
+    -- An animation's share done (0..1, eased), or nil when none runs for what's drawn now
+    local function share(dur)
+        local a = v.anim
+        if not a or a.to ~= v.top() then return nil end
+        local e, done = ui.ease(a.t0, dur, mp.get_time())
+        if done then return nil end
+        return e
+    end
 
     -- What the model needs, from the plugins' user-data
     function v.facts()
@@ -152,6 +174,7 @@ function M.new(env)
     -- parts opened from Home without the rail (back: to Simple)
     function v.back_header(u, px, pw, t0, hh, title, back_to, fn)
         local s = u.s
+        local i0 = #u.events + 1
         local cy = t0 + hh / 2 * s
         local back = "‹ " .. back_to
         local bw = ui.text_width(back, 13, s, true)
@@ -160,6 +183,8 @@ function M.new(env)
         local room = pw - 2 * (bw + 24 * s)
         while #title > 4 and ui.text_width(title, 13, s, true) > room do title = title:sub(1, -6) .. "…" end
         u:text(px + pw / 2, cy, title, { size = 13, bold = true, align = 5 })
+        local e = share(SLIDE)
+        if e then ui.move(u.events, i0, #u.events, 0, 0, e) end
     end
     function v.header(u, px, pw, t0, hh, title, sub, key)
         local s = u.s
@@ -170,12 +195,15 @@ function M.new(env)
                                  function() v.back() end)
         end
         title, sub, key = title or M.TITLE, sub or M.SUBTITLE, key or "Tab"
+        local i0 = #u.events + 1
         local kw = u:kbd(px + pw - 16 * s, cy, key)
         u:text(px + 16 * s, cy, title, { size = 14, bold = true })
         local room = pw - 2 * 16 * s - kw - 8 * s - ui.text_width(title, 14, s, true) - 8 * s
         if ui.text_width(sub, 11, s) <= room then
             u:text(px + 16 * s + ui.text_width(title, 14, s, true) + 8 * s, cy + 1 * s, sub, { size = 11, color = C.dim })
         end
+        local e = share(SLIDE)
+        if e then ui.move(u.events, i0, #u.events, 0, 0, e) end
     end
 
     -- The clip's strip: the stars, Pick (and Reject), and its moments and tags, which open This clip. One line while
@@ -239,6 +267,8 @@ function M.new(env)
     -- folder's), for every camera; Auto offered where the camera can tell, but not chosen (Anton 2026-12-11)
     local function answer(value)
         return function()
+            -- The card folds into Input data's line, which flashes (and stays closed) once the answer is in
+            v.fold = { h = v.card_h or 0, asked = mp.get_time() }
             mp.commandv("script-message-to", "gyroflow", "underwater", value)
             mp.commandv("script-message-to", "workspace", "input-keep", "underwater", value)
         end
@@ -595,7 +625,20 @@ function M.new(env)
         local ask = asked(f)
         y = strip(u, x, w, y - 6 * s, raw, ask)
         local master_top = y
-        if ask then y = water_card(u, x, w, y, f) end
+        local below = #u.events + 1
+        local shared = nil
+        if ask then
+            local c0 = y
+            y = water_card(u, x, w, y, f)
+            v.card_h = y - c0
+        elseif v.fold and not v.fold.t0 then
+            -- The answer is in: the card's room closes, Input data flashes
+            if mp.get_time() - v.fold.asked < 3 then
+                v.fold.t0 = mp.get_time()
+                v.lit = { what = "input", till = v.fold.t0 + FLASH }
+                tick(FLASH + 0.05)
+            else v.fold = nil end
+        end
         y = input_data(u, x, w, y, f, raw)
         -- Enhancements: the player's switch over the blocks (the h compare, #363)
         u:divider(x, w, y + 2 * s)
@@ -607,7 +650,11 @@ function M.new(env)
         local rows_top = y
         for _, a in ipairs(model.ASPECTS) do
             local top = y
+            local j0 = #u.events + 1
             y = block(u, x, w, y, a, f, raw)
+            v.at["row:" .. a] = { x = x, y = top }
+            -- Back from its Advanced panel: the block flies down to its place
+            if v.anim and v.anim.from == "adv:" .. a and v.at.adv then shared = { j0, #u.events, 0, v.at.adv - top } end
             if v.tour_hl == "row:" .. a then outline(u, x, w, top, y) end
         end
         if v.tour_hl == "rows" then outline(u, x, w, rows_top, y) end
@@ -627,12 +674,18 @@ function M.new(env)
         end
         u:divider(x, w, y + 4 * s)
         local q_top = y + 6 * s
+        local j0 = #u.events + 1
+        v.at.quality = { x = x, y = y + 12 * s }
         y = quality(u, x, w, y + 12 * s, f, raw)
+        if v.anim and v.anim.from == "quality" and v.at.quality_view then
+            shared = { j0, #u.events, 0, v.at.quality_view - v.at.quality.y }
+        end
         if v.tour_hl == "quality" then outline(u, x, w, q_top, y) end
         u:divider(x, w, y + 4 * s)
         y = y + 12 * s
         local half = (w - 8 * s) / 2
         local keep_top = y
+        v.at.photo, v.at.export = { x = x, y = y }, { x = x + half + 8 * s, y = y }
         u:button(x, half, y, "simple:photo", "Save photo…", function() v.go("photo") end)
         -- Exporting: its share on the button, which opens the panel with Cancel export
         local g = raw.g
@@ -659,11 +712,15 @@ function M.new(env)
             local on = env.on_startup()
             y = u:switch(x, w, y, "simple:startup", "Show panel on startup", on, function() env.set_on_startup(not on) end)
         end
-        return y
+        -- The card's room closing: what's under it rises into its place
+        if v.fold and v.fold.t0 then
+            local e, done = ui.ease(v.fold.t0, FOLD, mp.get_time())
+            if done then v.fold = nil else ui.move(u.events, below, #u.events, 0, v.fold.h * (1 - e), 1) end
+        end
+        return y, shared
     end
 
-    function v.part(u, x, w, y)
-        if not mp.get_property("path") then return u:caption(x, w, y, "Nothing plays") end
+    local function view(u, x, w, y)
         local top, s_ = v.top(), u.s
         if top == "clip" and env.clip then return env.clip(u, x, w, y) end
         if top ~= "home" and top ~= "clip" then
@@ -672,27 +729,65 @@ function M.new(env)
             if (top == "photo" or top == "export") and env.out then
                 env.out.back = function() if #v.stack > 1 then table.remove(v.stack) end end
                 env.out.state = env.state
-                return require('simpleout').draw(u, x, w, y, top, env.out)
+                u.shared = nil
+                y = require('simpleout').draw(u, x, w, y, top, env.out)
+                -- From Home: its button flies into the panel's own
+                local sh, from = u.shared, v.at[top]
+                if sh and from and v.anim and v.anim.from == "home" then return y, { sh[1], sh[2], from.x - sh[3], from.y - sh[4] } end
+                return y
             end
             local a = top:match("^adv:(.+)$")
             if a and ADVANCED[a] then
                 -- The block as on Home, open; then every setting its expert part holds
                 local saved = v.open_row
                 v.open_row = a
+                local j0, yb = #u.events + 1, y
                 y = block(u, x, w, y, a, f, raw)
                 v.open_row = saved
+                v.at.adv = yb
+                local from = v.at["row:" .. a]
+                local shared = (from and v.anim and v.anim.from == "home") and { j0, #u.events, 0, from.y - yb } or nil
                 u:box(x, y + 4 * s_, w, 1 * s_, 0, C.divider)
                 local where = (a == "color" and not f.log) and "water" or ADVANCED[a][2]
-                return env.part and env.part(where, u, x, w, y + 14 * s_) or y
+                return env.part and env.part(where, u, x, w, y + 14 * s_) or y, shared
             end
             if top == "quality" then
+                local j0, yq = #u.events + 1, y
+                v.at.quality_view = yq
                 y = quality(u, x, w, y, f, raw)
+                local from = v.at.quality
+                local shared = (from and v.anim and v.anim.from == "home") and { j0, #u.events, 0, from.y - yq } or nil
                 u:box(x, y + 8 * s_, w, 1 * s_, 0, C.divider)
-                return env.part and env.part("quality", u, x, w, y + 18 * s_) or y
+                return env.part and env.part("quality", u, x, w, y + 18 * s_) or y, shared
             end
             v.home()
         end
         return home(u, x, w, y)
+    end
+
+    function v.part(u, x, w, y)
+        if not mp.get_property("path") then return u:caption(x, w, y, "Nothing plays") end
+        local i0 = #u.events + 1
+        local y1, shared = view(u, x, w, y)
+        -- The animation between views: what both show flies from where it was and the rest fades in; else the view
+        -- slides in from its side (from the right going in, from the left coming back)
+        local e = share(shared and FLY or SLIDE)
+        if e then
+            local n = #u.events
+            if shared then
+                -- The rest shows once what flies is past halfway; what flies is drawn over it
+                local k = math.max(0, (e - 0.5) * 2)
+                ui.move(u.events, i0, shared[1] - 1, 0, 0, k)
+                ui.move(u.events, shared[2] + 1, n, 0, 0, k)
+                ui.move(u.events, shared[1], shared[2], shared[3] * (1 - e), shared[4] * (1 - e), 1)
+                for _ = shared[1], shared[2] do table.insert(u.events, table.remove(u.events, shared[1])) end
+            else
+                ui.move(u.events, i0, n, v.anim.dir * 36 * u.s * (1 - e), 0, e)
+            end
+        elseif v.anim and v.anim.to == v.top() and mp.get_time() - v.anim.t0 > FLY then
+            v.anim = nil
+        end
+        return y1
     end
 
     return v
