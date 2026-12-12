@@ -1921,6 +1921,8 @@ local simple = require('simpleview').new({
     set_on_startup = function(on) set_on_startup(on) end,
     curve_name = function(id) return CURVE_NAMES[id] end,
     curves = CURVES,
+    -- Save photo… and Export… (simpleout.lua): an export's settings rows, the kind picked per kind of clip
+    out = { settings_rows = settings_rows, clock = clock, platform = platform, export_choice = export_choice },
     -- An expert part drawn under an Advanced panel's block (Custom quality's settings too)
     part = function(name, u, x, w, y) return PARTS[name] and PARTS[name](u, x, w, y) or y end,
     -- The camera that recorded the telemetry, by its format
