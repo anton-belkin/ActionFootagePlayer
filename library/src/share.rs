@@ -330,12 +330,13 @@ mod tests {
         assert_eq!(asked[2]["clip"], json!(root.join("Day 1/A.MP4").display().to_string()));
         assert!(asked[2].get("file").is_none() && asked[2]["sdr"] == json!(false));
         // With other settings (Share's dialog) they're other renders, asked of the player with those settings
-        let settings = json!({ "video": { "size": "1080", "encode": "fast", "quality": "highest" }, "photo": { "size": "720", "quality": "quickest" } });
+        // (the size is Custom's: Quality "displayed"; a photo's at Quickest takes the clip's own size, its 720 left out)
+        let settings = json!({ "video": { "size": "1080", "encode": "fast", "quality": "displayed", "denoise": "full" }, "photo": { "size": "720", "quality": "quickest" } });
         let (with, asked_with) = plan_in(&ctx(), &sel[..5], "HDR", &settings);
         assert_eq!(with[0].state, "waiting", "Turtle's render at the defaults isn't the one at 1080p");
         assert_eq!(asked_with.iter().map(|a| a["export"].clone()).collect::<Vec<_>>(),
-                   [json!({ "size": "1080", "quality": "highest" }), json!({ "size": "1080", "quality": "highest" }), json!({ "size": "720", "quality": "quickest" }),
-                    json!({ "size": "1080", "quality": "highest" })]);
+                   [json!({ "size": "1080", "denoise": "full" }), json!({ "size": "1080", "denoise": "full" }), json!({ "quality": "quickest" }),
+                    json!({ "size": "1080", "denoise": "full" })]);
         assert!(asked_with.iter().all(|a| asked.iter().all(|b| a["out"] != b["out"])), "another render's file");
         assert!(asked.iter().all(|a| a.get("export").is_none()), "the defaults ask as before");
         // In SDR they're other renders: Turtle isn't there in that look

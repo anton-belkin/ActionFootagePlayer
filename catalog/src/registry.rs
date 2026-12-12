@@ -53,6 +53,13 @@ pub struct ExportSetting {
     pub key: String,
     pub flag: Option<String>,
     pub choices: Vec<Choice>,
+    /// A part of Quality's Custom (the quality "displayed"): taken only with it
+    #[serde(default)]
+    pub custom: bool,
+    /// Where the player's options and Share start, where it isn't the first choice (Quality: Balanced). The first
+    /// stays what was rendered before: a recipe leaves it out
+    #[serde(default)]
+    pub default: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -128,6 +135,7 @@ impl Registry {
     /// The settings' keys of a group, in order
     pub fn keys(&self, group: &str) -> Vec<&str> { self.settings.iter().filter(|s| s.group == group).map(|s| s.key.as_str()).collect() }
     /// Each export setting's values, in order (the first its default)
+    pub fn export_custom(&self, key: &str) -> bool { self.export.settings.iter().any(|s| s.key == key && s.custom) }
     pub fn export_choices(&self) -> Vec<(&str, Vec<&str>)> {
         self.export.settings.iter().map(|s| (s.key.as_str(), s.choices.iter().map(|c| c.value.as_str()).collect())).collect()
     }

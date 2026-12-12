@@ -466,7 +466,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | gyroflow | `export` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleout.lua`, `tests/exportkind_test.lua` and 1 more |
 | gyroflow | `export-batch` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/workspace/renders.lua` |
 | gyroflow | `export-batch-stop` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/workspace/batch.lua` |
-| gyroflow | `export-setting` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/side-panel/main.lua`, `tests/sidepanel_test.lua` |
+| gyroflow | `export-setting` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleout.lua`, `tests/sidepanel_test.lua` |
 | gyroflow | `export-start` | `mpv/scripts/gyroflow/export.lua` | — |
 | gyroflow | `forget-lens` | `mpv/scripts/gyroflow/measure.lua` | — |
 | gyroflow | `gesture` | `mpv/scripts/gyroflow/gestures.lua` | — |
@@ -488,6 +488,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | gyroflow | `photo` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/gyroflow/crop.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleout.lua`, `tests/sidepanel_test.lua` |
 | gyroflow | `photo-at` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/workspace/marksjob.lua`, `mpv/scripts/workspace/renders.lua` |
 | gyroflow | `photo-full` | `mpv/scripts/gyroflow/export.lua` | — |
+| gyroflow | `photo-system` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/side-panel/simpleout.lua`, `tests/sidepanel_test.lua` |
 | gyroflow | `preview` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/workspace/marksjob.lua`, `mpv/scripts/workspace/momentsave.lua` |
 | gyroflow | `projection` | `mpv/scripts/gyroflow/main.lua` | — |
 | gyroflow | `quality` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleadv.lua`, `tests/sidepanel_test.lua` |
@@ -578,7 +579,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | workspace | `view-revert` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/main.lua` |
 | workspace | `view-save` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 
-157 messages in 10 plugins. A message with no sender by name is sent by the panel's or menu's tables, a forwarding helper, or the Library's IPC with a computed name.
+158 messages in 10 plugins. A message with no sender by name is sent by the panel's or menu's tables, a forwarding helper, or the Library's IPC with a computed name.
 <!-- END GENERATED: script-messages -->
 ### user-data keys
 <!-- BEGIN GENERATED: user-data -->
@@ -588,11 +589,14 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 |---|---|---|
 | `afp-scrub/request` | `mpv/scripts/side-panel/scrub.lua` | `tools/scrub/afp-scrub.c` |
 | `afp-scrub/shown` | `mpv/scripts/side-panel/scrub.lua` | — |
+| `afp/gestures` | `mpv/scripts/gyroflow/gestures.lua` | `mpv/scripts/gyroflow/gestures.lua`, `mpv/scripts/side-panel/main.lua` |
 | `afp/journal/act` | `mpv/scripts/workspace/journal.lua` | `mpv/scripts/workspace/journal.lua` |
 | `afp/journal/anchor` | `mpv/scripts/workspace/journal.lua` | `mpv/scripts/workspace/journal.lua` |
 | `afp/journal/ipc` | — | `mpv/scripts/workspace/journal.lua` |
 | `afp/journal/net` | `mpv/scripts/workspace/journal.lua` | `mpv/scripts/workspace/journal.lua` |
+| `afp/panel_captured` | `mpv/scripts/side-panel/main.lua` | `mpv/scripts/gyroflow/gestures.lua` |
 | `afp/photo` | `mpv/scripts/live-photo/main.lua` | `mpv/scripts/gyroflow/crop.lua`, `mpv/scripts/gyroflow/platform.lua`, `mpv/scripts/highlights/main.lua`, `mpv/scripts/live-photo/main.lua` and 7 more |
+| `afp/window_dragging` | `mpv/scripts/gyroflow/gestures.lua`, `mpv/scripts/side-panel/main.lua` | `mpv/scripts/gyroflow/gestures.lua`, `mpv/scripts/side-panel/main.lua` |
 | `agent` | `mpv/scripts/agent/main.lua` | `mpv/scripts/side-panel/main.lua` |
 | `dji_telemetry` | — | `mpv/scripts/gyroflow/steadied.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/workspace/viewsave.lua` |
 | `dji_telemetry/asked` | `mpv/scripts/dji-telemetry/main.lua` | — |
@@ -682,6 +686,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | `gyroflow/motion` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/optical` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/orientation` | `mpv/scripts/gyroflow/bundle.lua` | — |
+| `gyroflow/photo_system` | `mpv/scripts/gyroflow/export.lua`, `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/gyroflow/export.lua` |
 | `gyroflow/project` | `mpv/scripts/gyroflow/bundle.lua` | `mpv/scripts/gyroflow/export.lua` |
 | `gyroflow/project_info` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/projection` | `mpv/scripts/gyroflow/bundle.lua` | — |

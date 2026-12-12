@@ -172,13 +172,27 @@ function M.new(h)
     }
     for _, b in ipairs(h.bindings or {}) do table.insert(g.bindings, b) end
 
+    -- Said for the side panel, by this one's prefix (crop, view360): { [prefix] = on }
+    local function said(on)
+        local all = mp.get_property_native("user-data/afp/gestures")
+        all = type(all) == "table" and all or {}
+        all[prefix] = on
+        mp.set_property_native("user-data/afp/gestures", all)
+    end
+
     -- The bindings and the gestures taken (on) or given back
     function g:set(on)
         if on == self.on then return end
         self.on = on
         if on then
-            self.saved = mp.get_property_native("window-dragging")
+            -- The side panel holds the window still while the mouse is over it, and says what it was
+            -- (user-data/afp/window_dragging): turned on from the panel, that's the value to give back
+            local held = mp.get_property_native("user-data/afp/window_dragging")
+            if held ~= nil then self.saved = held else self.saved = mp.get_property_native("window-dragging") end
             mp.set_property_native("window-dragging", false)
+            -- Said for the panel: it mustn't give the window's dragging back as the mouse leaves it while these are
+            -- on (a drag on the video turns the camera)
+            said(true)
             -- The app's mpv (tools/mpv-patches/0008); others have no such option. Off while the mouse is beside the
             -- video (turned on from the panel, it is)
             self.away = not M.over_video(mp.get_property_native("mouse-pos"), mp.get_property_native("osd-dimensions"), margins())
@@ -186,7 +200,15 @@ function M.new(h)
             for _, b in ipairs(self.bindings) do mp.add_forced_key_binding(b[1], b[2], b[3], b[4]) end
         else
             for _, b in ipairs(self.bindings) do mp.remove_key_binding(b[2]) end
-            if self.saved ~= nil then mp.set_property_native("window-dragging", self.saved) end
+            said(false)
+            -- With the mouse over the panel, it's the panel's to give back as the mouse leaves: handed to it
+            if self.saved ~= nil then
+                if mp.get_property_native("user-data/afp/panel_captured") == true then
+                    mp.set_property_native("user-data/afp/window_dragging", self.saved)
+                else
+                    mp.set_property_native("window-dragging", self.saved)
+                end
+            end
             -- Paused, the other one still has them
             if self.messages and not self.paused then mp.set_property_native("macos-gesture-messages", false) end
             self.saved, self.messages, self.drag, self.paused, self.away = nil, false, nil, false, false
