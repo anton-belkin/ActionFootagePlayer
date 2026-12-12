@@ -320,8 +320,22 @@ Only what the player already does, put in new places, with the prototype's Engli
      lit, and pressing it closes the panel. Tab from the Playlist brings Simple (Home).
    - The tour's words follow: *Turn on Enhancements*, *Press Lens & frame.*, *Strong*, *pick Fastest*.
    - `script-message-to side_panel simple view home|clip | row <aspect>|none | input open|closed`, for the rigs.
-2. **The pickers and the Advanced panels** (Apply · Cancel for Lens, Motion, Orientation, Colour profile, Under
-   water; Advanced colour, stabilization, lens & frame, denoise, telemetry; Custom quality).
+2. **The pickers and the Advanced panels** (simplepick.lua; on part 1).
+   - Input data's *Change* (and *Find the lens…*, *+ Add log curve*) opens a picker over Home: **Under water?**
+     (Auto where the camera senses water, Yes, No; the folder links under), **Lens profile** (Find lens · Estimate
+     lens and Quick first, then the camera's profiles with Fits / In use), **Motion data** (Estimate the motion from
+     the picture, waiting for the lens; the gyro, crossed out when the file has none, and From the picture; Make a
+     Gyroflow project…), **Recorded orientation** (As recorded, 90° ↻, 180°, 90° ↺), **Colour profile** (the clip's
+     own curve, or one by hand).
+   - A pick is previewed on the video at once ("Previewing on the video, not applied yet", amber): water by
+     `gyroflow underwater`, orientation by `rotate`, the curve by `dlogm curve`, a lens by `lens-try` (this clip
+     alone). **Apply** keeps it (water: `input-keep`; a lens: `lens-use`, the camera mode's); orientation and curve
+     then wait for Save like any change. **Cancel** and ‹ Home put back what was there (a lens: `lens-forget clip`).
+   - Motion has no Apply: the player plays what it has (gyro, or the measured motion once measured).
+   - **Advanced … settings ›** opens the block on its own, open, with the expert part that holds all its settings
+     under it (Output or Underwater colour, Transform, Performance & Quality, Telemetry). **Custom ›** and *Edit ›*
+     open **Custom quality**: the Quality row and the Performance & Quality part. The prototype's own Advanced
+     layouts (only that block's settings) are left for later; nothing is lost meanwhile.
 3. **Save photo… and Export… panels**, the export's progress on Home's button.
 4. **The animations**: shared elements flying between views, the water card into Input data's header.
 
