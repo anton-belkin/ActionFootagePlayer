@@ -32,7 +32,7 @@ local M = {}
 -- Telemetry last (Anton 2026-12-10): shown over the video, not an improvement; lacking it is never a hint (nothing
 -- to do about it), only the row and Input data say so while it's switched on
 M.ASPECTS = { "color", "stab", "lens", "dn", "tele" }
-M.NAMES = { color = "Colour", lens = "Lens correction", stab = "Stabilization", dn = "Denoise", tele = "Telemetry" }
+M.NAMES = { color = "Colour", lens = "Lens & frame", stab = "Stabilization", dn = "Denoise", tele = "Telemetry" }
 local QUALITY = { fastest = "Fastest", fast = "Fast", balanced = "Balanced", best = "Best" }
 
 -- ISO above which a camera's own noise reduction stops coping, by mode: steadied in the camera or not (lower: without
@@ -158,7 +158,7 @@ function M.light(f, a, doing)
     local n, on, miss = M.need(f, a), M.is_on(f, a), M.missing(f, a)
     -- Colour says what the clip is in, whatever the row does (Anton 2026-12-10): "SDR · as recorded"
     local mode = a == "color" and f.mode and (f.mode .. " · ") or ""
-    if f.master == false then return { lamp = n.need and "" or "nn", text = mode .. "Off with the player" } end
+    if f.master == false then return { lamp = n.need and "" or "nn", text = mode .. "Off with Enhancements" } end
     if a == "color" and f.mode and not on then return { lamp = n.need and "" or "nn", text = f.mode .. " · as recorded" } end
     if a == "tele" and not on then return { lamp = "", text = f.telemetry and "Off" or "Off · none in this file" } end
     if not on then return n.need and { lamp = "", text = "Off · as recorded" } or { lamp = "nn", text = "Not needed · " .. n.why } end

@@ -7,13 +7,15 @@
 -- user-data/side_panel/loaded). An mpv plugin: this folder goes into ~~/scripts/.
 --
 -- Keys (rebind with `<key> script-binding side_panel/<name>` in input.conf):
---   TAB    toggle   the panel and its rail shown or hidden
+--   TAB    toggle   the settings (Simple, or the part chosen on the rail) shown, or the panel hidden when they show
+--                   (the bar's Adjustments button)
 -- Clicking the chosen icon again, or the arrow in the panel's header, leaves only the rail.
 --
 -- The navigation bar at the bottom of the video is this plugin's too (bar.lua, docs/design/navigation-bar.md), in place of mpv's
 -- own on-screen controller (osc=no in the app; elsewhere it's hidden): over the video, shown by the mouse, while the
 -- panel is closed; below the video, always there, while it's open.
---   F8     playlist   the Playlist part (mpv's own F8 shows the playlist as text)
+--   F8     playlist   the Playlist part, or the panel hidden when it shows (the bar's Playlist button; mpv's own F8
+--                     shows the playlist as text)
 --
 -- Options (~~/script-opts/side_panel.conf):
 --   shown=yes        the panel shows when a clip starts (no: the video alone, Tab shows the panel). Simple's "Show
@@ -30,6 +32,8 @@
 --                                   (welcome.lua), the cards and the dialog (notify.lua) over it (for checking its
 --                                   look without a window)
 --   welcome [show|hide]             the welcome card shown or hidden now (welcome.lua)
+--   simple view home|clip           Simple's views, for the rigs: Home or This clip; simple row <aspect>|none: a
+--                                   block opened; simple input open|closed: Input data
 
 local mp = require 'mp'
 -- The responsiveness journal (workspace/journal.lua, docs/design/responsiveness-journal.md): this plugin's keys, subprocesses,
@@ -660,6 +664,100 @@ local function actions(u, x, w, y, id, list)
 end
 
 
+-- The clip's marks, its moments and the part marked now (the Project part's lower half; the Simple part's This clip
+-- shows it as it is): mo, the moment playing
+local function moments_section(u, x, w, y, ws, mo, where)
+    local s = u.s
+    local h = state("highlights") or {}
+    local pad = 10 * s
+    local ix, iw = x + pad, w - 2 * pad
+    local pos = tl.shown_time(mp.get_property_number("time-pos"), mp.get_property_native("user-data/gyroflow/gpu_delay")) or 0
+    y = u:heading(x, w, y + (mo and 6 * s or 0), mo and "Marks in this moment" or "Marks of this clip", keys["script-binding highlights/mark"])
+    local near = nil
+    local times = h.times or {}
+    for i, t in ipairs(times) do
+        local m = h.marks and h.marks[i] or {}
+        local label = (m.name and m.name ~= "") and m.name
+            or (m.camera == "dji" and "DJI quick switch" or m.camera == "gopro" and "GoPro HiLight" or ("Mark " .. i))
+        -- Here: within half a second, or the one just jumped to (a jump lands h.before seconds ahead of it)
+        local here = math.abs(pos - t) <= 0.5 or (h.jumped == i and pos >= t - (h.before or 2) - 0.25 and pos <= t + 0.5)
+        if here and not near then near = i end
+        y = list_row(u, x, w, y, "mark:" .. i, label, clock(t), here, "script-message-to highlights go " .. i)
+    end
+    if #times == 0 then y = u:caption(x, w, y, "None yet") end
+    y = u:button(x, w, y + 4 * s, "mark", near and "Remove the mark here" or "Add a mark here", "script-binding highlights/mark",
+                 { key = keys["script-binding highlights/mark"] })
+
+    local list = mo and {} or (ws.moments or {})
+    if not mo then y = u:heading(x, w, y + 8 * s, "Moments of this clip") end
+    for i, m in ipairs(list) do
+        local playing = (ws.moment and ws.moment.file == m.file) or (ws.editing and ws.editing.file == m.file)
+        y = list_row(u, x, w, y, "moment:" .. i, m.name, clock(m["in"]) .. "–" .. clock(m.out), playing and "play" or false,
+                     "script-message-to workspace moment-play " .. i, function() moment_more = moment_more ~= i and i or nil end)
+        if moment_more == i then
+            y = actions(u, x, w, y, "moment:" .. i, {
+                { "Play", "script-message-to workspace moment-play " .. i },
+                { "In its clip", "script-message-to workspace moment-edit " .. i },
+                { "Rename…", "script-message-to workspace moment-rename " .. i },
+                { "Remove", "script-message-to workspace moment-remove " .. i },
+                { REVEAL, "script-message-to workspace moment-reveal " .. i },
+            })
+        end
+    end
+    if mo then
+        -- nothing: the moment is what plays
+    elseif not ws.project then
+        y = u:caption(x, w, y, "Moments need the project: initialize it " .. (where or "above"))
+    elseif #list == 0 then
+        y = u:caption(x, w, y, "None yet: mark a part below, then " .. (keys["script-binding workspace/moment"] or "k"))
+    end
+
+    -- Only for a clip that is in an album (its link there: Action Footage Library makes them). No key: X is Reject
+    -- (docs/design/tags-and-culling.md)
+    if ws.project and not mo and ws.clip_preview == "made" then
+        local label = "Take this clip out of its album"
+        y = u:button(x, w, y + 6 * s, "not-interesting", label, "script-binding workspace/not-interesting", { disabled = ws.clips ~= nil })
+    end
+
+    -- The part marked now: it goes with the clip
+    y = y + 10 * s
+    local pat = #u.events + 1
+    local ptop = y
+    y = y + pad
+    y = u:heading(ix, iw, y, "Selected part", keys["ab-loop"])
+    local a, b = mp.get_property_number("ab-loop-a"), mp.get_property_number("ab-loop-b")
+    local ihalf = (iw - 8 * s) / 2
+    u:button(ix, ihalf, y, "part-a", a and ("Start " .. clock(a)) or "Mark start", "script-message-to side_panel part-a")
+    y = u:button(ix + ihalf + 8 * s, ihalf, y, "part-b", b and ("End " .. clock(b)) or "Mark end", "script-message-to side_panel part-b", { disabled = not a })
+    local k = keys["script-binding workspace/moment"]
+    local m = ws.moment or ws.editing
+    -- The part in the clip's time (a moment playing starts at its in)
+    local off = ws.offset or 0
+    if ws.saving then
+        -- Its progress is on the card at the top of the video (notify.lua): here the button waits
+        y = u:button(ix, iw, y, "save", "Saving “" .. fit(ws.saving, iw * 0.6, 12, s, true) .. "”…", nil, { disabled = true })
+    elseif a and b and b > a and not ws.project then
+        y = u:caption(ix, iw, y, "To keep it as a moment, initialize the project above")
+        y = u:button(ix, iw, y, "part-clear", "Clear the part", "set ab-loop-a no; set ab-loop-b no")
+    elseif a and b and b > a then
+        if m and not m.missing and math.abs(a + off - m["in"]) < 0.001 and math.abs(b + off - m.out) < 0.001 then
+            y = u:caption(ix, iw, y, m.name .. " as it is: move its start or end to change it")
+        elseif m and not m.missing then
+            y = u:button(ix, iw, y, "save", (mo and "Trim " or "Update ") .. fit(m.name, iw * 0.4, 12, s, true) .. " to " .. clock(a) .. "–" .. clock(b),
+                         "script-binding workspace/moment", { primary = true, key = k })
+        else
+            y = u:button(ix, iw, y, "save", "Save as moment " .. clock(a) .. "–" .. clock(b), "script-binding workspace/moment", { primary = true, key = k })
+        end
+        y = u:button(ix, iw, y, "part-clear", "Clear the part", "set ab-loop-a no; set ab-loop-b no")
+    else
+        local l = keys["ab-loop"] or "l"
+        y = u:caption(ix, iw, y, a and ("Now its end: " .. l) or mo and ("To trim the moment, mark the part of it to keep: " .. l .. ", then "
+            .. l .. " again. To make it longer: Open the whole clip") or ("Its start: " .. l .. ", then its end: " .. l .. " again"))
+    end
+    behind(u, pat, x, ptop, w, y - ptop + pad - 6 * s, C.panel, { border = 1 * s, border_color = C.line })
+    return y + pad
+end
+
 local function project_part(u, x, w, y)
     local s = u.s
     local ws = state("workspace")
@@ -805,91 +903,7 @@ local function project_part(u, x, w, y)
 
     -- A photo: no marks, moments or part of its own (those are its clip's: Open the whole clip)
     if ph then return y + 8 * s end
-    local pos = tl.shown_time(mp.get_property_number("time-pos"), mp.get_property_native("user-data/gyroflow/gpu_delay")) or 0
-    y = u:heading(x, w, y + (mo and 6 * s or 0), mo and "Marks in this moment" or "Marks of this clip", keys["script-binding highlights/mark"])
-    local near = nil
-    local times = h.times or {}
-    for i, t in ipairs(times) do
-        local m = h.marks and h.marks[i] or {}
-        local label = (m.name and m.name ~= "") and m.name
-            or (m.camera == "dji" and "DJI quick switch" or m.camera == "gopro" and "GoPro HiLight" or ("Mark " .. i))
-        -- Here: within half a second, or the one just jumped to (a jump lands h.before seconds ahead of it)
-        local here = math.abs(pos - t) <= 0.5 or (h.jumped == i and pos >= t - (h.before or 2) - 0.25 and pos <= t + 0.5)
-        if here and not near then near = i end
-        y = list_row(u, x, w, y, "mark:" .. i, label, clock(t), here, "script-message-to highlights go " .. i)
-    end
-    if #times == 0 then y = u:caption(x, w, y, "None yet") end
-    y = u:button(x, w, y + 4 * s, "mark", near and "Remove the mark here" or "Add a mark here", "script-binding highlights/mark",
-                 { key = keys["script-binding highlights/mark"] })
-
-    local list = mo and {} or (ws.moments or {})
-    if not mo then y = u:heading(x, w, y + 8 * s, "Moments of this clip") end
-    for i, m in ipairs(list) do
-        local playing = (ws.moment and ws.moment.file == m.file) or (ws.editing and ws.editing.file == m.file)
-        y = list_row(u, x, w, y, "moment:" .. i, m.name, clock(m["in"]) .. "–" .. clock(m.out), playing and "play" or false,
-                     "script-message-to workspace moment-play " .. i, function() moment_more = moment_more ~= i and i or nil end)
-        if moment_more == i then
-            y = actions(u, x, w, y, "moment:" .. i, {
-                { "Play", "script-message-to workspace moment-play " .. i },
-                { "In its clip", "script-message-to workspace moment-edit " .. i },
-                { "Rename…", "script-message-to workspace moment-rename " .. i },
-                { "Remove", "script-message-to workspace moment-remove " .. i },
-                { REVEAL, "script-message-to workspace moment-reveal " .. i },
-            })
-        end
-    end
-    if mo then
-        -- nothing: the moment is what plays
-    elseif not ws.project then
-        y = u:caption(x, w, y, "Moments need the project: initialize it above")
-    elseif #list == 0 then
-        y = u:caption(x, w, y, "None yet: mark a part below, then " .. (keys["script-binding workspace/moment"] or "k"))
-    end
-
-    -- Only for a clip that is in an album (its link there: Action Footage Library makes them). No key: X is Reject
-    -- (docs/design/tags-and-culling.md)
-    if ws.project and not mo and ws.clip_preview == "made" then
-        local label = "Take this clip out of its album"
-        y = u:button(x, w, y + 6 * s, "not-interesting", label, "script-binding workspace/not-interesting", { disabled = ws.clips ~= nil })
-    end
-
-    -- The part marked now: it goes with the clip
-    y = y + 10 * s
-    local pat = #u.events + 1
-    local ptop = y
-    y = y + pad
-    y = u:heading(ix, iw, y, "Selected part", keys["ab-loop"])
-    local a, b = mp.get_property_number("ab-loop-a"), mp.get_property_number("ab-loop-b")
-    local ihalf = (iw - 8 * s) / 2
-    u:button(ix, ihalf, y, "part-a", a and ("Start " .. clock(a)) or "Mark start", "script-message-to side_panel part-a")
-    y = u:button(ix + ihalf + 8 * s, ihalf, y, "part-b", b and ("End " .. clock(b)) or "Mark end", "script-message-to side_panel part-b", { disabled = not a })
-    local k = keys["script-binding workspace/moment"]
-    local m = ws.moment or ws.editing
-    -- The part in the clip's time (a moment playing starts at its in)
-    local off = ws.offset or 0
-    if ws.saving then
-        -- Its progress is on the card at the top of the video (notify.lua): here the button waits
-        y = u:button(ix, iw, y, "save", "Saving “" .. fit(ws.saving, iw * 0.6, 12, s, true) .. "”…", nil, { disabled = true })
-    elseif a and b and b > a and not ws.project then
-        y = u:caption(ix, iw, y, "To keep it as a moment, initialize the project above")
-        y = u:button(ix, iw, y, "part-clear", "Clear the part", "set ab-loop-a no; set ab-loop-b no")
-    elseif a and b and b > a then
-        if m and not m.missing and math.abs(a + off - m["in"]) < 0.001 and math.abs(b + off - m.out) < 0.001 then
-            y = u:caption(ix, iw, y, m.name .. " as it is: move its start or end to change it")
-        elseif m and not m.missing then
-            y = u:button(ix, iw, y, "save", (mo and "Trim " or "Update ") .. fit(m.name, iw * 0.4, 12, s, true) .. " to " .. clock(a) .. "–" .. clock(b),
-                         "script-binding workspace/moment", { primary = true, key = k })
-        else
-            y = u:button(ix, iw, y, "save", "Save as moment " .. clock(a) .. "–" .. clock(b), "script-binding workspace/moment", { primary = true, key = k })
-        end
-        y = u:button(ix, iw, y, "part-clear", "Clear the part", "set ab-loop-a no; set ab-loop-b no")
-    else
-        local l = keys["ab-loop"] or "l"
-        y = u:caption(ix, iw, y, a and ("Now its end: " .. l) or mo and ("To trim the moment, mark the part of it to keep: " .. l .. ", then "
-            .. l .. " again. To make it longer: Open the whole clip") or ("Its start: " .. l .. ", then its end: " .. l .. " again"))
-    end
-    behind(u, pat, x, ptop, w, y - ptop + pad - 6 * s, C.panel, { border = 1 * s, border_color = C.line })
-    return y + pad
+    return moments_section(u, x, w, y, ws, mo)
 end
 
 local function look_title(d, look)
@@ -1906,6 +1920,13 @@ local simple = require('simpleview').new({
     on_startup = function() return on_startup end,
     set_on_startup = function(on) set_on_startup(on) end,
     curve_name = function(id) return CURVE_NAMES[id] end,
+    -- The camera that recorded the telemetry, by its format
+    camera = function(model) return CAMERAS[model or ""] end,
+    -- This clip (simpleclip.lua): its rating and tags, the Project part's marks, moments and part as they are
+    clip = function(u, x, w, y)
+        return require('simpleclip').draw(u, x, w, y, { ws = state("workspace") or {}, moments = function(...) return moments_section(...) end,
+                                                        choose = function(name) tab, open = name, true end })
+    end,
 })
 PARTS.simple = simple.part
 -- Its hints over the video (simplehints.lua): the panel opened by them on Simple, what they ask about lit
@@ -1970,7 +1991,10 @@ local function draw(w, h, s, hovered, final)
         u:box(px, 0, PANEL * s, h, 0, C.panel)
         local x, cw = px + PAD * s, (PANEL - 2 * PAD) * s
         -- The header: the part's name, and the arrow that leaves the rail; Simple's has the clip's name, Tab and ×
-        if tab == "simple" then simple.header(u, px, PANEL * s, t0, HEADER) else
+        -- Without the rail: the Playlist's header in Simple's look (F8), the other parts' with "‹ Home"
+        if tab == "simple" then simple.header(u, px, PANEL * s, t0, HEADER)
+        elseif tab == "playlist" and not expert then simple.header(u, px, PANEL * s, t0, HEADER, "Playlist", "plays one after the other", "F8")
+        elseif not expert then simple.back_header(u, px, PANEL * s, t0, HEADER, TAB_TITLES[tab] or tab, "Home", function() tab = "simple" end) else
         u:text(x, t0 + HEADER / 2 * s, TAB_TITLES[tab] or tab, { size = 15, bold = true })
         local ax = px + (PANEL - 22) * s
         if u:hovered("collapse") then u:box(ax - 12 * s, t0 + 10 * s, 24 * s, 24 * s, 6, C.field) end
@@ -2147,7 +2171,7 @@ local function render_bar()
     local previewed = false
     bar.draw(u, 0, d.w - width(s), d.h, bar.snapshot(), {
         docked = docked(), hover = hover, mouse = over_bar and mouse or nil, dragging = drag_t ~= nil, drag_t = drag_t,
-        remaining = remaining, keys = keys,
+        remaining = remaining, keys = keys, panel = shown and is_open() and (tab == "playlist" and "playlist" or "adjust") or nil,
         toggle_time = function() remaining = not remaining end,
         seek = function(t, exact)
             drag_t = not exact and t or nil
@@ -2414,7 +2438,21 @@ local function toggle_shown()
     capture(false)
     update()
 end
-mp.add_key_binding("TAB", "toggle", toggle_shown)
+-- Tab and F8, and the bar's Adjustments and Playlist buttons: each opens its own (the Playlist, or the settings:
+-- Simple, or the part chosen on the rail), and closes the panel when it's the one open
+local function panel_key(root)
+    if shown and is_open() and ((root == "playlist") == (tab == "playlist")) then
+        shown = false
+    else
+        shown, open = true, true
+        if root == "playlist" then tab = "playlist"; reveal_playlist()
+        elseif tab == "playlist" then tab = "simple"; simple.home() end
+    end
+    before_welcome = nil
+    capture(false)
+    update()
+end
+mp.add_key_binding("TAB", "toggle", function() panel_key("adjust") end)
 -- show, hide or toggle (toggle when none): the right-click menu's Show panel
 mp.register_script_message("panel", function(v)
     if (v == "show" and shown) or (v == "hide" and not shown) then return end
@@ -2465,6 +2503,15 @@ mp.register_script_message("tab", function(name)
     if PARTS[name] then tab, open, shown = name, true, true; reveal_playlist(); update() end
 end)
 
+-- Simple's views, for the rigs and the tour: "view home|clip", "row <aspect>|none", "input open|closed"
+mp.register_script_message("simple", function(what, arg)
+    tab, open, shown = "simple", true, true
+    if what == "view" then simple.home(); if arg and arg ~= "home" then simple.go(arg) end
+    elseif what == "row" then simple.open_row = arg ~= "none" and arg or nil
+    elseif what == "input" then simple.input_open = arg == "open" end
+    update()
+end)
+
 -- The expert settings (the rail of all the parts): on, off or toggle (toggle when none), as Simple's switch does
 mp.register_script_message("expert", function(v)
     if v == "on" then set_expert(true) elseif v == "off" then set_expert(false) else set_expert(not expert) end
@@ -2477,11 +2524,7 @@ mp.register_script_message("popover", function(id)
 end)
 
 -- In place of mpv's playlist as text
-mp.add_key_binding("F8", "playlist", function()
-    tab, open, shown = "playlist", true, true
-    reveal_playlist()
-    update()
-end)
+mp.add_key_binding("F8", "playlist", function() panel_key("playlist") end)
 
 -- The bar hidden (never) while the agent's note is written, and back (auto)
 mp.register_script_message("bar", function(v)
@@ -2503,6 +2546,7 @@ mp.register_script_message("dump", function(path, w, h, s, mx, my, hovered, prev
         b.hover = hovered
         local pw, ph = tostring(preview or ""):match("^(%d+)x(%d+)$")
         bar.draw(b, 0, w - width(s), h, bar.snapshot(), { docked = docked(), hover = hovered, keys = keys,
+                 panel = shown and is_open() and (tab == "playlist" and "playlist" or "adjust") or nil,
                  mouse = mx and { x = tonumber(mx), y = tonumber(my) } or nil, remaining = remaining,
                  preview = pw and function(t, px, x0, x1, top)
                      local x, y = require('scrub').place(px, tonumber(pw), tonumber(ph), x0, x1, top, s)

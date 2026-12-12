@@ -102,6 +102,15 @@ local function icon(u, name, cx, cy, color)
             end
             line(3.5, 3, 8.5, -3); line(3.5, -3, 8.5, 3)
         end
+    elseif name == "playlist" then
+        -- Three lines, the last short, and a small play triangle
+        bar(-7, -5.8, 10, 1.6); bar(-7, -1.3, 10, 1.6); bar(-7, 3.2, 6, 1.6)
+        tri(2.5, 1.5, 2.5, 7.5, 7.5, 4.5)
+    elseif name == "adjust" then
+        -- Two sliders, their knobs apart
+        bar(-7, -4.8, 14, 1.6); bar(-7, 3.2, 14, 1.6)
+        u:shape(ui.circle_path(cx - 2 * s, cy - 4 * s, 2.8 * s), color)
+        u:shape(ui.circle_path(cx + 2.5 * s, cy + 4 * s, 2.8 * s), color)
     elseif name == "fullscreen" or name == "window" then
         local o = name == "fullscreen" and 0 or 2.5
         for _, c in ipairs({ { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }) do
@@ -115,7 +124,8 @@ local function icon(u, name, cx, cy, color)
 end
 
 -- The buttons' row: each { id, w (points), keep, group ("left", "right"), and how it's drawn and what it does }
-local function buttons(st, remaining)
+-- panel: what the side panel shows ("playlist", "adjust": its settings), nil when it's closed
+local function buttons(st, remaining, panel)
     local t = st.pos or 0
     local d = st.duration
     local time = tl.clock(remaining and d and (t - d) or t) .. (d and (" / " .. tl.clock(d, 0)) or "")
@@ -140,7 +150,12 @@ local function buttons(st, remaining)
         { id = "loop", icon = "loop", tip = "Loop the clip", active = st.loop, cmd = "cycle-values loop-file inf no", keep = 2, group = "right" },
         { id = "mute", icon = st.mute and "muted" or "sound", tip = st.mute and "Sound on" or "Mute", cmd = "cycle mute", keep = 2, group = "right" },
         { id = "fs", icon = st.fullscreen and "window" or "fullscreen", tip = st.fullscreen and "Leave fullscreen" or "Fullscreen",
-          cmd = "cycle fullscreen", keep = 7, group = "right" },
+          cmd = "cycle fullscreen", keep = 7, group = "right", gap = 10 },
+        -- The side panel's two: the Playlist (F8) and the Adjustments (Tab, the Simple part); the open one closes it
+        { id = "playlist", icon = "playlist", tip = panel == "playlist" and "Close the playlist" or "Playlist", lit = panel == "playlist",
+          cmd = "script-binding side_panel/playlist", keep = 7, group = "right" },
+        { id = "adjust", icon = "adjust", tip = panel == "adjust" and "Close the adjustments" or "Adjustments", lit = panel == "adjust",
+          cmd = "script-binding side_panel/toggle", keep = 7, group = "right" },
     }
 end
 
@@ -254,7 +269,7 @@ function M.draw(u, x0, x1, h, st, opts)
     end
 
     -- The buttons
-    local list = buttons(st, opts.remaining)
+    local list = buttons(st, opts.remaining, opts.panel)
     for _, b in ipairs(list) do
         b.hint = HINTED[b.cmd] and navkeys.key_label(opts.keys and opts.keys[b.cmd], MAC) or nil
         b.w = width_of(b, s)
@@ -285,7 +300,9 @@ function M.draw(u, x0, x1, h, st, opts)
             if hovered then u:box(bx, cy - BUTTON / 2 * s, w, BUTTON * s, 6, C.hover) end
             u:text(bx + 6 * s, cy - dy, b.text, { size = 13, color = C.text })
         else
-            if hovered then u:box(bx, cy - BUTTON / 2 * s, w, BUTTON * s, 6, C.hover) end
+            if b.lit then u:box(bx + 2 * s, cy - dy - 13 * s, w - 4 * s, 26 * s, 6, C.accent)
+            elseif hovered then u:box(bx, cy - BUTTON / 2 * s, w, BUTTON * s, 6, C.hover) end
+            if b.lit then color = C.knob end
             if b.active then u:box(bx + 4 * s, cy - dy + 11 * s, w - 8 * s, 2 * s, 1, C.accent) end
             icon(u, b.icon, bx + w / 2, cy - dy, color)
             -- Its key under it, small
