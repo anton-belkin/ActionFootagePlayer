@@ -459,6 +459,8 @@ Only what the player already does, put in new places, with the prototype's Engli
      tab's own Size (1080p, 4K) is gone; `view360-size` is still taken and kept, unused.
    - Denoise stays "Not for 360° clips yet": neither the live sphere nor `export_360` has one.
 
+   ![Part 9: Home, Advanced 360° settings, Export and its Custom for a 360° clip, before and after](../img/simple-panel/redesign9-360-before-after.jpg)
+
    ![Custom quality, before and after](../img/simple-panel/redesign8-custom-quality.jpg)
 
 Not in the player, left out until Anton decides (2026-12-11): the clip's comment; choosing the gyro or the picture
