@@ -597,6 +597,27 @@ expect("simple: no × in its header (Tab and the bar close it)", find("simple:cl
 expect("simple: the player's switch", find("simple:master") ~= nil, true)
 expect("simple: Yes and No, no Auto (the camera doesn't record the water)", find("simple:water:1") ~= nil and find("simple:water:3") == nil, true)
 expect("simple: the clip strip opens This clip", find("simple:clip") ~= nil, true)
+-- The animations: what an event shows of a text (its \pos and \1a), as drawn now
+local function shown_as(text)
+    for _, e in ipairs(panel and panel.events or {}) do
+        if e:find(text, 1, true) then
+            local x, y = e:match("\\pos%(([%-%d%.]+),([%-%d%.]+)%)")
+            return x, y, e:match("\\1a&H(%x%x)&")
+        end
+    end
+end
+local x_at, _, a_at
+x_at, _, a_at = shown_as("Autoplay next")
+expect("anim: no This clip yet", x_at, nil)
+click("simple:clip")
+redraw()
+x_at, _, a_at = shown_as("Autoplay next")
+local x0, a0 = x_at, a_at
+now = now + 1
+redraw()
+x_at, _, a_at = shown_as("Autoplay next")
+expect("anim: This clip slides in from the right, faded at first", tonumber(x0) > tonumber(x_at) and a0 ~= "00", true)
+expect("anim: …in place after", a_at, "00")
 click("simple:clip")
 redraw()
 expect("simple: This clip: the marks, the folder, ‹ Home", find("mark") ~= nil and find("clip:autoplay") ~= nil and find("simple:back") ~= nil, true)
@@ -610,6 +631,11 @@ expect("simple: Yes plays it under water", ran_has("script-message-to gyroflow u
 expect("simple: …and keeps it for the clip", last_ran(), "script-message-to workspace input-keep underwater yes")
 mp.set_property_native("user-data/workspace", { path = "/footage/DJI_0001.MP4", input = { underwater = "yes" }, folder = {} })
 redraw()
+local _, y_fold = shown_as("Input data")
+now = now + 1
+redraw()
+local _, y_set = shown_as("Input data")
+expect("anim: answered, what's under the card rises into its room", tonumber(y_fold) > tonumber(y_set), true)
 expect("simple: answered, the question goes", find("simple:water:1"), nil)
 click("simple:input")
 redraw()

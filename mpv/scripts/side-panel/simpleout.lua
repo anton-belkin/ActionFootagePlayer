@@ -46,7 +46,11 @@ local function bar(u, x, w, y, left, right)
     u:box(x, y, w, 1 * s, 0, C.divider)
     local half = (w - 8 * s) / 2
     u:button(x, half, y + 10 * s, left[1], left[2], left[3], left[4])
-    return u:button(x + half + 8 * s, half, y + 10 * s, right[1], right[2], right[3], right[4])
+    -- The panel's own button, where Home's flies to (simpleview's animations)
+    local i0 = #u.events + 1
+    local y1 = u:button(x + half + 8 * s, half, y + 10 * s, right[1], right[2], right[3], right[4])
+    u.shared = { i0, #u.events, x + half + 8 * s, y + 10 * s }
+    return y1
 end
 
 

@@ -348,7 +348,20 @@ Only what the player already does, put in new places, with the prototype's Engli
      kinds as radios, remembered per kind of clip), Quality (size, encoding, quality), Show the last export.
      Cancel · **Export**; running, its share with Keep playing · Cancel export.
    - Left out (not in the player): "Most devices" and a JPEG still on the Mac; the export's own Balanced.
-4. **The animations**: shared elements flying between views, the water card into Input data's header.
+4. **The animations** (on part 3). The panel is ASS drawn again each time: `ui.move` shifts a run of events (their
+   `\pos`) and fades them (their `\1a`, `\3a`), their `\clip` kept so what slides is cut at the panel's edges;
+   main.lua draws the panel again at 40 fps while one runs (`motion.tick`).
+   - A view opened over Home slides in from the right as it fades in (0.24 s); going back, from the left. The
+     header fades in with it.
+   - What both views show flies from where it was (0.32 s) and the rest shows once it's past halfway, under it: a
+     block into its Advanced panel and back down to its place on Home, Quality into Custom quality and back, Home's
+     Save photo… and Export… into the panel's own button.
+   - The water question answered: the card's room closes (what's under it rises, 0.30 s) and Input data's line
+     flashes for 1.2 s, staying closed.
+   - Opened by Tab, F8 or the bar's buttons, what's in the panel rises 40 px into place over its background as it
+     shows (0.26 s).
+   - Not done: an "animations off" choice for people who get sick of motion (macOS's Reduce motion isn't readable
+     from mpv's Lua).
 
 Not in the player, left out until Anton decides (2026-12-11): the clip's comment; choosing the gyro or the picture
 for a clip that has both; a JPEG still on the Mac and "Most devices"; the export's Balanced (size by the detail

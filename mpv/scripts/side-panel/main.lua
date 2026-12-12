@@ -1903,6 +1903,17 @@ local PARTS = { project = project_part, playlist = playlist_part, source = sourc
 -- The Simple part (simpleview.lua, docs/design/simple-panel.md): × closes the whole panel, Tab opens it again
 local simple_closed -- the mouse let go once it's closed (capture, further down)
 local redraw_panel -- update, further down
+-- The panel's animations (simpleview's, and the panel sliding up as it opens): drawn again at 40 fps until `till`;
+-- panel: when it began to open (PANEL_RISE long)
+local motion = { till = 0, timer = nil, panel = nil, RISE = 0.26 }
+function motion.tick(dur)
+    motion.till = math.max(motion.till, mp.get_time() + dur)
+    if motion.timer then return end
+    motion.timer = mp.add_periodic_timer(1 / 40, function()
+        if mp.get_time() > motion.till then motion.timer:kill(); motion.timer = nil end
+        redraw_panel()
+    end)
+end
 local simple = require('simpleview').new({
     state = state,
     close = function() shown = false; before_welcome = nil; simple_closed() end,
@@ -1921,6 +1932,7 @@ local simple = require('simpleview').new({
     set_on_startup = function(on) set_on_startup(on) end,
     curve_name = function(id) return CURVE_NAMES[id] end,
     curves = CURVES,
+    tick = function(dur) motion.tick(dur) end,
     -- Save photo… and Export… (simpleout.lua): an export's settings rows, the kind picked per kind of clip
     out = { settings_rows = settings_rows, clock = clock, platform = platform, export_choice = export_choice },
     -- An expert part drawn under an Advanced panel's block (Custom quality's settings too)
@@ -1987,13 +1999,14 @@ local function draw(w, h, s, hovered, final)
     end
     local rx = w - rail_w() * s
     -- What shows of the scrolled area, once it's drawn
-    local seen = nil
+    local seen, rise = nil, nil
     local t0 = (platform == "darwin" and not mp.get_property_native("fullscreen") and mp.get_property_native("border") ~= false)
                and TITLE_BAR * s or 0
 
     if is_open() then
         local px = w - (rail_w() + PANEL) * s
         u:box(px, 0, PANEL * s, h, 0, C.panel)
+        rise = #u.events + 1
         local x, cw = px + PAD * s, (PANEL - 2 * PAD) * s
         -- The header: the part's name, and the arrow that leaves the rail; Simple's has the clip's name, Tab and ×
         -- Without the rail: the Playlist's header in Simple's look (F8), the other parts' with "‹ Home"
@@ -2105,6 +2118,11 @@ local function draw(w, h, s, hovered, final)
     end
     shown_list = u.shown_list
     if not where and popover then set_popover(nil) end
+    -- Opening: what's in the panel rises into place and shows, over its background
+    if motion.panel and rise then
+        local e, done = ui.ease(motion.panel, motion.RISE, mp.get_time())
+        if done then motion.panel = nil else ui.move(u.events, rise, #u.events, 0, 40 * s * (1 - e), e) end
+    end
     return u
 end
 
@@ -2449,6 +2467,7 @@ local function panel_key(root)
     if shown and is_open() and ((root == "playlist") == (tab == "playlist")) then
         shown = false
     else
+        if not shown then motion.panel = mp.get_time(); motion.tick(motion.RISE) end
         shown, open = true, true
         if root == "playlist" then tab = "playlist"; reveal_playlist()
         elseif tab == "playlist" then tab = "simple"; simple.home() end

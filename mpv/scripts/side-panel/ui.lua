@@ -92,6 +92,32 @@ function Ui:text(x, y, text, opts)
     table.insert(self.events, tags .. escape(text))
 end
 
+-- The panel's animations: events i0..i1 (as drawn: each with its \pos, its \1a and \3a) moved by dx, dy and faded
+-- to k (1: as drawn, 0: gone). Their \clip stays, so what slides is cut at the panel's edges
+function M.move(events, i0, i1, dx, dy, k)
+    for i = i0, math.min(i1, #events) do
+        local e = events[i]
+        if dx ~= 0 or dy ~= 0 then
+            e = e:gsub("\\pos%(([%-%d%.]+),([%-%d%.]+)%)", function(a, b)
+                return string.format("\\pos(%.1f,%.1f)", tonumber(a) + dx, tonumber(b) + dy)
+            end, 1)
+        end
+        if k < 1 then
+            k = math.max(0, k)
+            e = e:gsub("\\([13]a)&H(%x%x)&", function(tag, a)
+                return string.format("\\%s&H%02X&", tag, math.floor(255 - (255 - tonumber(a, 16)) * k + 0.5))
+            end)
+        end
+        events[i] = e
+    end
+end
+
+-- Eased: 0 at the start, 1 at the end (a cubic ease-out), for an animation dur long that began at t0
+function M.ease(t0, dur, now)
+    local p = math.max(0, math.min(1, (now - t0) / dur))
+    return 1 - (1 - p) ^ 3, p >= 1
+end
+
 -- About how wide a text is, in pixels
 function M.text_width(text, size, s, bold)
     local w = 0
