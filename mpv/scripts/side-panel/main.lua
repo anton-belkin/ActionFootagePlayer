@@ -689,11 +689,17 @@ local function moments_section(u, x, w, y, ws, mo, where)
                  { key = keys["script-binding highlights/mark"] })
 
     local list = mo and {} or (ws.moments or {})
+    local own_drawn = false
     if not mo then y = u:heading(x, w, y + 8 * s, "Moments of this clip") end
     for i, m in ipairs(list) do
         local playing = (ws.moment and ws.moment.file == m.file) or (ws.editing and ws.editing.file == m.file)
         y = list_row(u, x, w, y, "moment:" .. i, m.name, clock(m["in"]) .. "–" .. clock(m.out), playing and "play" or false,
                      "script-message-to workspace moment-play " .. i, function() moment_more = moment_more ~= i and i or nil end)
+        -- The moment playing: its own settings or its clip's (This clip; moved from Transform, Anton 2026-12-12)
+        if playing and ws.link then
+            own_drawn = true
+            y = u:switch(x + 12 * s, w - 12 * s, y, "view-own", "Settings of its own", ws.link.own == true, "script-message-to workspace view-own")
+        end
         if moment_more == i then
             y = actions(u, x, w, y, "moment:" .. i, {
                 { "Play", "script-message-to workspace moment-play " .. i },
@@ -703,6 +709,10 @@ local function moments_section(u, x, w, y, ws, mo, where)
                 { REVEAL, "script-message-to workspace moment-reveal " .. i },
             })
         end
+    end
+    if ws.link and not own_drawn then
+        y = u:switch(x, w, y, "view-own", "Settings of its own", ws.link.own == true, "script-message-to workspace view-own")
+        y = u:caption(x, w, y - 4 * s, "The " .. (ws.playing_preview and "clip preview" or "moment") .. " playing: its own settings, or its clip's")
     end
     if mo then
         -- nothing: the moment is what plays
@@ -1008,12 +1018,12 @@ local export_choice = {}
 -- Output: how it's shown on this screen (Display: the looks, this computer's), and a file of what plays (Export)
 -- The clip's subtitles (the dji-telemetry plugin's v, docs: its main.lua): a switch, and what the track is when the
 -- camera wrote it. Nothing when the clip has none (and heading: with its heading)
-local function subtitles_block(u, x, w, y, heading)
+local function subtitles_block(u, x, w, y, heading, no_key)
     local s = u.s
     local t = state("dji_telemetry")
     local subs = type(t) == "table" and t.subtitles
     if type(subs) ~= "table" or (subs.count or 0) == 0 then return heading and y - 10 * s or y end
-    local key = keys["script-binding dji_telemetry/subtitles"]
+    local key = not no_key and keys["script-binding dji_telemetry/subtitles"] or nil
     if heading then y = u:heading(x, w, y, "Subtitles") end
     y = u:switch(x, w, y, "subtitles", subs.camera and subs.count == 1 and "Show the camera's text" or "Show subtitles",
                  subs.shown, "script-binding dji_telemetry/subtitles", key)
@@ -1203,9 +1213,6 @@ local function view_card(u, x, w, y, ws)
     y = y + 8 * s
     y = u:heading(ix, iw, y, "Transform defined in")
     y = u:caption(ix, iw, y - 4 * s, WHERE[ws and ws.view_from or "session"] or "this session", { color = C.text })
-    if ws and ws.link then
-        y = u:switch(ix, iw, y, "view-own", "Settings of its own", ws.link.own == true, "script-message-to workspace view-own")
-    end
     local note
     if ws and ws.fresh then note = "Saved as it opened (Auto save): changes are saved, and stick for the next ones"
     elseif status == "changed" then note = "Changed for viewing. The dot marks what's saved"
@@ -1218,7 +1225,6 @@ local function view_card(u, x, w, y, ws)
     y = u:button(ix + half + 8 * s, half, y, "view-revert", "Revert to saved", "script-message-to workspace view-revert",
                  { disabled = status ~= "changed" })
     y = u:button(ix, iw, y, "view-default", "Use as default", "script-message-to gyroflow remember")
-    y = u:switch(ix, iw, y, "view-auto", "Auto save", ws and ws.auto_save == true, "script-message-to workspace view-auto", nil, not target)
     u:box(x, at, w, y - at + 4 * s, 8, C.card, { fill = false, border = 1 * s, border_color = C.line })
     y = y + 14 * s
     return y
@@ -1351,21 +1357,7 @@ local function transform_part(u, x, w, y)
                  nil, none or not g.still or not gpu, saved_strong)
     y = u:caption(x, w, y - 2 * s, "No grain kept, more frames taken in, dark specks out and the flat areas smoothed: open water clean, fine texture softer")
 
-    -- The hand's sideways jerks (the translation compensation, Ctrl+j): measured once for a clip shot up close, then
-    -- on or off
-    local tr = g.translation
-    y = u:heading(x, w, y + 8 * s, "Sideways jerks", keys["script-binding gyroflow/translation"])
-    if tr == "on" or tr == "off" then
-        y = u:switch(x, w, y, "translation", "Take out the hand's sideways jerks", tr == "on", "script-binding gyroflow/translation")
-        y = u:caption(x, w, y - 2 * s, "Measured for this clip: the picture moved against the hand's jitter, as far as the camera's accelerometer and the picture say")
-    elseif tr == "measuring" then
-        y = u:caption(x, w, y, string.format("Measuring them for this clip… %d %%", tonumber(g.translation_progress) or 0))
-    elseif tr == "none" then
-        y = u:button(x, w, y + 2 * s, "translation", "Measure for this clip", "script-binding gyroflow/translation")
-        y = u:caption(x, w, y, "Up close, the hand's own jitter shakes the picture however well its turns are taken out. Measured once a clip (Osmo Action 6; about half the clip's length), kept")
-    else
-        y = u:caption(x, w, y, "For a clip shot up close")
-    end
+    -- (the hand's sideways jerks, Ctrl+j, are left out of the panel: Anton 2026-12-12, the feature stays)
     return y
 end
 
@@ -1932,6 +1924,9 @@ local simple = require('simpleview').new({
     set_on_startup = function(on) set_on_startup(on) end,
     curve_name = function(id) return CURVE_NAMES[id] end,
     curves = CURVES,
+    look_title = function(d, look) return look_title(d, look) end,
+    -- The clip's subtitles (camera data or a drone's .SRT) in Advanced telemetry, without the key chip
+    subtitles = function(u, x, w, y) return subtitles_block(u, x, w, y, true, true) end,
     tick = function(dur) motion.tick(dur) end,
     -- Save photo… and Export… (simpleout.lua): an export's settings rows, the kind picked per kind of clip
     out = { settings_rows = settings_rows, clock = clock, platform = platform, export_choice = export_choice },
