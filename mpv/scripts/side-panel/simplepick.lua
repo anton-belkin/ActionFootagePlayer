@@ -238,7 +238,10 @@ function M.new(env)
                                             or "Measured, it's used: there's nothing else in this file")
         y = u:heading(x, w, y + 6 * s, "Gyroflow")
         y = u:button(x, w, y, "pick:gyroflow", "Make a Gyroflow project…", "script-binding gyroflow/edit")
-        return u:caption(x, w, y, "A Gyroflow project beside the clip is used instead of the camera's own data")
+        y = u:caption(x, w, y, "A Gyroflow project beside the clip is used instead of the camera's own data")
+        -- The same bar as the other pickers; nothing to pick yet (the gyroflow plugin can't play a clip's gyro once it's
+        -- measured from the picture), so Apply waits
+        return bar(u, x, w, y, "inmotion")
     end
 
     function p.draw(u, x, w, y, view, f)
