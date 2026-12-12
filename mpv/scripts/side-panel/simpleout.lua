@@ -7,6 +7,9 @@
 local mp = require 'mp'
 local ui = require 'ui'
 local exportkind = require 'exportkind'
+-- The gyroflow plugin's (beside this one: main.lua puts its folder on package.path): Balanced's size, worked out as the
+-- export does
+local es = require 'exportsettings'
 
 local M = {}
 local C = ui.C
@@ -39,6 +42,109 @@ local function radio(u, x, w, y, id, label, on, fn, note, disabled)
     return y + h
 end
 
+-- A label over a row, its value at the right
+local function kv(u, x, w, y, label, value)
+    local s = u.s
+    u:text(x, y + 9 * s, label, { size = 12, color = C.label })
+    if value then u:text(x + w, y + 9 * s, value, { size = 12, color = C.dim, align = 6 }) end
+    return y + 22 * s
+end
+local function seg(u, x, w, y, id, list, now, prefix, disabled)
+    local opts, at = {}, nil
+    for i, o in ipairs(list) do
+        opts[i] = { o[2], prefix .. o[1] }
+        if o[1] == now then at = i end
+    end
+    return u:segmented(x, w, y, id, opts, at, disabled)
+end
+
+-- Quality (docs/design/export-settings.md): Quickest · Balanced · Highest · Custom…, what each does under it; Custom a
+-- card of its parts, starting as this computer plays. kind: video or photo; why: the reason it can't be had (360's)
+local QUALITIES = { { "quickest", "Quickest" }, { "balanced", "Balanced" }, { "highest", "Highest" }, { "displayed", "Custom…" } }
+-- A setting's choices as the registry has them (registry.json's export settings), without "as it plays" (the card shows
+-- what that is instead)
+local function choices(key)
+    local out = {}
+    for _, c in ipairs(es.CHOICES[key] or {}) do if c[1] ~= "displayed" then out[#out + 1] = { c[1], c[2] } end end
+    return out
+end
+local SIZE_NAMES = {}
+for _, c in ipairs(es.CHOICES.size or {}) do SIZE_NAMES[c[1]] = c[2] end
+local PLAYS = { fastest = "Fastest", fast = "Fast", balanced = "Balanced", best = "Best" }
+
+-- Balanced's size for what plays now, and why (exportsettings' balanced_size, as the export works it out)
+local function balanced(g, photo)
+    local w, h = mp.get_property_number("video-params/w"), mp.get_property_number("video-params/h")
+    if not w or not h or w <= 0 or h <= 0 then return "Original", "the clip's size isn't known yet" end
+    local short = math.min(w, h)
+    local filter = g.filter or ""
+    local stab = { lens = (filter == "" or g.view == "off") and "off" or filter, wide = g.view == "wide", level = g.level,
+                   project = (g.project or "") ~= "" and g.project or nil }   -- (a .gyroflow, or the clip itself)
+    local sz = es.zoom(stab)
+    local pz = photo and es.photo_zoom(g.crop, w / h) or 1
+    local size, lines = es.balanced_size(short, sz * pz)
+    local by = (sz > 1.001 and pz > 1.001) and " (the stabilization's crop and the photo's zoom)"
+        or pz > 1.001 and " (the photo's zoom)" or " after the stabilization's crop"
+    local why = sz * pz > 1.001 and string.format("the picture shows about %d of the clip's %d lines%s", lines, short, by)
+        or string.format("the clip's own %d lines are all shown", short)
+    return SIZE_NAMES[size] or "Original", why
+end
+
+local function quality_part(u, x, w, y, env, kind, why)
+    local s = u.s
+    local g = st(env, "gyroflow")
+    local all = type(g.export_settings) == "table" and g.export_settings or {}
+    local now = type(all[kind]) == "table" and all[kind] or {}
+    local photo = kind == "photo"
+    local q = now.quality or "displayed"
+    local prefix = "script-message-to gyroflow export-setting " .. kind .. " "
+    y = u:heading(x, w, y, "Quality")
+    y = seg(u, x, w, y, kind .. ":quality", QUALITIES, q, prefix .. "quality ", why ~= nil)
+    if why then return u:caption(x, w, y, why) end
+    if q == "balanced" then
+        local size, because = balanced(g, photo)
+        return u:caption(x, w, y, size .. ": " .. because .. ": the smallest size that keeps it all. "
+            .. (photo and "Cleaned up from 7 frames on each side" or "The full temporal denoise, the trail at the edges, Lanczos, the encoder's real-time mode"))
+    elseif q == "highest" then
+        return u:caption(x, w, y, photo and "The clip's own size, cleaned up from 7 frames on each side: least noise, takes a few seconds"
+            or "The clip's own size, the full temporal denoise, the trail at the edges, Lanczos, the encoder's quality mode. Slowest")
+    elseif q == "quickest" then
+        return u:caption(x, w, y, photo and "The clip's own size, the frame alone: nothing taken from its neighbours"
+            or "The clip's own size, each at its lightest: no temporal denoise, fringes left, the encoder's real-time mode. Fastest")
+    end
+    -- Custom: a card of its parts, each as this computer plays it until it's set
+    local at = y + 6 * s
+    local ix, iw = x + 10 * s, w - 20 * s
+    y = u:caption(ix, iw, at + 4 * s, "Starts as it plays on this computer (Quality " .. (PLAYS[g.quality_step] or "Custom") .. ")")
+    y = kv(u, ix, iw, y, "Size")
+    y = seg(u, ix, iw, y - 4 * s, kind .. ":size", choices("size"), now.size or "original", prefix .. "size ")
+    local w0, h0 = mp.get_property_number("video-params/w"), mp.get_property_number("video-params/h")
+    y = u:caption(ix, iw, y, (now.size or "original") == "original"
+        and ("The clip's own" .. (w0 and h0 and string.format(": %d × %d", w0, h0) or "")) or "On the short side, never enlarged")
+    if photo then
+        local r = now.radius == "displayed" and "0" or now.radius or "0"
+        y = kv(u, ix, iw, y + 2 * s, "Cleaned up from the frames around it")
+        y = seg(u, ix, iw, y - 4 * s, "photo:radius", choices("radius"), r, prefix .. "radius ")
+    else
+        local d = (now.denoise == nil or now.denoise == "displayed") and (g.temporal_denoise or "light") or now.denoise
+        y = kv(u, ix, iw, y + 2 * s, "Temporal denoise")
+        y = seg(u, ix, iw, y - 4 * s, "video:denoise", choices("denoise"), d, prefix .. "denoise ")
+    end
+    local e = (now.edges == nil or now.edges == "displayed") and (g.edges or "sphere") or now.edges
+    y = kv(u, ix, iw, y + 2 * s, "Edge fill")
+    y = seg(u, ix, iw, y - 4 * s, kind .. ":edges", choices("edges"), e, prefix .. "edges ")
+    local ca = now.chromatic ~= "no"
+    y = u:switch(ix, iw, y + 6 * s, kind .. ":chromatic", "Allow chromatic aberration removal", ca, prefix .. "chromatic " .. (ca and "no" or "yes"))
+    if not photo then
+        y = kv(u, ix, iw, y, "Encoding")
+        y = seg(u, ix, iw, y - 4 * s, "video:encode", choices("encode"), now.encode or "fast", prefix .. "encode ")
+        y = u:caption(ix, iw, y, (now.encode or "fast") == "fast" and "The encoder's real-time mode, the clip's bit rate"
+            or "The encoder's quality mode, 1.5× the bit rate")
+    end
+    u:box(x, at, w, y - at + 6 * s, 8, C.card, { fill = false, border = 1 * s, border_color = C.line })
+    return y + 6 * s
+end
+
 -- Two buttons at the end, side by side
 local function bar(u, x, w, y, left, right)
     local s = u.s
@@ -54,6 +160,19 @@ local function bar(u, x, w, y, left, right)
 end
 
 
+-- What a photo is saved as, for whose devices (the prototype's phFile): live or a still; sys apple, other or any
+function M.file_caption(live, sys)
+    if sys == "any" then
+        return live and "No live format plays on both Apple's devices and Android, Windows. Pick Still, or one side"
+            or "Ultra HDR JPEG (ISO gain map), the same file as for Android, Windows. Opens as a JPEG everywhere; HDR on Android 14 and later, iOS 18 and macOS 15 and later, Chrome and Edge 116 and later"
+    elseif sys == "apple" then
+        return live and "Live Photo: a HEIC and a .mov of the 3 s around it. Moves on iPhone and iPad from iOS 9, Mac from macOS 10.11 (Photos). Elsewhere: a still and a separate video"
+            or "HEIC with a gain map. Opens on iPhone and iPad from iOS 11, Mac from macOS 10.13; HDR from iOS 17 and macOS 14, SDR before. Windows needs an extension to open it"
+    end
+    return live and "Motion Photo: an Ultra HDR JPEG with the 3 s inside. Moves in Google Photos (Android, web) and Samsung's Gallery; a still JPEG elsewhere, Windows included"
+        or "Ultra HDR JPEG. Opens as a JPEG everywhere; HDR on Android 14 and later, Chrome and Edge 116 and later. Windows' Photos shows it in SDR"
+end
+
 -- Save photo: Still or Live (Apple's, or Android's and Windows' Motion Photo), framed or as on screen, its size and
 -- quality; Save photo makes it (Alt+s's photo)
 local function photo(u, x, w, y, env)
@@ -61,19 +180,19 @@ local function photo(u, x, w, y, env)
     local g = st(env, "gyroflow")
     local mac = env.platform == "darwin"
     local mode = g.live_photo or "no"
+    local live = mode ~= "no"
+    local sys = g.photo_system or (mac and "apple" or "other")
+    local none = live and sys == "any"
     y = u:heading(x, w, y, "Kind")
     y = u:segmented(x, w, y, "photo:kind", { { "Still", "script-message-to gyroflow live-photo no" },
-                                              { "Live", mac and "script-message-to gyroflow live-photo live" or "script-message-to gyroflow live-photo motion" } },
-                    mode == "no" and 1 or 2)
-    if mode ~= "no" and mac then
-        y = u:heading(x, w, y + 4 * s, "Compatibility")
-        y = u:segmented(x, w, y, "photo:sys", { { "Apple", "script-message-to gyroflow live-photo live" },
-                                                 { "Android, Windows", "script-message-to gyroflow live-photo motion" } },
-                        mode == "live" and 1 or 2)
-    end
-    y = u:caption(x, w, y, mode == "live" and "A HEIC and a .mov of the 3 s around it: one Live Photo for Apple's devices"
-        or mode == "motion" and "An Ultra HDR JPEG with the 3 s around it inside: a Motion Photo for Android's"
-        or (mac and "A HEIC, brighter where the screen has HDR" or "An Ultra HDR JPEG, brighter where the screen has HDR"))
+                                              { "Live", "script-message-to gyroflow live-photo " .. ((mac and sys == "apple") and "live" or "motion"), strike = none } },
+                    live and 2 or 1)
+    y = u:heading(x, w, y + 4 * s, "Compatibility")
+    y = u:segmented(x, w, y, "photo:sys", { { "Apple", "script-message-to gyroflow photo-system apple", not mac },
+                                             { "Android, Windows", "script-message-to gyroflow photo-system other" },
+                                             { "Most devices", "script-message-to gyroflow photo-system any" }, fit = true },
+                    sys == "apple" and 1 or sys == "other" and 2 or 3)
+    y = u:caption(x, w, y, M.file_caption(live, sys), none and { color = AMBER } or nil)
     -- Framing: a frame over the video (the gyroflow plugin's crop mode)
     local c = type(g.crop) == "table" and g.crop or {}
     y = u:switch(x, w, y + 8 * s, "photo:frame", "Frame the photo", c.active == true, "script-message-to gyroflow crop toggle")
@@ -112,8 +231,7 @@ local function photo(u, x, w, y, env)
         end
         y = u:button(x, w, y + 8 * s, "photo:reset", "Back to the start", "script-message-to gyroflow crop-reset")
     end
-    y = u:heading(x, w, y + 8 * s, "Quality")
-    y = env.settings_rows(u, x, w, y, g, "photo")
+    y = quality_part(u, x, w, y + 8 * s, env, "photo")
     local ws = st(env, "workspace")
     y = u:caption(x, w, y + 4 * s, ws.project
         and "In this project it's kept as a photo link in _Stills/Generated: the Library's Share renders it with its own size and quality"
@@ -122,7 +240,7 @@ local function photo(u, x, w, y, env)
     local function leave() if c.active then mp.commandv("script-message-to", "gyroflow", "crop", "no") end end
     return bar(u, x, w, y, { "photo:cancel", "Cancel", function() leave(); env.back() end },
                { "photo:save", "Save photo", function() mp.commandv("script-message-to", "gyroflow", "photo"); leave(); env.back() end,
-                 { primary = true } })
+                 { primary = not none, disabled = none } })
 end
 
 -- Export: the whole clip or the part marked, the picture (as it plays, SDR, YouTube; 360's), its size, encoding and
@@ -142,7 +260,7 @@ local function export(u, x, w, y, env)
     u:button(x + 24 * s, half, y, "export:a", a and ("Start " .. env.clock(a)) or "Mark start", "script-message-to side_panel part-a")
     y = u:button(x + 32 * s + half, half, y, "export:b", b and ("End " .. env.clock(b)) or "Mark end", "script-message-to side_panel part-b",
                  { disabled = not a })
-    y = u:caption(x + 24 * s, w - 24 * s, y, "At the frame on screen")
+    y = u:caption(x + 24 * s, w - 24 * s, y, "At the frame on screen. Keys: [ and ]")
     -- The picture: the kinds of file, the one picked remembered per kind of clip
     local rows = exportkind.rows(d, v)
     local clip_kind = exportkind.clip_kind(v)
@@ -153,8 +271,7 @@ local function export(u, x, w, y, env)
         y = radio(u, x, w, y, "export:kind:" .. k, r.label, kind == k, function() env.export_choice[clip_kind] = k end, nil, r.disabled)
     end
     local busy = exportkind.busy(kind, v)
-    y = u:heading(x, w, y + 4 * s, "Quality")
-    y = env.settings_rows(u, x, w, y, g, "video", exportkind.settings_unavailable(kind))
+    y = quality_part(u, x, w, y + 4 * s, env, "video", exportkind.settings_unavailable(kind))
     y = u:caption(x, w, y + 4 * s, "Into the stabilized folder beside the clip. Quality is kept for the next export")
     if (g.last_export or "") ~= "" then
         local id = "export:last"

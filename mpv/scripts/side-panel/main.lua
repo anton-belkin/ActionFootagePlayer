@@ -40,7 +40,9 @@ local mp = require 'mp'
 -- file reads and what it draws, timed by default; J.step / J.label for what's its own. A stand-in that does nothing
 -- where the workspace plugin isn't beside this one
 local J = (function()
-    package.path = package.path .. ";" .. (mp.get_script_directory and mp.get_script_directory() or ".") .. "/../workspace/?.lua"
+    -- (and the gyroflow plugin's folder, after this one's and the workspace's: its exportsettings.lua, for Balanced's size)
+    local dir = mp.get_script_directory and mp.get_script_directory() or "."
+    package.path = package.path .. ";" .. dir .. "/../workspace/?.lua;" .. dir .. "/../gyroflow/?.lua"
     local ok, j = pcall(require, 'journal')
     if ok then return j end
     return setmetatable({}, { __index = function(_, k) return k == "span" and function() return function() end end or function() end end })
@@ -1037,13 +1039,21 @@ end
 -- An export's settings (the gyroflow plugin's exportsettings.lua publishes them with their choices: docs/
 -- export-settings.md): kind (video, photo)'s rows, a pick kept for this computer at once. why: the reason they can't
 -- be had for this export (greyed, said under them)
-local SETTING_LABELS = { size = "Size", encode = "Encoding", quality = "Quality" }
+local SETTING_LABELS = { size = "Size", encode = "Encoding", quality = "Quality", denoise = "Temporal denoise",
+                         radius = "Cleaned up from", edges = "Edge fill", chromatic = "Colour fringes" }
 local function settings_rows(u, x, w, y, g, kind, why)
     local es = type(g) == "table" and g.export_settings
     if type(es) ~= "table" or type(es.choices) ~= "table" then return y end
     local now = type(es[kind]) == "table" and es[kind] or {}
     local note
-    for _, k in ipairs(kind == "photo" and { "size", "quality" } or { "size", "encode", "quality" }) do
+    -- Quality first; Custom's parts (the size and encoder too) under it while it's Custom
+    local keys = { "quality" }
+    if (now.quality or "displayed") == "displayed" then
+        for _, k in ipairs(kind == "photo" and { "size", "radius", "edges", "chromatic" } or { "size", "encode", "denoise", "edges", "chromatic" }) do
+            if es.choices[k] then keys[#keys + 1] = k end
+        end
+    end
+    for _, k in ipairs(keys) do
         local rows = {}
         for _, c in ipairs(es.choices[k] or {}) do
             rows[#rows + 1] = { kind = c[1], label = c[2], cmd = "script-message-to gyroflow export-setting " .. kind .. " " .. k .. " " .. c[1] }
@@ -2271,6 +2281,8 @@ local function in_panel(pos)
     return pos ~= nil and pos.hover and shown and pos.x >= dims.w - width(scale())
 end
 
+local WHEEL_FRAME = 1 / 60
+local wheel_draw, wheel_dirty = nil, false
 local function wheel(dir)
     return function(info)
         if info.event == "up" then return end
@@ -2292,7 +2304,19 @@ local function wheel(dir)
         if dir == 2 or dir == -2 then return end
         local s = scale()
         scroll[tab] = math.max(0, (scroll[tab] or 0) + dir * 48 * s * (info.scale or 1))
-        render()
+        -- A trackpad sends many small steps: drawn once a frame (~60 a second), not once a step, so the overlay
+        -- isn't redrawn faster than it shows and the steps don't queue up behind it
+        -- (the first at once; the ones within the frame after it, together at its end)
+        if wheel_draw then
+            wheel_dirty = true
+        else
+            render()
+            wheel_dirty = false
+            wheel_draw = mp.add_timeout(WHEEL_FRAME, function()
+                wheel_draw = nil
+                if wheel_dirty then wheel_dirty = false; render() end
+            end)
+        end
     end
 end
 
@@ -2333,15 +2357,28 @@ local function click(info)
 end
 
 -- mpv moves the window when it's dragged by the video: not while the mouse is over the panel (a slider would drag
--- the window instead)
-local dragging_before = nil
+-- the window instead), nor while framing or the 360 view's gestures are on (a drag turns the camera)
+local function gestures_hold()
+    local gs = mp.get_property_native("user-data/afp/gestures")
+    for _, on in pairs(type(gs) == "table" and gs or {}) do if on then return true end end
+    return false
+end
 
 local function capture(on)
     if on == captured then return end
     captured = on
     if on then
-        dragging_before = mp.get_property_native("window-dragging")
-        if dragging_before ~= nil then mp.set_property_native("window-dragging", false) end
+        -- What to give back, said for the framing's and the 360 view's gestures (gestures.lua): turned on from the
+        -- panel, they take it as theirs to give back; turned off over it, they hand theirs back here. While they
+        -- hold the window still already, they have it
+        mp.set_property_native("user-data/afp/panel_captured", true)
+        if not gestures_hold() then
+            local before = mp.get_property_native("window-dragging")
+            if before ~= nil then
+                mp.set_property_native("user-data/afp/window_dragging", before)
+                mp.set_property_native("window-dragging", false)
+            end
+        end
         mp.add_forced_key_binding("MBTN_LEFT", "click", click, { complex = true })
         mp.add_forced_key_binding("MBTN_LEFT_DBL", "click-dbl", function() end)
         mp.add_forced_key_binding("WHEEL_UP", "wheel-up", wheel(-1), { complex = true })
@@ -2350,8 +2387,17 @@ local function capture(on)
         mp.add_forced_key_binding("WHEEL_LEFT", "wheel-left", wheel(2), { complex = true })
     else
         for _, name in ipairs({ "click", "click-dbl", "wheel-up", "wheel-down", "wheel-right", "wheel-left" }) do mp.remove_key_binding(name) end
-        if dragging_before ~= nil then mp.set_property_native("window-dragging", dragging_before) end
-        dragging_before = nil
+        -- Given back as it was, unless the framing's or the 360 view's gestures hold it (they give it back as they go)
+        local before = mp.get_property_native("user-data/afp/window_dragging")
+        if before ~= nil and not gestures_hold() then mp.set_property_native("window-dragging", before) end
+        pcall(mp.del_property, "user-data/afp/window_dragging")
+        mp.set_property_native("user-data/afp/panel_captured", false)
+    end
+    -- With the usage trace on: the mouse taken by the panel or given back, and who holds the window still (for a
+    -- report of a drag that moved the window, or gestures that stopped)
+    if J.trace then
+        J.note("panel-mouse", { on = on, dragging = mp.get_property_native("window-dragging"), gestures = gestures_hold(),
+                                messages = mp.get_property_native("macos-gesture-messages") })
     end
 end
 simple_closed = function() capture(false) end
@@ -2509,13 +2555,17 @@ end
 mp.observe_property("menu-data", "native", menu_with_item)
 menu_tick = function() menu_with_item(nil, mp.get_property_native("menu-data")) end
 
--- The A–B part's ends at the frame on screen (with the GPU denoise, time-pos is a few frames ahead of it)
-for _, e in ipairs({ "a", "b" }) do
-    mp.register_script_message("part-" .. e, function()
-        local t = tl.shown_time(mp.get_property_number("time-pos"), mp.get_property_native("user-data/gyroflow/gpu_delay"))
-        if t then mp.set_property_number("ab-loop-" .. e, t) end
-    end)
+-- The A–B part's ends at the frame on screen (with the GPU denoise, time-pos is a few frames ahead of it); [ and ] too
+-- (Export's "Keys: [ and ]", in place of mpv's speed keys; an input.conf of the user's still has them first)
+local function mark_part(e)
+    local t = tl.shown_time(mp.get_property_number("time-pos"), mp.get_property_native("user-data/gyroflow/gpu_delay"))
+    if t then mp.set_property_number("ab-loop-" .. e, t) end
 end
+for _, e in ipairs({ "a", "b" }) do
+    mp.register_script_message("part-" .. e, function() mark_part(e) end)
+end
+mp.add_key_binding("[", "part-a-key", function() mark_part("a") end)
+mp.add_key_binding("]", "part-b-key", function() mark_part("b") end)
 
 mp.register_script_message("tab", function(name)
     name = RENAMED[name] or name

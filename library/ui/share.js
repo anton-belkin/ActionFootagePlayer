@@ -15,7 +15,11 @@ const SHARE_DESTS = [
 // Both registry.json's (window.AFP_LISTS, put there by the app before the page's scripts): { key: [[value, label, note]] }
 // and the settings each kind has
 const EXPORT_CHOICES = Object.fromEntries(window.AFP_LISTS.export.settings.map((s) => [s.key, s.choices.map((c) => [c.value, c.label, c.note])]));
-const EXPORT_LABELS = { size: "Size", encode: "Encoding", quality: "Quality" };
+const EXPORT_LABELS = { size: "Size", encode: "Encoding", quality: "Quality", denoise: "Temporal denoise", radius: "Cleaned up from",
+                        edges: "Edge fill", chromatic: "Colour fringes" };
+// Custom's parts (registry.json's custom: the size and encoder too): taken with Custom only (the quality's default,
+// "displayed"), so shown with it only; the renders' recipe leaves them out with another (renders.rs export_settings)
+const EXPORT_CUSTOM = new Set(window.AFP_LISTS.export.settings.filter((s) => s.custom).map((s) => s.key));
 const EXPORT_KEYS = window.AFP_LISTS.export.kinds;
 function shareSettings() {
   const out = {};
@@ -36,17 +40,20 @@ function shareSetting(kindKey, value) {
   remember("afl.share." + kind + "." + k, value);
   if (S.share) { S.share.settings = shareSettings(); S.share.sel = shareSel(S.share.list, S.share.look, S.share.settings); }
 }
-// A kind's settings as fields: a drop-down each (as the look is), the quality's note under them
+// A kind's settings as fields: a drop-down each (as the look is), Quality first and Custom's parts under it while
+// it's Custom, the quality's note under them
 function shareSettingFields(settings, kind) {
   let h = "";
-  for (const k of EXPORT_KEYS[kind]) {
+  const custom = settings[kind].quality === EXPORT_CHOICES.quality[0][0];
+  const keys = ["quality", ...EXPORT_KEYS[kind].filter((k) => k !== "quality" && (custom || !EXPORT_CUSTOM.has(k)))];
+  for (const k of keys) {
     const id = "share-" + kind + "-" + k;
     h += '<div class="field"><label class="sub" for="' + id + '">' + EXPORT_LABELS[k] + '</label><select id="' + id + '" data-a="sharesetting" data-v="' + kind + "." + k + '">' +
       EXPORT_CHOICES[k].map((c) => '<option value="' + c[0] + '"' + (settings[kind][k] === c[0] ? " selected" : "") + '>' + esc(c[1]) + (k === "size" ? " · " + esc(c[2]) : "") + '</option>').join("") + '</select></div>';
   }
   const q = EXPORT_CHOICES.quality.find((c) => c[0] === settings[kind].quality);
   // Quality encoding is said too (slower, bigger)
-  const enc = kind === "video" && settings.video.encode === "quality" ? "Encoding: " + EXPORT_CHOICES.encode[1][2] + ". " : "";
+  const enc = kind === "video" && custom && settings.video.encode === "quality" ? "Encoding: " + EXPORT_CHOICES.encode[1][2] + ". " : "";
   return h + '<span class="sub wrap sharenote">' + esc(enc + (q ? q[2] : "")) + '</span>';
 }
 const SHARE_STATE = { waiting: "Waiting for its render", rendering: "Rendering", copying: "Copying", copied: "Saved", failed: "Failed" };

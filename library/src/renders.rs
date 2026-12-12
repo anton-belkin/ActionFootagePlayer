@@ -422,8 +422,13 @@ pub fn export_settings(settings: &Value, photo: bool) -> Value {
     let mut out = serde_json::Map::new();
     let kind_keys = &crate::lists::get().export.kinds;
     let keys = if photo { &kind_keys.photo } else { &kind_keys.video };
-    for (key, values) in export_choices() {
+    // Custom's parts count only with Custom (the quality's default): with another quality they change nothing
+    let choices = export_choices();
+    let custom = choices.iter().find(|(k, _)| *k == "quality")
+        .is_none_or(|(_, values)| s["quality"].as_str().is_none_or(|q| q == values[0] || !values.contains(&q)));
+    for (key, values) in choices {
         if !keys.iter().any(|k| k == key) { continue; }
+        if !custom && crate::lists::get().export_custom(key) { continue; }
         if let Some(v) = s[key].as_str().filter(|v| values.contains(v) && *v != values[0]) { out.insert(key.into(), json!(v)); }
     }
     Value::Object(out)
@@ -938,16 +943,25 @@ pub(crate) mod tests {
         assert_eq!(hash(&recipe_with(&ctx, &moment, hdr, &export_settings(&defaults, false))), base);
         // Each other value is another render
         let mut seen = HashSet::from([base.clone()]);
-        for (k, v) in [("size", "1080"), ("size", "720"), ("encode", "quality"), ("quality", "quickest"), ("quality", "highest")] {
+        for (k, v) in [("size", "1080"), ("size", "720"), ("encode", "quality"), ("quality", "quickest"), ("quality", "balanced"), ("quality", "highest"),
+                       ("denoise", "full"), ("edges", "smooth"), ("chromatic", "no")] {
             let s = export_settings(&json!({ "video": { k: v } }), false);
             assert_eq!(s, json!({ k: v }));
             assert!(seen.insert(hash(&recipe_with(&ctx, &moment, hdr, &s))), "{k} {v} didn't change the hash");
         }
+        // Custom's parts (the size and encoder too) count with Custom only: with another quality they change nothing
+        assert_eq!(export_settings(&json!({ "video": { "quality": "highest", "denoise": "off", "edges": "off", "size": "720", "encode": "quality" } }), false),
+                   json!({ "quality": "highest" }));
+        // The defaults of Custom's parts said: the render as it was
+        assert_eq!(export_settings(&json!({ "video": { "denoise": "displayed", "edges": "displayed", "chromatic": "yes" } }), false), json!({}));
         // A value it doesn't have: left out (the default)
         assert_eq!(export_settings(&json!({ "video": { "size": "8K", "quality": "best" } }), false), json!({}));
         // A photo: its own settings, no encoder
         let s = export_settings(&json!({ "video": { "size": "720" }, "photo": { "size": "1080", "encode": "quality", "quality": "highest" } }), true);
-        assert_eq!(s, json!({ "size": "1080", "quality": "highest" }));
+        assert_eq!(s, json!({ "quality": "highest" }));
+        assert_eq!(export_settings(&json!({ "photo": { "size": "1080", "encode": "quality" } }), true), json!({ "size": "1080" }));
+        // A photo's own part of Custom: the frames it's cleaned up from (no temporal denoise)
+        assert_eq!(export_settings(&json!({ "photo": { "radius": "3", "denoise": "full" } }), true), json!({ "radius": "3" }));
         assert_ne!(hash(&recipe_with(&ctx, &photo, ph, &s)), hash(&recipe(&ctx, &photo, ph)));
         // A render with settings is found by them, not by the defaults'
         let found = find_with(&ctx, &moment, hdr, &json!({ "size": "1080" }));

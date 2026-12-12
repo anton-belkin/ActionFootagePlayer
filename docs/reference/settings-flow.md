@@ -131,7 +131,9 @@ left out there.
 |---|---|---|---|---|---|---|---|
 | Size | `conf:export_size`, `conf:photo_size` (`export-setting` message) | n/a | `--resolution` (`exportsettings.lua` `apply`) | `--resolution` | n/a | `share.js` (kept per computer in local storage `afl.share.<kind>.<key>`); recipe `export.size` when not the default | `AFP_HEIGHT` |
 | Encode | `conf:export_encode` | n/a | `--encode quality` | n/a: no encoder | n/a | `export.encode` | `AFP_BITRATE` |
-| Quality preset | `conf:export_quality`, `conf:photo_quality` | n/a | removes or sets `--denoise`, `--edges`, `--chromatic`, `--gpu-interpolation`, `--interpolation` | also `--radius 0` or `7` (`PHOTO_RADIUS_MAX` = `still.rs` `MAX_RADIUS`); highest drops `--image` | n/a | `export.quality` | n/a |
+| Quality preset | `conf:export_quality`, `conf:photo_quality` (Quickest, Balanced, Highest, Custom = `displayed`) | n/a | removes or sets `--denoise`, `--edges`, `--chromatic`, `--gpu-interpolation`, `--interpolation`; its own size and encoder (Balanced's from `balanced_size`) | also `--radius 0` or `7` (`PHOTO_RADIUS_MAX` = `still.rs` `MAX_RADIUS`); Balanced, Highest and a Custom part set drop `--image` (`photo_renders`) | n/a | `export.quality` | n/a |
+| Custom's parts | `conf:export_denoise`, `export_edges`, `export_chromatic`, `photo_radius`, `photo_edges`, `photo_chromatic` (with size and encode: registry `custom`) | n/a | with Custom only: `temporal_denoise`, `edges`, `chromatic` | `still_radius` too | n/a | Share shows them with Custom only; the recipe leaves them out with another quality | n/a |
+| Photo compatibility | `conf:photo_system` apple, other, any (`photo-system` message) | n/a | n/a | other / any: `--format jpeg` (Ultra HDR JPEG); a live photo with any: refused | n/a | n/a | n/a |
 | Not for 360 | `exportsettings.lua` `unavailable` | | the 360 renderer sizes itself | | | | |
 
 The defaults (original, fast, displayed) are left out of the recipe, so renders made before these settings keep

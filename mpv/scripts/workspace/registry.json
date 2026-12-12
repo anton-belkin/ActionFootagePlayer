@@ -15,20 +15,40 @@
   "export_about": "An export's settings (docs/export-settings.md), the player's (exportsettings.lua) and the Library's Share (share.js, renders.rs's recipe). Each setting's choices in order, the first its default: the defaults are what was exported before these settings existed, so a recipe keeps only the others and its hash stays. kinds: the settings each kind of file has. flag: gyroflow-export's option for it (quality is a preset of several). photo_radius_max: the radius a photo is cleaned up from at its best (vs-gyroflow still.rs MAX_RADIUS).",
   "export": {
     "settings": [
-      { "key": "size", "flag": "--resolution", "choices": [
+      { "key": "size", "flag": "--resolution", "custom": true, "choices": [
         { "value": "original", "label": "Original", "note": "the clip's own size" },
         { "value": "2160", "label": "4K", "note": "2160 on the short side" },
         { "value": "1080", "label": "1080p", "note": "1080 on the short side" },
         { "value": "720", "label": "720p", "note": "720 on the short side" } ] },
-      { "key": "encode", "flag": "--encode", "choices": [
+      { "key": "encode", "flag": "--encode", "custom": true, "choices": [
         { "value": "fast", "label": "Fast", "note": "the encoder's real-time mode, the source's bit rate" },
         { "value": "quality", "label": "Quality", "note": "the encoder's quality mode, 1.5× the bit rate" } ] },
       { "key": "quality", "choices": [
-        { "value": "displayed", "label": "As displayed", "note": "As this computer plays it: Performance & Quality's temporal denoise and edges" },
-        { "value": "quickest", "label": "Quickest", "note": "Each at its lightest: no temporal denoise, the frame's edge spread out, fringes left, bilinear" },
-        { "value": "highest", "label": "Highest", "note": "Each at its best: the full temporal denoise, the trail at the edges, Lanczos; photos cleaned up from 7 frames each side" } ] }
+        { "value": "displayed", "label": "Custom", "note": "Starts as this computer plays it (Performance & Quality's temporal denoise and edges); each part can be set below" },
+        { "value": "quickest", "label": "Quickest", "note": "The clip's own size, each at its lightest: no temporal denoise, the frame's edge spread out, fringes left, bilinear, the encoder's real-time mode" },
+        { "value": "balanced", "label": "Balanced", "note": "The smallest size that keeps all the picture shows, each at its best but the encoder's real-time mode; photos cleaned up from 7 frames each side" },
+        { "value": "highest", "label": "Highest", "note": "The clip's own size, each at its best: the full temporal denoise, the trail at the edges, Lanczos, the encoder's quality mode; photos cleaned up from 7 frames each side" } ] },
+      { "key": "denoise", "custom": true, "choices": [
+        { "value": "displayed", "label": "As it plays", "note": "this computer's temporal denoise" },
+        { "value": "off", "label": "Off", "note": "no temporal denoise" },
+        { "value": "light", "label": "Light", "note": "the light temporal denoise" },
+        { "value": "full", "label": "Full", "note": "the full temporal denoise" } ] },
+      { "key": "radius", "custom": true, "choices": [
+        { "value": "displayed", "label": "As on screen", "note": "the frame as it's shown" },
+        { "value": "0", "label": "Off", "note": "the frame alone" },
+        { "value": "3", "label": "3 each side", "note": "cleaned up from 3 frames on each side" },
+        { "value": "7", "label": "7 each side", "note": "cleaned up from 7 frames on each side" } ] },
+      { "key": "edges", "custom": true, "choices": [
+        { "value": "displayed", "label": "As it plays", "note": "this computer's edge fill" },
+        { "value": "sphere", "label": "Trail", "note": "what the camera saw there before" },
+        { "value": "smooth", "label": "Edge spread", "note": "the frame's edge spread out" },
+        { "value": "off", "label": "Colour", "note": "a plain colour" } ] },
+      { "key": "chromatic", "custom": true, "choices": [
+        { "value": "yes", "label": "Allowed", "note": "the colour fringes taken out where the clip says so" },
+        { "value": "no", "label": "Not allowed", "note": "the colour fringes left as recorded" } ] }
     ],
-    "kinds": { "video": ["size", "encode", "quality"], "photo": ["size", "quality"] },
+    "custom_about": "custom: a part of Quality's Custom (the quality \"displayed\"): taken only with it, and its first value is as this computer plays (so a render with the defaults keeps its hash)",
+    "kinds": { "video": ["size", "encode", "quality", "denoise", "edges", "chromatic"], "photo": ["size", "quality", "radius", "edges", "chromatic"] },
     "photo_radius_max": 7
   },
 

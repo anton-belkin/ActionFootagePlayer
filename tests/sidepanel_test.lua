@@ -3,7 +3,7 @@
 -- list (docs/design/360-reframe.md, "One Export button in the Output tab").
 -- From the repository's folder: luajit tests/sidepanel_test.lua
 
-package.path = "mpv/scripts/side-panel/?.lua;mpv/scripts/workspace/?.lua;" .. package.path
+package.path = "mpv/scripts/side-panel/?.lua;mpv/scripts/workspace/?.lua;mpv/scripts/gyroflow/?.lua;" .. package.path
 
 -- The stand-in: properties, observers, bindings, script messages; what's run is logged
 local props = {
@@ -169,6 +169,31 @@ expect("a click on the video closes it", find("export-kind:hdr"), nil)
 expect("…and runs nothing", #ran, n)
 move(100, 310)
 expect("closed: the video's clicks are mpv's again", bindings.click, nil)
+-- The window's dragging: held still over the panel and given back as the mouse leaves; framing turned on from the
+-- panel (its gestures, gestures.lua) keeps it still after the mouse leaves, and gives it back itself
+function mp.del_property(name) props[name] = nil end
+do
+    local h = find("export") or panel.hits[1]
+    props["window-dragging"] = true
+    move(h.x0 + 5, h.y0 + 5)
+    expect("dragging: still over the panel", props["window-dragging"], false)
+    expect("dragging: what to give back, said", props["user-data/afp/window_dragging"], true)
+    move(100, 310)
+    expect("dragging: given back as the mouse leaves", props["window-dragging"], true)
+    move(h.x0 + 5, h.y0 + 5)
+    -- framing turned on now (gestures.lua takes the value said, and says it holds)
+    props["window-dragging"] = false
+    props["user-data/afp/gestures"] = { crop = true }
+    move(100, 310)
+    expect("dragging: framing on, kept still as the mouse leaves", props["window-dragging"], false)
+    move(h.x0 + 5, h.y0 + 5)
+    expect("dragging: framing on, the panel doesn't take it again", props["user-data/afp/window_dragging"], nil)
+    props["user-data/afp/gestures"] = { crop = false }
+    props["user-data/afp/window_dragging"] = true   -- framing off over the panel: handed back here
+    move(100, 310)
+    expect("dragging: framing off over the panel, given back as the mouse leaves", props["window-dragging"], true)
+    props["window-dragging"] = nil
+end
 -- The wheel closes it
 click("export:more")
 local h = find("export")
@@ -451,14 +476,18 @@ expect("encoding: buttons", find("video-encode:quality") ~= nil and find("video-
 expect("…the chosen one lit (no place)", find("video-encode:fast"), nil)
 click("video-encode:quality")
 expect("encoding picked", last_ran(), "script-message-to gyroflow export-setting video encode quality")
-expect("quality: buttons", find("video-quality:quickest") ~= nil and find("video-quality:highest") ~= nil, true)
+expect("quality: a drop-down (four)", find("video-quality") ~= nil and find("video-quality:highest") == nil, true)
+click("video-quality")
 click("video-quality:highest")
 expect("quality picked", last_ran(), "script-message-to gyroflow export-setting video quality highest")
--- The plugin keeps it and says so: drawn as chosen
+expect("Custom: its parts under it", find("video-denoise") ~= nil and find("video-edges") ~= nil, true)
+-- The plugin keeps it and says so: drawn as chosen, Custom's parts gone
 local g = gyro()
 g.export_settings.video.quality = "highest"
 mp.set_property_native("user-data/gyroflow", g)
-expect("highest shown chosen", find("video-quality:highest") == nil and find("video-quality:displayed") ~= nil, true)
+expect("highest: no size, no parts", find("video-size") == nil and find("video-denoise") == nil, true)
+g.export_settings.video.quality = "displayed"
+mp.set_property_native("user-data/gyroflow", g)
 -- A 360 export: its own settings, these greyed
 mp.set_property_native("user-data/view360", { available = true, stamped = true, active = true, heading = "camera",
                                               recording = { can = true, parts = 0, spans = {} } })
@@ -482,6 +511,7 @@ expect("…saves a photo as Alt+s does", last_ran(), "script-message-to gyroflow
 expect("Save frame: the kind as buttons (three)", find("crop-live:live") ~= nil and find("crop-live:motion") ~= nil, true)
 expect("Save frame: the photo's size", find("photo-size") ~= nil, true)
 expect("Save frame: no encoding for a photo", find("photo-encode:quality"), nil)
+click("photo-quality")
 click("photo-quality:quickest")
 expect("photo quality picked", last_ran(), "script-message-to gyroflow export-setting photo quality quickest")
 -- Framing: the same, Enter on its button
@@ -747,7 +777,12 @@ do
     redraw()
     -- (a 360° clip opens the expert settings' 360° tab; Simple again)
     if find("rail:simple") and not find("simple:master") then click("rail:simple"); redraw() end
-    local function drawn(text) for _, e in ipairs(panel.events) do if e:find(text, 1, true) then return true end end return false end
+    -- (a caption wraps over several lines: their words joined)
+    local function drawn(text)
+        local words = {}
+        for _, e in ipairs(panel.events) do words[#words + 1] = (e:gsub("{[^}]*}", "")) end
+        return table.concat(words, " "):find(text, 1, true) ~= nil
+    end
     expect("360: no water question", find("simple:water:1"), nil)
     if not find("simple:in:lens") and not drawn("Lens: Insta360 X5") then click("simple:input"); redraw() end
     expect("360: Input data, the camera's lens and gyro", drawn("Lens: Insta360 X5, stitched here") and drawn("Motion: the camera's gyro"), true)
@@ -790,6 +825,50 @@ redraw()
 expect("photo: its panel", find("photo:save") ~= nil and find("simple:master") == nil, true)
 click("photo:kind")
 expect("photo: framing offered", find("photo:frame") ~= nil, true)
+do
+    -- (a caption wraps over several lines: their words joined)
+    local function drawn(text)
+        local words = {}
+        for _, e in ipairs(panel.events) do words[#words + 1] = (e:gsub("{[^}]*}", "")) end
+        return table.concat(words, " "):find(text, 1, true) ~= nil
+    end
+    local was = props["user-data/gyroflow"]
+    local function with(t) local c = {} for k, v in pairs(was) do c[k] = v end for k, v in pairs(t) do c[k] = v end
+        mp.set_property_native("user-data/gyroflow", c); redraw() end
+    -- Quality: Quickest · Balanced · Highest · Custom…, Custom (as it plays) a card of its parts
+    expect("photo quality: the row, Custom chosen", find("photo:quality:1") ~= nil and find("photo:quality:4") == nil, true)
+    expect("photo quality: Custom's card, its parts", find("photo:radius:2") ~= nil and find("photo:edges:2") ~= nil and find("photo:chromatic") ~= nil, true)
+    expect("photo quality: Custom starts as it plays", drawn("Starts as it plays on this computer"), true)
+    click("photo:quality:2")
+    expect("photo quality: Balanced picked", last_ran(), "script-message-to gyroflow export-setting photo quality balanced")
+    click("photo:radius:3")
+    expect("photo quality: 7 each side", last_ran(), "script-message-to gyroflow export-setting photo radius 7")
+    props["video-params/w"], props["video-params/h"] = 3840, 2160
+    local es = require 'exportsettings'
+    local function quality(q) local e = { video = es.normalize({ quality = q }, "video"), photo = es.normalize({ quality = q }, "photo"), choices = es.CHOICES }
+        return e end
+    with({ export_settings = quality("balanced"), filter = "stabilized", level = "strong", view = "normal", project = "" })
+    expect("balanced: its size and why", drawn("Original: the picture shows about 1510 of the clip's 2160 lines after the stabilization's crop"), true)
+    expect("balanced: no card", find("photo:radius:2"), nil)
+    with({ export_settings = quality("highest") })
+    expect("highest: what it does", drawn("cleaned up from 7 frames on each side: least noise"), true)
+    -- Compatibility: Apple · Android, Windows · Most devices, for a still too
+    with({ live_photo = "no", photo_system = "apple" })
+    expect("compatibility: for a still too", find("photo:sys:2") ~= nil and find("photo:sys:3") ~= nil, true)
+    expect("compatibility: Apple's still, a HEIC", drawn("HEIC with a gain map"), true)
+    click("photo:sys:3")
+    expect("compatibility: most devices", last_ran(), "script-message-to gyroflow photo-system any")
+    with({ live_photo = "no", photo_system = "any" })
+    expect("most devices: an Ultra HDR JPEG", drawn("Ultra HDR JPEG (ISO gain map)"), true)
+    with({ live_photo = "live", photo_system = "any" })
+    expect("most devices, Live: no format, said", drawn("No live format plays on both"), true)
+    expect("most devices, Live: Save can't", find("photo:save"), nil)
+    with({ live_photo = "live", photo_system = "apple" })
+    expect("Apple, Live: a Live Photo", drawn("Live Photo: a HEIC and a .mov"), true)
+    props["video-params/w"], props["video-params/h"] = nil, nil
+    mp.set_property_native("user-data/gyroflow", was)
+    redraw()
+end
 click("photo:save")
 redraw()
 expect("photo: saved", ran_has("script-message-to gyroflow photo"), true)
@@ -799,6 +878,9 @@ click("simple:export")
 redraw()
 expect("export: its panel", find("export:go") ~= nil and find("export:kind:hdr") ~= nil, true)
 expect("export: the marked part waits for marks", find("export:part"), nil)
+expect("export: the keys said", (function() for _, e in ipairs(panel.events) do if e:find("Keys: [ and ]", 1, true) then return true end end return false end)(), true)
+expect("export: the quality row", find("video:quality:3") ~= nil and find("video:encode:2") ~= nil, true)
+expect("export: Custom's temporal denoise, as it plays", find("video:denoise:1") ~= nil and find("video:denoise:2") == nil, true)
 click("export:go")
 expect("export: started as it plays", last_ran(), "script-message-to gyroflow export hdr")
 local g0 = props["user-data/gyroflow"]

@@ -1,10 +1,38 @@
 # An export's settings: size, encoding, quality
 
-**Status:** built in #254 (v0.14.0). The model in short, with the settings' keys: [../reference/settings-flow.md](../reference/settings-flow.md).
+**Status:** built in #254 (v0.14.0); Quality as the redesigned panel has it in part 7 (below). The model in short, with the settings' keys: [../reference/settings-flow.md](../reference/settings-flow.md).
 
 Asked on 2026-11-17: neither the player nor the Library let you choose a video export's resolution, its codec mode
 (fast or quality), or its picture quality ("all the same ones as for display"), nor a photo's. This page is the
 model, what each choice does on each of the export's two paths, and where it is in each app.
+
+## Since the redesigned panel (part 7): Quickest · Balanced · Highest · Custom…
+
+Anton's prototype (reports/simple-panel-prototype.html, 2026-12-11) makes Quality the one choice and the rest its
+parts:
+
+- **Quality** is Quickest, Balanced, Highest or Custom… ("displayed", the value kept since #254: renders made before
+  keep their hash). The presets have their own size and encoder: Quickest and Highest the clip's own size, Quickest
+  the real-time encoder, Highest the quality mode; **Balanced** Highest's picture settings with the real-time
+  encoder, at the smallest size that keeps every line the picture shows (below).
+- **Custom's parts** (registry.json `custom: true`): Size, Encoding, and new: a video's Temporal denoise (Off, Light,
+  Full), a photo's clean-up from the frames around it (Off, 3, 7 each side), Edge fill (Trail, Edge spread, Colour)
+  and Allow chromatic aberration removal. Each new one starts at "as it plays" (`displayed`; for the fringes `yes`),
+  its first value, so Custom untouched is the export as it was. The panel shows what that is (this computer's
+  denoise and edge fill) and a click sets it on its own. They're taken with Custom only: the player's `apply` ignores
+  them with another quality, the Library's recipe leaves them out of the hash (`renders.rs` `export_settings`), its
+  Share dialog shows them only while Quality is Custom. gyroflow.conf: `export_denoise`, `export_edges`,
+  `export_chromatic`, `photo_radius`, `photo_edges`, `photo_chromatic`.
+- **Balanced's size** (`exportsettings.lua` `zoom`, `photo_zoom`, `balanced_size`): the clip's short side over the
+  stabilization's crop (its level's 10, 20 or 30 %, half of it in the wider view; none when it isn't stabilizing or
+  plays a Gyroflow project, whose own zoom isn't known here) and over a photo's framing (its zoom, and the share of
+  the short side the frame keeps), rounded to 10: the first of 720, 1080, 2160 at or above it that is smaller than
+  the clip, else the clip's own. The Library's renders get the clip's size in the request (`width`, `height`, from
+  renders.lua's movie facts); without it, Balanced is the clip's own size.
+- A photo is rendered by gyroflow-export itself (not taken from the frame on screen) at Balanced and Highest, and
+  with Custom's parts set other than as it plays (`photo_renders`).
+- Highest now takes the encoder's quality mode, as the prototype says. A Highest render already in the Library's
+  cache (made with the real-time mode) keeps its hash and stays found: the same picture, encoded faster.
 
 ## One description, both apps
 

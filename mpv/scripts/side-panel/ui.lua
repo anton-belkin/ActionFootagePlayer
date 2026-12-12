@@ -205,8 +205,17 @@ function Ui:segmented(x, w, y, id, options, selected, disabled, saved)
     local h, pad = 30 * s, 2 * s
     self:box(x, y, w, h, 8, M.C.field, { border = 1 * s, border_color = M.C.line, alpha = disabled and "60" or "00" })
     local bw = (w - 2 * pad - (#options - 1) * pad) / #options
+    -- options.fit: each as wide as its words, the room left shared out (long labels beside short ones)
+    local widths, at = {}, x + pad
+    if options.fit then
+        local room, sum = w - 2 * pad - (#options - 1) * pad, 0
+        for i, opt in ipairs(options) do widths[i] = M.text_width(opt[1], 12, s); sum = sum + widths[i] end
+        for i = 1, #options do widths[i] = widths[i] + (room - sum) / #options end
+    end
     for i, opt in ipairs(options) do
-        local bx = x + pad + (i - 1) * (bw + pad)
+        local bx = at
+        local bw = widths[i] or bw
+        at = at + bw + pad
         local off = disabled or opt[3]
         local key = opt.key or (id .. ":" .. i)
         if i == selected then
@@ -216,6 +225,11 @@ function Ui:segmented(x, w, y, id, options, selected, disabled, saved)
         end
         self:text(bx + bw / 2, y + h / 2, opt[1], { align = 5, size = 12, color = i == selected and M.C.knob or M.C.label,
                                                     alpha = off and "99" or "00" })
+        -- (struck out: chosen, but what it names can't be had with the rest)
+        if opt.strike then
+            local tw = M.text_width(opt[1], 12, s)
+            self:box(bx + (bw - tw) / 2, y + h / 2, tw, 1 * s, 0, i == selected and M.C.knob or M.C.label)
+        end
         if i == saved then self:saved_dot(bx + bw, y + pad) end
         if not off and i ~= selected then self:hit(bx, y, bw, h, key, opt[2]) end
     end
