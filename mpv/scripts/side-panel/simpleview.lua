@@ -30,7 +30,7 @@ local RESOLUTION = { auto = "Auto", display = "Screen", ["1080"] = "1080p", ["72
 -- The header's words
 M.TITLE, M.SUBTITLE = "Auto", "set up for each clip"
 -- The views over Home: their titles
-M.TITLES = { clip = "This clip", quality = "Custom quality" }
+M.TITLES = { clip = "This clip", quality = "Custom quality", dv = "Dolby Vision trims" }
 for k, t in pairs(require('simplepick').TITLES) do M.TITLES[k] = t end
 for k, t in pairs(require('simpleout').TITLES) do M.TITLES[k] = t end
 -- The Advanced panels of the blocks: their titles, and the expert settings' part shown under the block (all the
@@ -191,7 +191,9 @@ function M.new(env)
         local cy = t0 + hh / 2 * s
         if not title and #v.stack > 1 then
             local under = v.stack[#v.stack - 1]
-            return v.back_header(u, px, pw, t0, hh, M.TITLES[v.top()] or v.top(), under == "home" and "Home" or M.TITLES[under] or under,
+            return v.back_header(u, px, pw, t0, hh, M.TITLES[v.top()] or v.top(),
+                                 -- "‹ Advanced colour": the view under it, short
+                                 under == "home" and "Home" or ((M.TITLES[under] or under):gsub(" settings$", "")),
                                  function() v.back() end)
         end
         title, sub, key = title or M.TITLE, sub or M.SUBTITLE, key or "Tab"
@@ -487,7 +489,7 @@ function M.new(env)
             if not wet then y = u:caption(x, w, y - 4 * s, "Under water only: above it there is none")
             -- Left as recorded at Fastest (the clip's own switch stays as it is)
             elseif raw.g.chromatic_skip == true and raw.g.chromatic == true then
-                y = u:caption(x, w, y - 4 * s, "Not allowed at this quality: Quality › Custom", { color = AMBER })
+                y = u:caption(x, w, y - 4 * s, "Not allowed at this quality: Quality › Custom…", { color = AMBER })
             end
         elseif a == "stab" then
             -- Crop: zoomed in so no edge shows; Wide: the whole picture, the edges filled. Taken from the view it's in, or
@@ -602,7 +604,8 @@ function M.new(env)
             if name == step then at = i end
         end
         local edit = function() if v.top() ~= "quality" then v.go("quality") end end
-        opts[#opts + 1] = { custom and "Custom ›" or "Custom", edit }
+        -- "Custom…": it opens a view of its own (Anton 2026-12-12)
+        opts[#opts + 1] = { "Custom…", edit }
         if custom then at = #opts end
         y = u:segmented(x, w, y + 22 * s, "simple:quality", opts, at, false)
         if custom then
@@ -720,6 +723,13 @@ function M.new(env)
         return y, shared
     end
 
+    -- An Advanced panel's settings under its block, or Custom quality's (simpleadv.lua)
+    local function adv_draw(u, x, w, y, what, f)
+        return require('simpleadv').draw(u, x, w, y, what, {
+            state = env.state, facts = f, go = function(view) v.go(view) end,
+            look_title = env.look_title or function(_, l) return l end,
+            subtitles = env.subtitles or function(_, _, _, _, yy) return yy end })
+    end
     local function view(u, x, w, y)
         local top, s_ = v.top(), u.s
         if top == "clip" and env.clip then return env.clip(u, x, w, y) end
@@ -738,7 +748,7 @@ function M.new(env)
             end
             local a = top:match("^adv:(.+)$")
             if a and ADVANCED[a] then
-                -- The block as on Home, open; then every setting its expert part holds
+                -- The block as on Home, open; then only its further settings (simpleadv.lua)
                 local saved = v.open_row
                 v.open_row = a
                 local j0, yb = #u.events + 1, y
@@ -747,9 +757,7 @@ function M.new(env)
                 v.at.adv = yb
                 local from = v.at["row:" .. a]
                 local shared = (from and v.anim and v.anim.from == "home") and { j0, #u.events, 0, from.y - yb } or nil
-                u:box(x, y + 4 * s_, w, 1 * s_, 0, C.divider)
-                local where = (a == "color" and not f.log) and "water" or ADVANCED[a][2]
-                return env.part and env.part(where, u, x, w, y + 14 * s_) or y, shared
+                return adv_draw(u, x, w, y + 4 * s_, a, f), shared
             end
             if top == "quality" then
                 local j0, yq = #u.events + 1, y
@@ -757,9 +765,10 @@ function M.new(env)
                 y = quality(u, x, w, y, f, raw)
                 local from = v.at.quality
                 local shared = (from and v.anim and v.anim.from == "home") and { j0, #u.events, 0, from.y - yq } or nil
-                u:box(x, y + 8 * s_, w, 1 * s_, 0, C.divider)
-                return env.part and env.part("quality", u, x, w, y + 18 * s_) or y, shared
+                return adv_draw(u, x, w, y + 4 * s_, "quality", f), shared
             end
+            -- The Dolby Vision trims, over Advanced colour
+            if top == "dv" then return env.part and env.part("dv", u, x, w, y) or y end
             v.home()
         end
         return home(u, x, w, y)

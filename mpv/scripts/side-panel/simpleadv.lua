@@ -1,0 +1,232 @@
+-- Simple's Advanced panels and Custom quality (the redesigned panel's fix round, 2026-12-12): under the block, only
+-- that block's further settings, as the prototype's adv(k) has them (docs/design/simple-panel.md)
+--
+-- M.draw(u, x, w, y, what, env): what "stab", "lens", "color", "dn", "tele" or "quality"; env.state(name),
+-- env.go(view) (a view opened over this one), env.look_title(d, look), env.subtitles(u, x, w, y) (the Subtitles block),
+-- env.facts (simpleview's f)
+local mp = require 'mp'
+local ui = require 'ui'
+
+local M = {}
+local C = ui.C
+local LINK = "F5C08A"
+local AMBER = "0B9EF5"
+
+local LEVEL_NOTES = { weak = "10 % cropped, smoothness 50 %", medium = "20 % cropped, smoothness 75 %", strong = "30 % cropped, smoothness 100 %" }
+local RATIOS = { { "original", "Own" }, { "16:9", "16:9" }, { "4:3", "4:3" }, { "5:4", "5:4" }, { "1:1", "1:1" } }
+local ORIENTS = { { "as-is", "As is" }, { "landscape", "Landscape" }, { "portrait", "Portrait" } }
+local CORNERS = { { "top-left", "Top left" }, { "top-right", "Top right" }, { "bottom-left", "Bottom left" }, { "bottom-right", "Bottom right" } }
+-- The telemetry lines the block doesn't hold (it has depth or height, in or out of water, exposure, speed)
+local MORE = { { "pressure", "Pressure" }, { "altitude", "Altitude" }, { "gps", "GPS" }, { "temperature", "Sensor temperature" },
+               { "heartrate", "Heart rate" } }
+local RES = { { "auto", "Auto" }, { "display", "Screen" }, { "1080", "1080p" }, { "720", "720p" }, { "video", "Video" } }
+local DN = { off = "Off", light = "Light", full = "Full" }
+local QN = { fastest = "Fastest", fast = "Custom", balanced = "Balanced", best = "Best" }
+
+local function st(env, name) local t = env.state(name); return type(t) == "table" and t or {} end
+
+-- A blue link (or its words dim when it has no action)
+local function link(u, x, y, id, text, fn)
+    local s = u.s
+    u:text(x, y + 9 * s, text, { size = 12, color = u:hovered(id) and C.text or LINK })
+    u:hit(x, y, ui.text_width(text, 12, s), 18 * s, id, fn)
+    return y + 20 * s
+end
+-- A label and its value at the right
+local function kv(u, x, w, y, label, value)
+    local s = u.s
+    u:text(x, y + 9 * s, label, { size = 12, color = C.label })
+    if value then u:text(x + w, y + 9 * s, value, { size = 12, color = C.dim, align = 6 }) end
+    return y + 22 * s
+end
+local function seg(u, x, w, y, id, list, now, prefix, disabled)
+    local opts, at = {}, nil
+    for i, o in ipairs(list) do
+        opts[i] = { o[2], prefix .. o[1] }
+        if o[1] == now then at = i end
+    end
+    return u:segmented(x, w, y, id, opts, at, disabled)
+end
+
+-- Stabilization: what the level does, Wide's edges; a Gyroflow project's own, or making one
+local function stab(u, x, w, y, env)
+    local s = u.s
+    local g = st(env, "gyroflow")
+    local project = g.kind == "project"
+    if type(g.optical) == "table" then y = u:caption(x + 18 * s, w - 18 * s, y - 4 * s, "Motion measured from the picture has no gravity in it: no horizon to lock") end
+    if project then
+        local info = type(g.project_info) == "table" and g.project_info or {}
+        y = u:heading(x, w, y + 6 * s, "In the Gyroflow project")
+        y = u:caption(x, w, y - 4 * s, "The stabilization's settings come from the project: changed in Gyroflow")
+        y = kv(u, x, w, y, "Smoothing", "its own")
+        y = kv(u, x, w, y, "Horizon", (info.horizon or 0) > 0 and string.format("locked, %g %%", info.horizon) or "free")
+        y = kv(u, x, w, y, "Frame", (info.width and info.height) and string.format("%d×%d", info.width, info.height) or "as the video")
+        return u:button(x, w, y + 4 * s, "adv:edit", "Edit in Gyroflow…", "script-binding gyroflow/edit")
+    end
+    if g.motion then
+        y = u:caption(x + 18 * s, w - 18 * s, y - 2 * s, (g.view == "wide" and "No zoom: the edges show at times. " or "")
+                      .. (LEVEL_NOTES[g.level] or ""))
+    end
+    y = u:heading(x, w, y + 8 * s, "Gyroflow")
+    y = u:button(x, w, y, "adv:edit", g.motion and "Make a Gyroflow project…" or "Stabilize in Gyroflow…", "script-binding gyroflow/edit")
+    y = u:caption(x, w, y, "Past the frame's edge: Quality › Custom… › Edge fill")
+    return y
+end
+
+-- Lens & frame: the frame's aspect and orientation; the lens profile is Input data's
+local function lens(u, x, w, y, env)
+    local s = u.s
+    local g = st(env, "gyroflow")
+    local f = env.facts
+    local off = not f.master or not f.on.lens
+    y = u:heading(x, w, y + 6 * s, "Frame")
+    y = kv(u, x, w, y, "Aspect ratio")
+    y = seg(u, x, w, y, "adv:aspect", RATIOS, g.aspect or "original", "script-message-to gyroflow aspect ", off)
+    y = kv(u, x, w, y, "Orientation")
+    y = seg(u, x, w, y, "adv:orient", ORIENTS, g.orientation or "as-is", "script-message-to gyroflow orientation ", off or g.aspect == "1:1")
+    u:text(x, y + 9 * s, "The lens profile itself:", { size = 12, color = C.dim })
+    return link(u, x + ui.text_width("The lens profile itself:", 12, s) + 6 * s, y, "adv:to-lens", "Input data › Lens", function() env.go("inlens") end)
+end
+
+-- Colour: a log clip's look (and its Dolby Vision trims), the default for log clips; a plain clip's underwater colour
+local frame_open = false
+local function color(u, x, w, y, env)
+    local s = u.s
+    local d, c = st(env, "dlogm"), st(env, "uwcolor")
+    local f = env.facts
+    local off = not f.master or not f.on.color
+    if f.log or f.hdr then
+        y = u:heading(x, w, y + 6 * s, "Look")
+        local rows = {}
+        for _, look in ipairs(d.looks or {}) do
+            rows[#rows + 1] = { kind = look, label = env.look_title(d, look), cmd = "script-message-to dlogm look " .. look }
+        end
+        if d.log then rows[#rows + 1] = { kind = "off", label = "As recorded, log", cmd = "script-binding dlogm/off" } end
+        y = u:select(x, w, y, "adv:look", rows, d.look)
+        if d.log and d.maker == "" then
+            y = u:caption(x, w, y + 2 * s, d.curve == "dlogm" and "DJI's LUT isn't downloaded" or "No maker's LUT for this curve yet", { color = AMBER })
+        end
+        y = u:caption(x, w, y + 2 * s, "Each screen kind keeps its own: HDR screens start in HDR")
+        if (d.look == "dv" or d.look == "dvsdr") and not d.dv_own and d.dv_trims then
+            y = u:button(x, w, y + 2 * s, "adv:dv", "Dolby Vision trims…", function() env.go("dv") end)
+        end
+        if d.log then
+            y = u:heading(x, w, y + 8 * s, "Default")
+            y = u:button(x, w, y, "adv:remember", "Set as default for log clips", "script-message-to dlogm remember")
+            y = u:caption(x, w, y, "Log clips then open in the looks picked now: one for HDR screens, one for SDR")
+        end
+        return y
+    end
+    -- A plain clip: the underwater colour's strength, brighter highlights, what it measured in this frame
+    local on = c.uw == true
+    y = u:heading(x, w, y + 6 * s, "Underwater colour")
+    local strength = c.uw_strength or 1
+    y = kv(u, x, w, y, "Strength", string.format("%d %%", math.floor(strength * 100 + 0.5)))
+    y = u:slider(x, w, y - 4 * s, "adv:uw-strength", strength, function(p)
+        mp.commandv("script-message-to", "dlogm", "uw-set", "uw_strength", string.format("%.2f", p))
+    end, "Camera's colour", "Corrected", off or not on)
+    y = u:switch(x, w, y + 6 * s, "adv:uw-hl", "Brighter highlights", c.uw_highlights == true, "script-message-to dlogm uw-set uw_highlights toggle",
+                 nil, off or not on)
+    local t = c.stats
+    if c.active and type(t) == "table" and t.under_water then
+        local id = "adv:frame"
+        u:text(x, y + 9 * s, (frame_open and "▾ " or "▸ ") .. "Analysis of this frame", { size = 12, color = u:hovered(id) and C.text or C.label })
+        u:hit(x, y, w, 20 * s, id, function() frame_open = not frame_open end)
+        y = y + 22 * s
+        if frame_open then
+            local function pct(v) return string.format("%d %%", math.floor((v or 0) * 100 + 0.5)) end
+            y = kv(u, x + 12 * s, w - 12 * s, y, "Under water", t.under_water >= 0.995 and "yes" or t.under_water <= 0.005 and "no" or pct(t.under_water))
+            y = kv(u, x + 12 * s, w - 12 * s, y, "Smooth water", pct(t.water) .. " of the frame")
+            if t.water_hue then y = kv(u, x + 12 * s, w - 12 * s, y, "Water hue", string.format("%d° → %d°", t.water_hue, t.water_hue_after or t.water_hue)) end
+            y = kv(u, x + 12 * s, w - 12 * s, y, "Green leaking into red", pct(t.leak) .. " taken out")
+            y = kv(u, x + 12 * s, w - 12 * s, y, "Lightness", string.format("%+.1f stops", t.lift or 0))
+        end
+    end
+    return y
+end
+
+-- Denoise: how much, which is Quality's for this computer
+local function dn(u, x, w, y, env)
+    local s = u.s
+    local g = st(env, "gyroflow")
+    y = u:caption(x + 18 * s, w - 18 * s, y - 4 * s, "Strong: no grain kept, more frames taken in, dark specks out and the flat areas smoothed")
+    y = u:heading(x, w, y + 6 * s, "How much")
+    y = kv(u, x, w, y, "Temporal denoise", DN[tostring(g.temporal_denoise or "light")] or tostring(g.temporal_denoise))
+    local text = "Set by Quality (" .. (QN[g.quality_step or ""] or "Custom") .. ") for this computer"
+    y = u:caption(x, w, y - 4 * s, text)
+    return link(u, x, y - 2 * s, "adv:to-quality", "Quality settings ›", function() env.go("quality") end)
+end
+
+-- Telemetry: the lines this clip has beyond the block's, where they show, the units; the clip's subtitles
+local function tele(u, x, w, y, env)
+    local s = u.s
+    local t = st(env, "dji_telemetry")
+    local f = env.facts
+    local off = not f.master or not f.on.tele or not f.telemetry
+    local has = type(t.has) == "table" and t.has or {}
+    local shown = type(t.shown) == "table" and t.shown or {}
+    local any = false
+    for _, m in ipairs(MORE) do
+        if has[m[1]] and not (m[1] == "altitude" and not has.height) then
+            any = true
+            y = u:checkbox(x + 18 * s, w - 18 * s, y, "adv:field:" .. m[1], m[2], shown[m[1]] == true,
+                           "script-message-to dji_telemetry field " .. m[1] .. " " .. (shown[m[1]] and "no" or "yes"), off)
+        end
+    end
+    if f.telemetry then
+        y = u:heading(x, w, y + 6 * s, "Position")
+        local half = (w - 8 * s) / 2
+        for i, c in ipairs(CORNERS) do
+            local cx, cy = x + ((i - 1) % 2) * (half + 8 * s), y + math.floor((i - 1) / 2) * 26 * s
+            u:radio(cx, half, cy, "adv:corner:" .. c[1], c[2], t.position == c[1], "script-message-to dji_telemetry position " .. c[1])
+        end
+        y = y + 54 * s
+        y = u:heading(x, w, y + 4 * s, "Units")
+        y = seg(u, x, w, y, "adv:units", { { "metric", "Metric" }, { "imperial", "Imperial" } }, t.units == "imperial" and "imperial" or "metric",
+                "script-message-to dji_telemetry units ")
+        y = u:button(x, w, y + 6 * s, "adv:tele-remember", "Set as default for new clips", "script-message-to dji_telemetry remember")
+        y = u:caption(x, w, y, "Lines, position and units. Clips without their own telemetry settings open with them")
+    elseif not any then
+        y = u:caption(x, w, y, "No telemetry in this clip")
+    end
+    return env.subtitles(u, x, w, y + 8 * s)
+end
+
+-- Custom quality: what each step sets, one by one, for this computer
+local function quality(u, x, w, y, env)
+    local s = u.s
+    local g = st(env, "gyroflow")
+    local function q(key, v) return "script-message-to gyroflow quality " .. key .. " " .. v end
+    y = u:heading(x, w, y + 6 * s, "Custom")
+    y = u:caption(x, w, y - 4 * s, "Kept for this computer. Changing any of these makes Quality Custom")
+    local rows = {}
+    for _, r in ipairs(RES) do rows[#rows + 1] = { kind = r[1], label = r[2], cmd = q("resolution", r[1]) } end
+    y = u:select_row(x, w, y + 2 * s, "adv:q-res", "Playback resolution", rows, tostring(g.resolution or "auto"))
+    y = kv(u, x, w, y + 2 * s, "Temporal denoise")
+    y = seg(u, x, w, y, "adv:q-dn", { { "off", "Off" }, { "light", "Light" }, { "full", "Full" } }, tostring(g.temporal_denoise or "light"),
+            "script-message-to gyroflow quality temporal_denoise ")
+    y = u:caption(x, w, y, "Full: 5 frames on each side. Light: 3, a quarter lighter on the GPU. Off: none on this computer")
+    local edges = {}
+    for _, e in ipairs({ { "sphere", "Trail by direction" }, { "smooth", "Frame's edge spread out" }, { "off", "Background color" } }) do
+        edges[#edges + 1] = { kind = e[1], label = e[2], cmd = "script-message-to gyroflow edges " .. e[1] }
+    end
+    y = u:select_row(x, w, y + 4 * s, "adv:q-edges", "Edge fill", edges, g.edges, { field = math.floor(w * 0.6) })
+    local allowed = g.chromatic_skip ~= true
+    y = u:switch(x, w, y + 4 * s, "adv:q-ca", "Allow chromatic aberration removal", allowed,
+                 "script-message-to gyroflow quality chromatic_skip " .. (allowed and "yes" or "no"))
+    local uw = g.underwater == "yes" or (g.underwater == "auto" and g.water == true)
+    y = u:caption(x, w, y - 2 * s, not allowed and "Off on this computer, for smooth playback: exports and photos still have it"
+        or (uw and g.chromatic == true) and "Active: the water's colour fringes are taken out"
+        or uw and "Allowed: Lens & frame's switch turns it on"
+        or "Allowed: there's none above water", not allowed and { color = AMBER } or nil)
+    return u:switch(x, w, y, "adv:q-ask", "Pause and ask when it can't keep up", g.ask_when_slow ~= false,
+                    "script-message-to gyroflow quality ask_when_slow " .. (g.ask_when_slow == false and "yes" or "no"))
+end
+
+local DRAW = { stab = stab, lens = lens, color = color, dn = dn, tele = tele, quality = quality }
+function M.draw(u, x, w, y, what, env)
+    local fn = DRAW[what]
+    return fn and fn(u, x, w, y, env) or y
+end
+
+return M

@@ -362,6 +362,24 @@ Only what the player already does, put in new places, with the prototype's Engli
      shows (0.26 s).
    - Not done: an "animations off" choice for people who get sick of motion (macOS's Reduce motion isn't readable
      from mpv's Lua).
+5. **Fix round after Anton's review** (2026-12-12, on part 4; simpleadv.lua). The Advanced panels held the block
+   and the whole expert part under it; now only that block's further settings, as the prototype's `adv(k)` has them:
+   - Stabilization: the level's note (and Wide's edges); a Gyroflow project's own values and Edit in Gyroflow…, else
+     Make a Gyroflow project… and where the edge fill is; "no horizon to lock" with motion from the picture.
+   - Lens & frame: the frame's Aspect ratio and Orientation, and the way to Input data › Lens.
+   - Colour, a log clip: the look, the maker's LUT missing, Dolby Vision trims… (a view over this one, "‹ Advanced
+     colour"), Set as default for log clips (`dlogm remember`). A plain clip: underwater colour's strength, brighter
+     highlights, the frame's analysis folded.
+   - Denoise: how much, which Quality sets for this computer, and the way to Quality's settings.
+   - Telemetry: the lines this clip has beyond the block's, Position (four corners), Units, Set as default for new
+     clips (`dji_telemetry remember`), and the clip's subtitles (moved here from colour).
+   - Custom quality: its own rows; "Allow chromatic aberration removal" with what it does now; the Quality row's
+     button reads **Custom…** (it opens a view).
+   - Motion data has the Cancel · Apply bar too; Apply waits: the gyroflow plugin can't switch a clip between its
+     gyro and the motion measured from the picture (the clip with gyro plays with it).
+   - Out of the panel (the features stay): Auto save, Sideways jerks (Ctrl+j). A moment's "Settings of its own"
+     moved to This clip, under the moment that plays.
+   - 360° clips: the Simple panel has no 360 rows yet (Reframe, Advanced 360° stabilization): later.
 
 Not in the player, left out until Anton decides (2026-12-11): the clip's comment; choosing the gyro or the picture
 for a clip that has both; a JPEG still on the Mac and "Most devices"; the export's Balanced (size by the detail
