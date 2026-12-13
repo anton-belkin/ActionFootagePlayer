@@ -33,7 +33,8 @@
 --                                   look without a window)
 --   welcome [show|hide]             the welcome card shown or hidden now (welcome.lua)
 --   simple view home|clip           Simple's views, for the rigs: Home or This clip; simple row <aspect>|none: a
---                                   block opened; simple input open|closed: Input data
+--                                   block opened; simple input open|closed: Input data; simple look open|closed:
+--                                   Advanced 360°'s mouse, trackpad and keys
 
 local mp = require 'mp'
 -- The responsiveness journal (workspace/journal.lua, docs/design/responsiveness-journal.md): this plugin's keys, subprocesses,
@@ -82,7 +83,6 @@ for _, c in ipairs(require('registry').curves) do if c.log then table.insert(CUR
 local CURVE_NAMES = { uw = "SDR, underwater colour" }
 for _, c in ipairs(CURVES) do CURVE_NAMES[c[1]] = c[2] end
 -- The aspects a frame can have (the Clip tab's output, Save frame's photo), in two rows
-local ASPECT_ROWS = { { { "original", "Original" }, { "16:9" }, { "4:3" }, { "1:1" } }, { { "4:5" }, { "3:4" }, { "9:16" } } }
 -- The output's lens (Gyroflow's output projection), the fisheyes' edges more and more compressed
 local PROJECTIONS = { { "linear", "Linear", "straight lines" }, { "stereographic", "Fisheye 1", "stereographic" },
                       { "equidistant", "Fisheye 2", "equidistant" }, { "equisolid", "Fisheye 3", "equisolid" },
@@ -264,12 +264,6 @@ local function icon(u, name, cx, cy, color)
         u:shape(ui.rrect_path(cx - 9 * s, cy - 6 * s, 18 * s, 12 * s, 2.5 * s), color, stroke)
         for _, x in ipairs({ -5.5, -1, 3.5 }) do u:box(cx + x * s, cy - 3 * s, 2 * s, 2 * s, 0, color) end
         u:box(cx - 4.5 * s, cy + 1.5 * s, 9 * s, 1.6 * s, 0, color)
-    elseif name == "crop" then
-        -- A camera: the body with its viewfinder bump, the lens
-        u:shape(ui.rrect_path(cx - 9 * s, cy - 5 * s, 18 * s, 12.5 * s, 2.5 * s), color, stroke)
-        u:shape("m " .. at(-4, -5) .. " l " .. at(-2.5, -8) .. " " .. at(2.5, -8) .. " " .. at(4, -5), color)
-        u:shape(ui.circle_path(cx, cy + 1.2 * s, 3.6 * s), color, stroke)
-        u:shape(ui.circle_path(cx + 6 * s, cy - 2.4 * s, 0.9 * s), color)
     elseif name == "view360" then
         -- A globe: its rim, a meridian and the equator
         u:shape(ui.circle_path(cx, cy, 8 * s), color, stroke)
@@ -297,14 +291,14 @@ end
 -- a file) (docs/design/moments-and-workspaces.md, "Source and transform")
 local TABS = {
     { "simple", "Simple" }, { "project", "Project" }, { "playlist", "Playlist" }, { "source", "Source" }, { "transform", "Transform" }, { "output", "Output" },
-    { "water", "Underwater colour" }, { "crop", "Save frame" },
+    { "water", "Underwater colour" },
     { "quality", "Performance & Quality" }, { "telemetry", "Telemetry" }, { "player", "Player", true }, { "dv", "Dolby Vision" }, { "view360", "360° view" },
 }
 local TAB_TITLES = { support = "Support" }
 for _, t in ipairs(TABS) do TAB_TITLES[t[1]] = t[2] end
 
 -- The parts for a clip only: not on the rail while a photo shows (the live-photo plugin's user-data/afp/photo)
-local FOR_CLIPS = { simple = true, source = true, transform = true, output = true, crop = true, dv = true, view360 = true }
+local FOR_CLIPS = { simple = true, source = true, transform = true, output = true, dv = true, view360 = true }
 
 -- The parts the rail has: Dolby Vision only where the dv look can be (the app's mpv on macOS), the 360 view only for a
 -- 360° clip, neither of them nor the clip's own parts for a photo
@@ -1040,7 +1034,7 @@ end
 -- export-settings.md): kind (video, photo)'s rows, a pick kept for this computer at once. why: the reason they can't
 -- be had for this export (greyed, said under them)
 local SETTING_LABELS = { size = "Size", encode = "Encoding", quality = "Quality", denoise = "Temporal denoise",
-                         radius = "Cleaned up from", edges = "Edge fill", chromatic = "Colour fringes" }
+                         radius = "Denoised from", edges = "Edge fill", chromatic = "Colour fringes" }
 -- xk: the kind of export (360's: denoise, edges and chromatic aberration greyed out, saying why)
 local function settings_rows(u, x, w, y, g, kind, xk)
     local es = type(g) == "table" and g.export_settings
@@ -1144,10 +1138,10 @@ local function output_part(u, x, w, y)
             if busy then y = u:caption(x, w, y, busy) end
         end
         y = u:button(x, w, y, "last", "Show the last export", "script-message-to gyroflow reveal-last-export", { disabled = (g.last_export or "") == "" })
-        -- A photo of the frame on screen, as its key makes it (Alt+s); its kind, size and quality are Save frame's
+        -- A photo of the frame on screen, as its key makes it (Alt+s); its kind, size and quality are Simple's Save photo's
         y = u:heading(x, w, y + 10 * s, "Photo", keys["script-binding gyroflow/photo"])
         y = u:button(x, w, y - 2 * s, "photo", "Save a photo of this frame", "script-message-to gyroflow photo", { primary = true })
-        y = u:caption(x, w, y, "Its kind (Live Photo…), size and quality, and framing it: Save frame")
+        y = u:caption(x, w, y, "Its kind (Live Photo…), size and quality, and framing it: Simple's Save photo")
     end
     return y
 end
@@ -1358,7 +1352,7 @@ local function transform_part(u, x, w, y)
     if saved and type(saved.denoise) == "boolean" then saved_denoise = saved.denoise end
     local denoise_on = g.still
     if type(g.denoise) == "boolean" then denoise_on = g.denoise end
-    y = u:switch(x, w, y, "still", "Clean the noise", not none and denoise_on, "script-binding gyroflow/still", nil, none, saved_denoise)
+    y = u:switch(x, w, y, "still", "Denoise", not none and denoise_on, "script-binding gyroflow/still", nil, none, saved_denoise)
     local gpu = type(g.gpu) == "table"
     y = u:caption(x, w, y - 2 * s, none and ("Off on this computer (Performance & Quality)" .. (denoise_on and "" or "; off for this clip too"))
         or gpu and "Each frame from the frames around it, moved onto it, while it plays and paused. The picture shows that many frames later; the sound follows. Exports too"
@@ -1368,7 +1362,7 @@ local function transform_part(u, x, w, y)
     if saved then saved_strong = saved.denoise_strong == true end
     y = u:switch(x, w, y, "strong", "Stronger, for a very noisy clip", g.denoise_strong == true, "script-message-to gyroflow denoise-strong toggle",
                  nil, none or not g.still or not gpu, saved_strong)
-    y = u:caption(x, w, y - 2 * s, "No grain kept, more frames taken in, dark specks out and the flat areas smoothed: open water clean, fine texture softer")
+    y = u:caption(x, w, y - 2 * s, "No grain kept, more frames taken in, dark specks out and the flat areas smoothed: open water smooth, fine texture softer")
 
     -- (the hand's sideways jerks, Ctrl+j, are left out of the panel: Anton 2026-12-12, the feature stays)
     return y
@@ -1389,7 +1383,7 @@ local function quality_part(u, x, w, y)
     y = u:caption(x, w, y, "The size it's rendered at. Auto: the screen's, at most 1080p while the temporal denoise is on. Video: the video's own")
     y = u:select_row(x, w, y + 4 * s, "denoise", "Temporal denoise", choices({ { "off", "Off" }, { "light", "Light" }, { "full", "Full" } }, q("temporal_denoise")),
                      tostring(g.temporal_denoise or "light"), { field = math.floor(w * 0.42) })
-    y = u:caption(x, w, y, "Full: 5 frames on each side. Light: 3, a quarter lighter on the GPU and a little less clean. Off: none on this computer, whatever Transform's switch says")
+    y = u:caption(x, w, y, "Full: 5 frames on each side. Light: 3, a quarter lighter on the GPU, a little more noise left. Off: none on this computer, whatever Transform's switch says")
     y = u:select_row(x, w, y + 4 * s, "edges", "Edges", choices({ { "sphere", "Trail by direction" }, { "smooth", "Frame's edge spread out" },
                                                                   { "off", "Background color" } }, "script-message-to gyroflow edges"), g.edges,
                      { key = keys["script-binding gyroflow/edges"], field = math.floor(w * 0.62) })
@@ -1546,98 +1540,6 @@ local function support_part(u, x, w, y)
     local half = (w - 8 * s) / 2
     u:button(x, half, y, "website", "Website", function() open_url(WEBSITE) end)
     return u:button(x + half + 8 * s, half, y, "github", "GitHub", function() open_url(REPO) end)
-end
-
--- Save frame (the gyroflow plugin's crop.lua, its crop mode): a frame over the video for a photo of the frame on
--- screen, the picture moved under it, or the camera turned where the clip is stabilized. For this frame only: the
--- whole video's crop is Gyroflow's
-local function crop_part(u, x, w, y)
-    local s = u.s
-    local g = state("gyroflow")
-    if not local_file(mp.get_property("path")) then return u:caption(x, w, y, "Open a clip to save a frame of it as a photo") end
-    if not g then return u:caption(x, w, y, "Needs the gyroflow plugin") end
-    local c = g.crop or {}
-    -- The whole video's crop, rotation and zoom are the stabilization's, in Gyroflow
-    local function whole_video(y)
-        y = u:caption(x, w, y + 10 * s, "This frames the photo only. To crop the whole video, set its crop and zoom in Gyroflow")
-        return u:button(x, w, y + 4 * s, "crop-gyroflow", g.available and "Open in Gyroflow…" or "Stabilize in Gyroflow…",
-                        "script-binding gyroflow/edit", { key = keys["script-binding gyroflow/edit"] })
-    end
-    -- The photo: its kind (alone, Live, Motion), size and quality, and the button saving it (Alt+s's photo); framing,
-    -- Enter does it too
-    local function photo_block(y, framing)
-        local mode = g.live_photo or "no"
-        local modes = { { "no", "Still" }, { "live", "Live Photo" }, { "motion", "Motion Photo" } }
-        if platform ~= "darwin" then table.remove(modes, 2) end
-        y = u:heading(x, w, y + 10 * s, "Photo", keys["script-binding gyroflow/photo"])
-        y = u:select_row(x, w, y - 2 * s, "crop-live", "Kind", choices(modes, "script-message-to gyroflow live-photo"), mode)
-        y = settings_rows(u, x, w, y, g, "photo")
-        y = u:button(x, w, y + 4 * s, "crop-photo", framing and "Save the frame as a photo" or "Save a photo of this frame",
-                     "script-message-to gyroflow photo", { primary = true, key = framing and "Enter" or nil })
-        local what = mode == "live" and "A HEIC and a .mov of the 3 s around it, one Live Photo for Apple's devices,"
-                  or mode == "motion" and "An Ultra HDR JPEG with the 3 s around it inside, a Motion Photo for Android's,"
-                  or (platform == "darwin" and "A HEIC" or "An Ultra HDR JPEG")
-        -- In a project the key keeps a photo link (the workspace plugin's), rendered by the Library's Share with its own
-        -- settings; elsewhere gyroflow-export renders it now, into stabilized/ next to the clip
-        local ws = state("workspace")
-        if type(ws) == "table" and ws.project then
-            return u:caption(x, w, y, "In this project it's kept as a photo link in _Stills/Generated: the Library's Share renders it, "
-                                      .. "with the size and quality chosen there. Rendered now with these: Alt+Shift+s")
-        end
-        return u:caption(x, w, y, what .. " in the stabilized folder by the clip: the SDR look, brighter where the screen has HDR")
-    end
-    y = u:switch(x, w, y, "crop", "Frame the photo", c.active == true, "script-message-to gyroflow crop toggle", keys["script-binding gyroflow/crop"])
-    if not c.active then
-        y = u:caption(x, w, y, "A frame over the video, for a photo of the frame on screen. Where the clip is stabilized, "
-                               .. "moving the picture turns the camera, and zoom is its angle of view")
-        y = photo_block(y, false)
-        return whole_video(y)
-    end
-    local function set(key, v) mp.commandv("script-message-to", "gyroflow", "crop-set", key, string.format("%.5f", v)) end
-    local function value_row(label, value)
-        u:text(x, y + 8 * s, label, { size = 12, color = C.label })
-        u:text(x + w, y + 8 * s, value, { size = 12, color = C.dim, align = 6 })
-    end
-
-    local aspects = {}
-    for _, row in ipairs(ASPECT_ROWS) do
-        for _, a in ipairs(row) do aspects[#aspects + 1] = a end
-    end
-    y = u:select_row(x, w, y + 10 * s, "crop-aspect", "Aspect", choices(aspects, "script-message-to gyroflow crop-aspect"), c.aspect or "original",
-                     { key = "a" })
-
-    local cam = c.camera
-    if cam then
-        local zmin, zmax, margin = c.zoom_min or 0.15, c.zoom_max or 4, c.margin or 0.8
-        y = u:heading(x, w, y + 10 * s, "Camera")
-        value_row("Zoom", string.format("%.0f %%", 100 / (cam.zoom * margin)))
-        y = u:slider(x, w, y + 14 * s, "crop:zoom", math.log(zmax / cam.zoom) / math.log(zmax / zmin),
-                     function(p) set("zoom", zmax * (zmin / zmax) ^ p) end, "Wider", "Closer")
-        y = y + 6 * s
-        value_row("Horizon", string.format("%.1f°", cam.roll))
-        y = u:slider(x, w, y + 14 * s, "crop:roll", math.max(0, math.min(1, (cam.roll + 45) / 90)),
-                     function(p) set("roll", math.floor((p * 90 - 45) * 10 + 0.5) / 10) end, "−45°", "45°")
-        local function turn(v, plus, minus)
-            if math.abs(v) < 0.05 then return nil end
-            return string.format("%.1f° %s", math.abs(v), v > 0 and plus or minus)
-        end
-        local parts = {}
-        for _, t in ipairs({ turn(cam.yaw, "right", "left"), turn(cam.pitch, "down", "up") }) do table.insert(parts, t) end
-        y = u:caption(x, w, y + 4 * s, #parts > 0 and ("Turned " .. table.concat(parts, ", ")) or "Looking where the stabilization does")
-        y = u:button(x, w, y + 4 * s, "crop-reset", "Back to the start", "script-message-to gyroflow crop-reset", { key = "BS" })
-        y = u:caption(x, w, y + 4 * s, "Drag, or two fingers on a trackpad: turn the camera. Wheel or pinch: zoom. "
-                                       .. "Alt+drag or turning two fingers: the horizon")
-    else
-        local f = c.flat or { zoom = 0 }
-        y = u:heading(x, w, y + 10 * s, "Picture")
-        value_row("Zoom", string.format("%.0f %%", 100 * 2 ^ (f.zoom or 0)))
-        y = u:slider(x, w, y + 14 * s, "crop:flat-zoom", ((f.zoom or 0) + 1) / 4, function(p) set("zoom", p * 4 - 1) end, "Smaller", "Closer")
-        y = u:button(x, w, y + 10 * s, "crop-reset", "Back to the start", "script-message-to gyroflow crop-reset", { key = "BS" })
-        y = u:caption(x, w, y + 4 * s, "Not stabilized: the picture itself moves and zooms. Drag to move it, wheel or pinch to zoom")
-    end
-    y = photo_block(y, true)
-    y = u:button(x, w, y + 6 * s, "crop-leave", "Done framing", "script-message-to gyroflow crop no", { key = "Esc" })
-    return whole_video(y)
 end
 
 -- The 360 view (the view360 plugin): a 360° clip as a view to look around in, the head turned by the mouse and the
@@ -1898,7 +1800,7 @@ local function playlist_part(u, x, w, y)
     return y
 end
 
-local PARTS = { project = project_part, playlist = playlist_part, source = source_part, transform = transform_part, output = output_part, crop = crop_part,
+local PARTS = { project = project_part, playlist = playlist_part, source = source_part, transform = transform_part, output = output_part,
                 dv = dv_part, water = water_part, quality = quality_part, telemetry = telemetry_part, player = player_part, support = support_part,
                 view360 = view360_part }
 -- The Simple part (simpleview.lua, docs/design/simple-panel.md): × closes the whole panel, Tab opens it again
@@ -1917,6 +1819,8 @@ function motion.tick(dur)
 end
 local simple = require('simpleview').new({
     state = state,
+    -- The key a command is bound to ("Alt+p"), for the lists of keys
+    key = function(cmd) return keys[cmd] end,
     close = function() shown = false; before_welcome = nil; simple_closed() end,
     open_lens = function() lensdlg.open(); set_popover(lensdlg.ID) end,
     choose = function(name) tab, open = name, true end,
@@ -2042,6 +1946,12 @@ local function draw(w, h, s, hovered, final)
         local ok, y_end = true, y0
         if fn then
             ok, y_end = xpcall(fn, debug.traceback, u, x, cw, y0 - off)
+            -- An expert part opened from Simple (its header "‹ Home"): Done at its end, back to Simple, as ‹ does
+            -- (Anton 2026-12-13: a Done at the bottom of every sub-panel with nothing else finishing it)
+            if ok and not expert and tab ~= "simple" and tab ~= "playlist" and type(y_end) == "number" then
+                u:box(x, y_end + 10 * s, cw, 1 * s, 0, C.divider)
+                y_end = u:button(x, cw, y_end + 20 * s, "part:done", "Done", function() tab = "simple" end)
+            end
             if not ok then
                 mp.msg.error("the " .. tostring(tab) .. " part failed: " .. tostring(y_end))
                 for i = #u.events, before + 1, -1 do table.remove(u.events, i) end
@@ -2233,6 +2143,7 @@ end
 
 -- The right-click menu's Show panel ticked as the panel is (further down)
 local menu_tick, menu_shown = nil, nil
+local panel_view = nil
 local function render()
     if menu_tick and shown ~= menu_shown then menu_shown = shown; menu_tick() end
     local d = mp.get_property_native("osd-dimensions")
@@ -2250,6 +2161,13 @@ local function render()
     notify.set_panel_open(shown and open)
     hints.update()
     trace.tab(shown and (is_open() and tab or "closed") or "hidden")
+    -- What the panel shows, said for the others ("reframe": Advanced 360°, where a flat video's frame is chosen, so
+    -- the 360 view outlines the frame; "home", a part's name; "" closed)
+    local view = (shown and is_open()) and (tab == "simple" and simple.top() or tab) or ""
+    if view ~= panel_view then
+        panel_view = view
+        mp.set_property_native("user-data/afp/panel_view", view)
+    end
 end
 
 local function hit_at(x, y)
@@ -2282,6 +2200,20 @@ end
 
 local WHEEL_FRAME = 1 / 60
 local wheel_draw, wheel_dirty = nil, false
+-- The panel drawn as it scrolls: at once, then the steps within the frame after it together at its end, so the overlay
+-- isn't redrawn faster than it shows and they don't queue up behind it
+local function scrolled()
+    if wheel_draw then
+        wheel_dirty = true
+    else
+        render()
+        wheel_dirty = false
+        wheel_draw = mp.add_timeout(WHEEL_FRAME, function()
+            wheel_draw = nil
+            if wheel_dirty then wheel_dirty = false; render() end
+        end)
+    end
+end
 local function wheel(dir)
     return function(info)
         if info.event == "up" then return end
@@ -2303,21 +2235,40 @@ local function wheel(dir)
         if dir == 2 or dir == -2 then return end
         local s = scale()
         scroll[tab] = math.max(0, (scroll[tab] or 0) + dir * 48 * s * (info.scale or 1))
-        -- A trackpad sends many small steps: drawn once a frame (~60 a second), not once a step, so the overlay
-        -- isn't redrawn faster than it shows and the steps don't queue up behind it
-        -- (the first at once; the ones within the frame after it, together at its end)
-        if wheel_draw then
-            wheel_dirty = true
-        else
-            render()
-            wheel_dirty = false
-            wheel_draw = mp.add_timeout(WHEEL_FRAME, function()
-                wheel_draw = nil
-                if wheel_dirty then wheel_dirty = false; render() end
-            end)
-        end
+        scrolled()
     end
 end
+
+-- A trackpad over the panel, pixel by pixel (Anton 2026-12-13: "it moves in jerks, as if my mouse scrolled it in
+-- steps"). As WHEEL_* keys a two-finger scroll comes in steps: mpv's macOS input makes each event a tenth of its
+-- coarse deltaY and swallows the start of each scroll (its dead zone). The app's mpv can send the trackpad's own
+-- scroll instead, in points as the content moves, the momentum after the fingers leave too
+-- (--macos-gesture-messages, tools/mpv-patches/0008): on while the mouse is over the panel, said in
+-- user-data/afp/panel_scroll for the framing's and the 360 view's gestures (gestures.lua), which leave them on there.
+-- A mouse wheel's clicks stay WHEEL_* keys, in their steps; other mpv builds have no such option and scroll by those
+local precise = false
+local function precise_scroll(on, over_video)
+    if on == precise then return end
+    precise = on
+    mp.set_property_native("user-data/afp/panel_scroll", on)
+    if on then
+        mp.set_property_native("macos-gesture-messages", true)
+    else
+        -- Left over the video while framing or a 360 view takes the gestures: theirs, on; else off
+        local gs, held = mp.get_property_native("user-data/afp/gestures"), false
+        for _, g in pairs(type(gs) == "table" and gs or {}) do if g then held = true end end
+        mp.set_property_native("macos-gesture-messages", (over_video and held) and true or false)
+    end
+end
+mp.register_script_message("gesture", function(kind, _, dy)
+    if kind ~= "scroll" or not precise or not shown then return end
+    if popover then set_popover(nil) end
+    dy = tonumber(dy) or 0
+    if dy == 0 then return end
+    local hidpi = mp.get_property_number("display-hidpi-scale") or 1
+    scroll[tab] = math.max(0, (scroll[tab] or 0) - dy * hidpi)
+    scrolled()
+end)
 
 -- A slider held: its drag(x, y) follows the mouse until the button is let go, then its release(x); drawn again as
 -- it moves when it's the panel's own (redraw: the scroll bar)
@@ -2363,6 +2314,18 @@ local function gestures_hold()
     return false
 end
 
+-- The panel's clicks and wheel, over whatever else has the mouse (forced bindings: the latest wins)
+local MOUSE_BINDINGS = { "click", "click-dbl", "wheel-up", "wheel-down", "wheel-right", "wheel-left" }
+local function bind_mouse()
+    for _, name in ipairs(MOUSE_BINDINGS) do mp.remove_key_binding(name) end
+    mp.add_forced_key_binding("MBTN_LEFT", "click", click, { complex = true })
+    mp.add_forced_key_binding("MBTN_LEFT_DBL", "click-dbl", function() end)
+    mp.add_forced_key_binding("WHEEL_UP", "wheel-up", wheel(-1), { complex = true })
+    mp.add_forced_key_binding("WHEEL_DOWN", "wheel-down", wheel(1), { complex = true })
+    mp.add_forced_key_binding("WHEEL_RIGHT", "wheel-right", wheel(-2), { complex = true })
+    mp.add_forced_key_binding("WHEEL_LEFT", "wheel-left", wheel(2), { complex = true })
+end
+
 local function capture(on)
     if on == captured then return end
     captured = on
@@ -2378,19 +2341,15 @@ local function capture(on)
                 mp.set_property_native("window-dragging", false)
             end
         end
-        mp.add_forced_key_binding("MBTN_LEFT", "click", click, { complex = true })
-        mp.add_forced_key_binding("MBTN_LEFT_DBL", "click-dbl", function() end)
-        mp.add_forced_key_binding("WHEEL_UP", "wheel-up", wheel(-1), { complex = true })
-        mp.add_forced_key_binding("WHEEL_DOWN", "wheel-down", wheel(1), { complex = true })
-        mp.add_forced_key_binding("WHEEL_RIGHT", "wheel-right", wheel(-2), { complex = true })
-        mp.add_forced_key_binding("WHEEL_LEFT", "wheel-left", wheel(2), { complex = true })
+        bind_mouse()
     else
-        for _, name in ipairs({ "click", "click-dbl", "wheel-up", "wheel-down", "wheel-right", "wheel-left" }) do mp.remove_key_binding(name) end
+        for _, name in ipairs(MOUSE_BINDINGS) do mp.remove_key_binding(name) end
         -- Given back as it was, unless the framing's or the 360 view's gestures hold it (they give it back as they go)
         local before = mp.get_property_native("user-data/afp/window_dragging")
         if before ~= nil and not gestures_hold() then mp.set_property_native("window-dragging", before) end
         pcall(mp.del_property, "user-data/afp/window_dragging")
         mp.set_property_native("user-data/afp/panel_captured", false)
+        precise_scroll(false, mouse ~= nil and mouse.hover == true and not in_panel(mouse) and not over_bar)
     end
     -- With the usage trace on: the mouse taken by the panel or given back, and who holds the window still (for a
     -- report of a drag that moved the window, or gestures that stopped)
@@ -2400,6 +2359,16 @@ local function capture(on)
     end
 end
 simple_closed = function() capture(false) end
+
+-- The framing's or the 360 view's gestures taken (gestures.lua says so after binding the mouse's buttons and wheel):
+-- with the mouse over the panel, its own bound again over theirs, and its trackpad's messages on again (Anton
+-- 2026-12-13: right after framing was turned on the panel took no click and no scroll until the mouse had been over
+-- the video once, as their bindings, taken later, came first and did nothing beside the video)
+mp.observe_property("user-data/afp/gestures", "native", function()
+    if not captured then return end
+    bind_mouse()
+    if precise then mp.set_property_native("macos-gesture-messages", true) end
+end)
 
 -- The keys in a list open: Up and Down move along its rows (past the greyed ones), Enter picks the one they're on
 local LIST_KEYS = { { "UP", "popover-up" }, { "DOWN", "popover-down" }, { "ENTER", "popover-enter" }, { "KP_ENTER", "popover-kp-enter" } }
@@ -2454,6 +2423,7 @@ set_popover = function(id)
         for _, k in ipairs(LIST_KEYS) do mp.remove_key_binding(k[2]) end
     end
     capture((in_panel(mouse) or over_bar or popover ~= nil) and true or false)
+    precise_scroll(in_panel(mouse) and id ~= lensdlg.ID, false)
 end
 
 mp.observe_property("mouse-pos", "native", function(_, pos)
@@ -2470,6 +2440,8 @@ mp.observe_property("mouse-pos", "native", function(_, pos)
     over_bar = (pos.hover and not inside and not bar_never and pos.y >= dims.h - bar.HEIGHT * s) or false
     if over_bar and not was_over and scrub.available then scrub.warm() end
     capture((inside or over_bar or popover ~= nil) and true or false)
+    -- (the lens dialog's list scrolls by the wheel's steps)
+    precise_scroll(inside and popover ~= lensdlg.ID, pos.hover and not inside and not over_bar)
     -- Over the video, a move shows it; leaving the window hides it
     if pos.hover then bar_until = mp.get_time() + SHOW_FOR else bar_until = 0 end
     local h = (inside or over_bar) and hit_at(pos.x, pos.y) or nil
@@ -2577,7 +2549,8 @@ mp.register_script_message("simple", function(what, arg)
     -- (view a/b: b opened over a, as photo/photo-quality)
     if what == "view" then simple.home(); for name in (arg or ""):gmatch("[^/]+") do if name ~= "home" then simple.go(name) end end
     elseif what == "row" then simple.open_row = arg ~= "none" and arg or nil
-    elseif what == "input" then simple.input_open = arg == "open" end
+    elseif what == "input" then simple.input_open = arg == "open"
+    elseif what == "look" then require('simpleadv').set_look(arg == "open") end
     update()
 end)
 
@@ -2671,18 +2644,26 @@ mp.observe_property("user-data/afp/photo", "native", function(_, p)
     update()
 end)
 
--- Crop mode on: its part shows; off again: back to the one there was
+-- Crop mode on (its key, or Save photo's Frame the photo): Save photo shows, its framing open in it, with the photo's
+-- own kind, compatibility and quality beside it (Anton 2026-12-13: framing has few settings of its own; no panel of
+-- its own, with other names for the export's). Off again: back to the part there was, and out of Save photo if it
+-- was opened for this
 local crop_on, before_crop = false, nil
+local PHOTO_VIEWS = { photo = true, ["photo-quality"] = true }
 mp.observe_property("user-data/gyroflow/crop", "native", function(_, c)
     local on = type(c) == "table" and c.active == true
     if on ~= crop_on then
         crop_on = on
         if on then
-            before_crop = { tab = tab, open = open, shown = shown }
-            tab, open, shown = "crop", true, true
-        elseif before_crop and tab == "crop" then
-            tab, open, shown = before_crop.tab, before_crop.open, before_crop.shown
+            local opened = not (tab == "simple" and PHOTO_VIEWS[simple.top()])
+            before_crop = { tab = tab, open = open, shown = shown, opened = opened }
+            tab, open, shown = "simple", true, true
+            if opened then simple.home(); simple.go("photo") end
+        elseif before_crop then
+            local was = before_crop
             before_crop = nil
+            if was.opened and tab == "simple" and simple.top() == "photo" then simple.back() end
+            if tab == "simple" then tab, open, shown = was.tab, was.open, was.shown end
         end
     end
     -- The camera's numbers as it turns

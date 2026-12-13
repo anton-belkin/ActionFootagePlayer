@@ -229,10 +229,10 @@ end
 -- Clear, playing it, how it's tidied, its frame. The file itself comes from Export… on Home, its size from its Quality
 local FOLLOWS = { { "travel", "Way" }, { "camera", "Camera" }, { "north", "North" }, { "world", "World" } }
 local PROJ360 = { { { "auto", "Auto" }, { "rectilinear", "Rectilinear" } }, { { "stereographic", "Stereographic" }, { "planet", "Little planet" } } }
-local PROJ_NOTES = { auto = "Straight lines straight up to 100°, then more and more of the sphere: from 160° all of it, as a stereographic",
-                     rectilinear = "Straight lines straight, as a camera's lens; stretched towards the edges above about 110°",
-                     stereographic = "Shapes kept to the edges, up to nearly the whole sphere",
-                     planet = "Looking straight down, the way ahead at the top: drag around the middle to spin it" }
+local PROJ_NOTES = { auto = "Straight lines up to 100°, the whole sphere from 160°",
+                     rectilinear = "Straight lines, stretched past about 110°",
+                     stereographic = "Shapes kept, nearly the whole sphere",
+                     planet = "Looking down, the way ahead at the top" }
 -- What it follows, said in full: where the way, north or the world come from, and how sure it is now
 local function follows_text(v)
     local modes = type(v.modes) == "table" and v.modes or nil
@@ -240,26 +240,28 @@ local function follows_text(v)
     local now = tonumber(v.heading_confidence)
     local function pct(c) return string.format("%d %%", math.floor((tonumber(c) or 0) * 100 + 0.5)) end
     if v.heading == "travel" then
-        local text = "Along the way you move: the GPS course, the camera's turns tied to it"
-                     .. (m.sigma and string.format(" within ±%.1f°", m.sigma) or "") .. ". Standing, the way it went is held"
+        local text = "The GPS course" .. (m.sigma and string.format(", ±%.1f°", m.sigma) or "") .. "; held while standing"
         if now then text = text .. (now < 0.05 and " (standing, or no GPS fix, now)" or ("; sure now: " .. pct(now))) end
         return text
     elseif v.heading == "camera" then
-        return "Along the camera: where it points, smoothed over a few seconds"
+        return "Where the camera points, smoothed"
     elseif v.heading == "north" then
         local text = m.source == "gps" and "True north, from the GPS track" or "Magnetic north, by the camera's compass"
         if m.source ~= "gps" and m.against_gps then text = text .. string.format(" (%.0f° from the GPS's true north)", m.against_gps) end
         return now and (text .. "; sure now: " .. pct(now)) or text
     end
     local wm = modes and type(modes.world) == "table" and modes.world or {}
-    local text = "In the world: where the camera looked at the start, held"
+    local text = "Where the camera first looked"
     if wm.held_by == "north" or wm.held_by == "gps" then
-        return text .. " in the real world, the gyro's drift taken out by " .. (wm.held_by == "north" and "the compass" or "GPS")
+        return text .. ", held by " .. (wm.held_by == "north" and "the compass" or "GPS")
     end
-    return modes and (text .. ": turns slowly with the gyro's drift (no compass or GPS to hold it)") or text
+    return modes and (text .. "; drifts slowly (no compass or GPS)") or text
 end
 local CLEAR_SECONDS = 4
 local clear_asked = nil
+-- The mouse's part of Advanced 360° open (folded at first, kept as it's left while the player runs)
+local look_open = false
+function M.set_look(open) look_open = open end
 local function clock(t)
     t = math.max(0, tonumber(t) or 0)
     return string.format("%d:%02d", math.floor(t / 60), math.floor(t % 60))
@@ -271,55 +273,83 @@ local function reframe(u, x, w, y, env)
     local off = not f.master or not f.on.lens
     local r = type(v.recording) == "table" and v.recording or {}
 
-    -- What the view follows, said in full under the block (its choice and Look ahead again are in the block, open above
-    -- this): where the way, north or the world come from, how sure it is now, why a mode is missing
+    -- What the view follows and how sure it is (Camera's says no more than the block's), what this clip can't follow
+    -- (Anton 2026-12-13: "too much text in the 360 panel": each said once, short)
     local modes = type(v.modes) == "table" and v.modes or nil
     if f.stamped then
-        -- (Camera's says no more than the block's)
         if v.heading ~= "camera" then y = u:caption(x, w, y + 2 * s, follows_text(v)) end
         if not modes then
             y = u:caption(x, w, y, "Reading the clip's GPS and compass…")
         else
+            -- (one line, each reason's first clause)
+            local missing = {}
             for _, h in ipairs(FOLLOWS) do
                 local mm = modes[h[1]]
-                if type(mm) == "table" and mm.available ~= true then y = u:caption(x, w, y, h[2] .. ": " .. tostring(mm.why or "not in this clip")) end
+                if type(mm) == "table" and mm.available ~= true then
+                    local why = tostring(mm.why or "not in this clip"):gsub(" %(.*$", ""):gsub(", and .*$", "")
+                    missing[#missing + 1] = h[2] .. ": " .. why
+                end
             end
+            if #missing > 0 then y = u:caption(x, w, y, table.concat(missing, ". ")) end
         end
     end
 
-    -- The projection (two rows of two), the field of view
+    -- The projection (two rows of two)
     y = kv(u, x, w, y + 8 * s, "Projection")
     for row = 1, 2 do
         y = seg(u, x, w, y - (row == 1 and 4 or 0) * s, "adv:p360:" .. row, PROJ360[row], v.projection,
                 "script-message-to view360 view360-projection ", off) + 2 * s
     end
     y = u:caption(x, w, y, PROJ_NOTES[v.projection] or "")
-    local fmin, fmax, fov = tonumber(v.fov_min) or 20, tonumber(v.fov_max) or 300, tonumber(v.fov) or 100
-    y = kv(u, x, w, y + 8 * s, "Field of view", string.format("%.0f°", fov))
-    y = u:slider(x, w, y - 4 * s, "adv:fov", math.log(fov / fmin) / math.log(fmax / fmin), function(p)
-        mp.commandv("script-message-to", "view360", "view360-set", "fov", string.format("%.2f", fmin * (fmax / fmin) ^ p))
-    end, "Closer", "Wider", off)
 
-    local roll = tonumber(v.roll) or 0
-    y = kv(u, x, w, y + 6 * s, "Horizon", string.format("%.1f°", roll))
-    y = u:slider(x, w, y - 4 * s, "adv:roll", math.max(0, math.min(1, (roll + 45) / 90)), function(p)
-        mp.commandv("script-message-to", "view360", "view360-set", "roll", string.format("%.1f", p * 90 - 45))
-    end, "−45°", "45°", off)
-    -- Where it looks now, and back ahead
-    local function turn(a, plus, minus)
-        if math.abs(tonumber(a) or 0) < 0.05 then return nil end
-        return string.format("%.0f° %s", math.abs(a), a > 0 and plus or minus)
+    -- What the mouse and the trackpad do on the view, folded (Anton: "what can be done with the mouse is shown as
+    -- sliders: make that part collapsible, folded by default, the keys listed inside"): the gestures and the keys,
+    -- then the field of view, the horizon and looking ahead again as sliders and a button, for those without them
+    y = y + 8 * s
+    local id, hh = "adv:look", 30 * s
+    if u:hovered(id) then u:box(x - 6 * s, y, w + 12 * s, hh, 6, C.card) end
+    local fov, roll = tonumber(v.fov) or 100, tonumber(v.roll) or 0
+    u:text(x, y + hh / 2, "Mouse, trackpad and keys", { size = 13, bold = true })
+    u:text(x + w - 18 * s, y + hh / 2, string.format("%.0f°", fov) .. (math.abs(roll) >= 0.05 and string.format(" · %.1f°", roll) or ""),
+           { size = 12, align = 6, color = C.dim })
+    u:chevron(x + w - 6 * s, y + hh / 2, look_open, C.dim)
+    u:hit(x - 6 * s, y, w + 12 * s, hh, id, function() look_open = not look_open end)
+    y = y + hh
+    if look_open then
+        local key = env.key or function() end
+        local function row(what, does)
+            u:text(x, y + 9 * s, what, { size = 12, color = C.label })
+            u:text(x + w, y + 9 * s, does, { size = 12, color = C.dim, align = 6 })
+            y = y + 20 * s
+        end
+        row("Drag · two fingers", "look around")
+        row("Wheel · pinch", "zoom")
+        row("Alt+drag · turn two fingers", "horizon")
+        row("Double click", "look ahead")
+        for _, k in ipairs({ { "script-binding view360/projection", "Alt+p", "next projection" },
+                             { "script-binding view360/heading", "Alt+h", "next to follow" },
+                             { "script-binding view360/record", "Alt+r", "record or stop" },
+                             { "script-binding view360/toggle", "Alt+v", "360° view on or off" } }) do
+            row(key(k[1]) or k[2], k[3])
+        end
+        local fmin, fmax = tonumber(v.fov_min) or 20, tonumber(v.fov_max) or 300
+        y = kv(u, x, w, y + 6 * s, "Field of view", string.format("%.0f°", fov))
+        y = u:slider(x, w, y - 4 * s, "adv:fov", math.log(fov / fmin) / math.log(fmax / fmin), function(p)
+            mp.commandv("script-message-to", "view360", "view360-set", "fov", string.format("%.2f", fmin * (fmax / fmin) ^ p))
+        end, "Closer", "Wider", off)
+        y = kv(u, x, w, y + 6 * s, "Horizon", string.format("%.1f°", roll))
+        y = u:slider(x, w, y - 4 * s, "adv:roll", math.max(0, math.min(1, (roll + 45) / 90)), function(p)
+            mp.commandv("script-message-to", "view360", "view360-set", "roll", string.format("%.1f", p * 90 - 45))
+        end, "−45°", "45°", off)
+        y = u:button(x, w, y + 6 * s, "adv:look-ahead", "Look ahead again", "script-message-to view360 view360-reset", { disabled = off })
     end
-    local parts = {}
-    for _, tt in ipairs({ turn(v.yaw, "right", "left"), turn(v.pitch, "up", "down") }) do parts[#parts + 1] = tt end
-    y = u:caption(x, w, y + 2 * s, (#parts > 0 and ("Looking " .. table.concat(parts, ", ")) or "Looking ahead") .. ". Drag, or two fingers on a trackpad: look around. Wheel or pinch: zoom. "
-                           .. "Alt+drag or turning two fingers: the horizon. Double click: ahead again")
+    y = y + 4 * s
 
     -- The card: Record a flat video
     local at = y + 8 * s
     local ix, iw = x + 10 * s, w - 20 * s
     y = u:heading(ix, iw, at + 8 * s, "Record a flat video")
-    y = u:caption(ix, iw, y - 4 * s, "Look around as it plays: your turns become the camera of a flat video. Pausing, seeking or the clip's end stop a take")
+    y = u:caption(ix, iw, y - 4 * s, "Your turns as it plays become a flat video's camera")
     if r.taking then
         y = u:button(ix, iw, y + 2 * s, "adv:record", "■  Stop · " .. clock(r.seconds), "script-message-to view360 view360-record stop", { primary = true })
     else
@@ -368,7 +398,7 @@ local function reframe(u, x, w, y, env)
     y = seg(u, ix, iw, y - 4 * s, "adv:rec-frame", { { "16:9", "16:9" }, { "9:16", "9:16" }, { "1:1", "1:1" } }, r.frame or "16:9",
             "script-message-to view360 view360-frame ")
     u:box(x, at, w, y - at + 8 * s, 8, C.card, { fill = false, border = 1 * s, border_color = C.line })
-    return u:caption(x, w, y + 16 * s, "To a file: Export… on Home makes the flat video, or the whole 360° sphere, at its Quality")
+    return u:caption(x, w, y + 16 * s, "The file: Export… on Home")
 end
 
 local DRAW = { stab = stab, lens = lens, color = color, dn = dn, tele = tele, quality = quality, reframe = reframe }

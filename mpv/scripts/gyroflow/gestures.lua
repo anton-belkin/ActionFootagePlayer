@@ -61,6 +61,9 @@ local function margins()
     return { left = r("left"), right = r("right"), top = r("top"), bottom = r("bottom") }
 end
 
+-- The side panel scrolls by the trackpad's messages while the mouse is over it (side-panel/main.lua precise_scroll)
+local function panel_scrolls() return mp.get_property_native("user-data/afp/panel_scroll") == true end
+
 function M.new(h)
     local g = { on = false, paused = false, away = false, drag = nil, messages = false, saved = nil, input_time = nil, input_seq = 0 }
     local function acting() return g.on and not g.paused and (not g.away or g.drag ~= nil) end
@@ -89,11 +92,17 @@ function M.new(h)
     end
 
     -- The mouse beside the video or back over it: the trackpad's messages off there, on again here (only while these
-    -- gestures have them: on and not paused)
+    -- gestures have them: on and not paused). Over the side panel, which scrolls by them (user-data/afp/panel_scroll),
+    -- they're left on: the panel turns them off as the mouse leaves it. h.away(away): told (the 360 view stops its VO
+    -- turning the view by them)
     local function set_away(away)
         if away == g.away then return end
         g.away = away
-        if g.on and not g.paused and g.messages then mp.set_property_native("macos-gesture-messages", not away) end
+        if g.on and not g.paused and g.messages
+           and not (away and panel_scrolls()) then
+            mp.set_property_native("macos-gesture-messages", not away)
+        end
+        if h.away then h.away(away) end
     end
     g.set_away = set_away
     check_away = function(pos)
@@ -232,14 +241,15 @@ function M.new(h)
             local held = mp.get_property_native("user-data/afp/window_dragging")
             if held ~= nil then self.saved = held else self.saved = mp.get_property_native("window-dragging") end
             mp.set_property_native("window-dragging", false)
-            -- Said for the panel: it mustn't give the window's dragging back as the mouse leaves it while these are
-            -- on (a drag on the video turns the camera)
-            said(true)
             -- The app's mpv (tools/mpv-patches/0008); others have no such option. Off while the mouse is beside the
-            -- video (turned on from the panel, it is)
+            -- video (turned on from the panel, it is), unless the side panel scrolls by them there
             self.away = not M.over_video(mp.get_property_native("mouse-pos"), mp.get_property_native("osd-dimensions"), margins())
-            self.messages = mp.set_property_native("macos-gesture-messages", not self.away) == true
+            self.messages = mp.set_property_native("macos-gesture-messages", not self.away or panel_scrolls()) == true
             for _, b in ipairs(self.bindings) do mp.add_forced_key_binding(b[1], b[2], b[3], b[4]) end
+            -- Said for the panel once bound: it mustn't give the window's dragging back as the mouse leaves it while
+            -- these are on (a drag on the video turns the camera), and with the mouse over it, it binds its own
+            -- buttons and wheel again over these (theirs, taken later, would come first and do nothing there)
+            said(true)
         else
             for _, b in ipairs(self.bindings) do mp.remove_key_binding(b[2]) end
             said(false)
@@ -251,8 +261,10 @@ function M.new(h)
                     mp.set_property_native("window-dragging", self.saved)
                 end
             end
-            -- Paused, the other one still has them
-            if self.messages and not self.paused then mp.set_property_native("macos-gesture-messages", false) end
+            -- Paused, the other one still has them; over the side panel, it scrolls by them
+            if self.messages and not self.paused and not (self.away and panel_scrolls()) then
+                mp.set_property_native("macos-gesture-messages", false)
+            end
             self.saved, self.messages, self.drag, self.paused, self.away = nil, false, nil, false, false
         end
     end

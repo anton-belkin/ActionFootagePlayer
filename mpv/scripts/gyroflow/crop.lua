@@ -331,7 +331,7 @@ function M.set(on)
             cam, flat = nil, { zoom = 0, x = 0, y = 0 }
         end
         input:set(true)
-        mp.osd_message("Save frame: drag to pan, wheel or pinch to zoom, Alt+drag to level, Enter to save", 3)
+        mp.osd_message("Frame the photo: drag to pan, wheel or pinch to zoom, Alt+drag to level, Enter to save", 3)
     else
         input:set(false)
         if cam then hooks.camera(nil) end
@@ -339,7 +339,7 @@ function M.set(on)
         mp.set_property_number("video-zoom", 0)
         mp.set_property_number("video-pan-x", 0)
         mp.set_property_number("video-pan-y", 0)
-        mp.osd_message("Save frame: off", 1)
+        mp.osd_message("Frame the photo: off", 1)
     end
     if cam then changed() else draw(); publish() end
 end

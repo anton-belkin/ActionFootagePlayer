@@ -44,10 +44,10 @@ for a, adv in pairs(ADVANCED) do M.TITLES["adv:" .. a] = adv[1] end
 -- of view, the horizon, the head's recording (the flat video)
 M.TITLES.reframe = "Advanced 360° settings"
 -- What a 360° view follows (view360's heading modes), as the prototype says them
-local FOLLOWS = { { "travel", "Way", "Along the way you move: the GPS course, the camera's turns tied to it. Standing, the way it went is held" },
-                  { "camera", "Camera", "Where the camera points, smoothed over a few seconds" },
-                  { "north", "North", "True north, from the GPS track" },
-                  { "world", "World", "Where the camera looked at the start, held in the real world: the gyro's drift taken out by GPS" } }
+local FOLLOWS = { { "travel", "Way", "The way you move (GPS)" },
+                  { "camera", "Camera", "Where the camera points, smoothed" },
+                  { "north", "North", "True north (GPS)" },
+                  { "world", "World", "Where the camera first looked, held by GPS" } }
 local PROJ360 = { { "auto", "Auto" }, { "rectilinear", "Rectilinear" }, { "stereographic", "Stereographic" }, { "planet", "Little planet" } }
 
 function M.new(env)
@@ -513,7 +513,7 @@ function M.new(env)
             end
             return (raw.g.view == "wide" and "Wide" or "Crop") .. " · " .. (LEVELS[raw.g.level] or "Medium")
         end,
-        dn = function(raw) return raw.g.denoise_strong and "Cleaned · strong" or "Cleaned" end,
+        dn = function(raw) return raw.g.denoise_strong and "Denoised · strong" or "Denoised" end,
         tele = function(raw, f)
             local shown = type(raw.t.shown) == "table" and raw.t.shown or {}
             local out = {}
@@ -554,20 +554,20 @@ function M.new(env)
                 if vv.heading == h[1] then at = i end
             end
             y = u:segmented(x, w, y, "simple:follows", opts, at, off or not f.stamped or locked)
-            local note = "Only your head turns: this clip has no motion data in its frames"
+            local note = "Only your head turns: no motion data in this clip"
             if f.stamped then
                 for _, h in ipairs(FOLLOWS) do if h[1] == vv.heading then note = h[3] end end
                 -- The world held by GPS only where there's some: else the gyro's drift turns it slowly
                 local wm = modes and type(modes.world) == "table" and modes.world or {}
                 if vv.heading == "world" and not wm.held_by then
-                    note = "Where the camera looked at the start: it turns slowly with the gyro's drift (no GPS to hold it)"
+                    note = "Where the camera first looked; drifts slowly (no GPS)"
                 end
                 if locked then note = (r.taking and "Recording" or "Playing the recording") .. ": it keeps what it follows" end
                 local m = modes and modes[vv.heading]
                 if type(m) == "table" and m.available ~= true and m.why then note = tostring(m.why) end
             end
+            -- (Look ahead again, as a double click does: with the mouse's part in Advanced 360°)
             y = u:caption(x, w, y, note)
-            y = link(u, x, y - 4 * s, "simple:look-ahead", "Look ahead again", "script-message-to view360 view360-reset")
         elseif a == "lens" then
             -- The projection the lens is corrected into (Linear, the fisheyes; over a Gyroflow project its own first)
             if env.lens_rows and raw.g.available == true then
@@ -629,12 +629,12 @@ function M.new(env)
                 y = u:caption(x, w, y, f.telemetry and "Nothing more to pick in this clip" or "None in this file")
             end
         elseif a == "dn" and f.is360 then
-            y = u:caption(x, w, y, "The clean still frame isn't made for 360° clips yet")
+            y = u:caption(x, w, y, "Denoise isn't made for 360° clips yet")
         elseif a == "dn" then
             if f.iso then
                 local m = math.floor(f.iso.at / 60)
                 y = u:caption(x, w, y, string.format("ISO reached %d at %d:%02d", f.iso.max, m, math.floor(f.iso.at - 60 * m))
-                    .. (f.iso_threshold and string.format(" · cleaned from %d (not measured yet)", f.iso_threshold) or ""))
+                    .. (f.iso_threshold and string.format(" · denoised from ISO %d (not measured yet)", f.iso_threshold) or ""))
             end
             y = u:switch(x, w, y, "simple:strong", "Strong", raw.g.denoise_strong == true, "script-message-to gyroflow denoise-strong toggle", nil, off)
         end
@@ -838,15 +838,25 @@ function M.new(env)
         return require('simpleadv').draw(u, x, w, y, what, {
             state = env.state, facts = f, go = function(view) v.go(view) end, tick = env.tick,
             look_title = env.look_title or function(_, l) return l end,
-            subtitles = env.subtitles or function(_, _, _, _, yy) return yy end })
+            subtitles = env.subtitles or function(_, _, _, _, yy) return yy end, key = env.key })
+    end
+    -- Done at the end of a view with nothing else that ends it (Anton 2026-12-13: "a Done button at the bottom of
+    -- every sub-panel that has no button finishing it yet"): back where it was opened from, as ‹ does
+    local function done(u, x, w, y, shared)
+        local s = u.s
+        y = y + 10 * s
+        u:box(x, y, w, 1 * s, 0, C.divider)
+        return u:button(x, w, y + 10 * s, "simple:done", "Done", function() v.back() end), shared
     end
     local function view(u, x, w, y)
         local top, s_ = v.top(), u.s
-        if top == "clip" and env.clip then return env.clip(u, x, w, y) end
+        if top == "clip" and env.clip then return done(u, x, w, env.clip(u, x, w, y)) end
         if top ~= "home" and top ~= "clip" then
             local f, raw = v.facts()
             if M.TITLES[top] and top:find("^in") then return pick.draw(u, x, w, y, top, f) end
             if (top == "photo" or top == "export" or top == "photo-quality" or top == "export-quality") and env.out then
+                -- (Save photo and Export end in Cancel and their own button; Custom, opened from them, in Done)
+                local custom = top == "photo-quality" or top == "export-quality"
                 env.out.back = function() if #v.stack > 1 then table.remove(v.stack) end end
                 env.out.go = function(name) v.go(name) end
                 env.out.state = env.state
@@ -854,6 +864,7 @@ function M.new(env)
                 y = require('simpleout').draw(u, x, w, y, top, env.out)
                 -- From Home: its button flies into the panel's own
                 local sh, from = u.shared, v.at[top]
+                if custom then return done(u, x, w, y) end
                 if sh and from and v.anim and v.anim.from == "home" then return y, { sh[1], sh[2], from.x - sh[3], from.y - sh[4] } end
                 return y
             end
@@ -868,7 +879,7 @@ function M.new(env)
                 v.at.adv = yb
                 local from = v.at["row:" .. a]
                 local shared = (from and v.anim and v.anim.from == "home") and { j0, #u.events, 0, from.y - yb } or nil
-                return adv_draw(u, x, w, y + 4 * s_, top == "reframe" and "reframe" or a, f), shared
+                return done(u, x, w, adv_draw(u, x, w, y + 4 * s_, top == "reframe" and "reframe" or a, f), shared)
             end
             if top == "quality" then
                 local j0, yq = #u.events + 1, y
@@ -876,10 +887,10 @@ function M.new(env)
                 y = quality(u, x, w, y, f, raw)
                 local from = v.at.quality
                 local shared = (from and v.anim and v.anim.from == "home") and { j0, #u.events, 0, from.y - yq } or nil
-                return adv_draw(u, x, w, y + 4 * s_, "quality", f), shared
+                return done(u, x, w, adv_draw(u, x, w, y + 4 * s_, "quality", f), shared)
             end
             -- The Dolby Vision trims, over Advanced colour
-            if top == "dv" then return env.part and env.part("dv", u, x, w, y) or y end
+            if top == "dv" then return done(u, x, w, env.part and env.part("dv", u, x, w, y) or y) end
             v.home()
         end
         return home(u, x, w, y)

@@ -704,6 +704,40 @@ do
     f.props["user-data/gyroflow/rig360"] = nil
 end
 
+-- The frame chosen with nothing recorded, paused, while the side panel shows Advanced 360° (where it's chosen): its
+-- outline at once (Anton 2026-12-13: "the Frame doesn't take effect right away": it was drawn only once a take
+-- recorded); another view of the panel's, gone
+do
+    package.loaded['recording'] = nil
+    local dir = os.tmpname()
+    os.remove(dir)
+    os.execute("mkdir -p '" .. dir .. "'")
+    local clip = dir .. "/VID_20250416_143628_00_008.insv"
+    local f = load_view360()
+    f.props["user-data/gyroflow/rig360"] = { brand = "Insta360", model = "X5", lenses = 2, tracks = 2 }
+    f.props["path"] = clip
+    f.props["pause"] = true
+    f.props["time-pos"] = 10
+    f.load(false)
+    f.set("user-data/afp/panel_view", "reframe")
+    expect("frame chosen: 16:9 in a 16:9 area, nothing to outline", f.overlay, nil)
+    f.message("view360-frame", "9:16")
+    expect("frame chosen, paused, not recording: outlined at once", (f.overlay or ""):find("m 0 0 l 546 0 546 900 0 900", 1, true) ~= nil, true)
+    expect("…no recording dot", (f.overlay or ""):find("●", 1, true), nil)
+    -- (for the PR's picture: DUMP_FRAME=<file> writes the overlay)
+    if os.getenv("DUMP_FRAME") then local o = io.open(os.getenv("DUMP_FRAME"), "w"); o:write(f.overlay or ""); o:close() end
+    f.message("view360-frame", "1:1")
+    expect("frame chosen again: the square at once", (f.overlay or ""):find("m 0 0 l 350 0", 1, true) ~= nil, true)
+    f.set("user-data/afp/panel_view", "home")
+    expect("the panel elsewhere: no outline", f.overlay, nil)
+    f.set("user-data/afp/panel_view", "reframe")
+    expect("back in Advanced 360°: outlined again", (f.overlay or ""):find("m 0 0 l 350 0", 1, true) ~= nil, true)
+    f.event("end-file")
+    os.remove(dir .. "/VID_20250416_143628_00_008.afp.json")
+    os.execute("rmdir '" .. dir .. "'")
+    f.props["user-data/gyroflow/rig360"] = nil
+end
+
 do
     -- Recording in the view360 script: a take (Alt+r, paused: it plays), ended by pausing and kept in the clip's file,
     -- played back; a gesture takes the view back; Follows locked; a take under another refused; a punch-in ended by a

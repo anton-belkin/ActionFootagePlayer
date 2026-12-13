@@ -463,6 +463,61 @@ Only what the player already does, put in new places, with the prototype's Engli
    ![Part 9: Home, Advanced 360° settings, Export and its Custom for a 360° clip, before and after](../img/simple-panel/redesign9-360-before-after.jpg)
 
    ![Custom quality, before and after](../img/simple-panel/redesign8-custom-quality.jpg)
+- **Part 10** (Anton, 2026-12-13):
+   - **The trackpad scrolls the panel pixel by pixel.** As `WHEEL_*` keys a two-finger scroll came in steps ("it moves
+     in jerks, as if my mouse scrolled it in steps"): mpv's macOS input makes each event a tenth of its coarse deltaY,
+     and its dead zone swallows the start of each scroll; drawing once a frame (Part 8) didn't change that. While the
+     mouse is over the panel, the panel turns on the app's `--macos-gesture-messages` (patch 0008) and scrolls by
+     `gesture scroll`'s points (× the screen's HiDPI scale), the momentum after the fingers leave too, drawn once a
+     frame. It says so in `user-data/afp/panel_scroll`: the framing's and the 360 view's gestures (gestures.lua) then
+     leave the messages on as the mouse goes onto the panel and ignore them there, and the 360 view tells its VO to
+     stop turning the view by them (patch 0012). A mouse wheel's clicks stay `WHEEL_*`, in steps; the lens dialog's
+     list too; an mpv without the option scrolls as before.
+   - **Framing a photo opens in Save photo**, no part of its own ("framing has few settings of its own… all the
+     export settings right beside it"). Frame the photo (its key `c`, or the switch) shows Save photo with the frame's
+     Aspect, Zoom, Horizon, where the camera's turned and Back to the start under the switch, and the photo's Kind,
+     Compatibility and Quality around them; off again, back to where it was. The expert Save frame part is gone, and
+     the frame's key, OSD and menu say "Frame the photo". Left out from the old part: Open in Gyroflow… with "this
+     frames the photo only" (Ctrl+e and the Stabilization settings still have it), the Done framing button (the switch,
+     Esc), and the keys beside the rows (the caption says Enter and Esc).
+   - **"Denoise" for the temporal denoise**: the switch is Denoise, its line Denoised, a photo is "Denoised from N
+     frames" (the photo's radius, Library Share too), the tour's step Denoised.
+
+   ![Part 10: framing in Save photo, the Denoise row and switch, before and after](../img/simple-panel/redesign10-before-after.jpg)
+
+   - **Framing turned on over the panel no longer leaves it deaf** (Anton tried dev-99fb809: right after framing was
+     turned on the panel took no click and no scroll until the mouse had been over the video once). The framing's
+     gestures bound the mouse's buttons and wheel after the panel had bound its own, and forced bindings go to the
+     latest: theirs did nothing beside the video. Now gestures.lua says `user-data/afp/gestures` once its bindings
+     are in, the panel binds its own again over them when the mouse is over it, and the trackpad's messages stay on
+     for the panel's scroll as framing starts or ends there.
+   - **Done at the end of every sub-panel with nothing else ending it** (Anton: "a Done button at the bottom of
+     every sub-panel that has no button finishing it yet"): back where it was opened from, as ‹ does. Got it: the
+     Advanced panels (colour, stabilization, lens & frame, denoise, telemetry), Advanced 360° settings, Custom
+     quality (Home's), Custom (from Save photo and from Export), Dolby Vision trims, This clip, and an expert part
+     opened from Simple (Done back to Simple). Already ended by their own buttons, no Done: the pickers (Cancel ·
+     Apply), Save photo with framing in it (Cancel · Save photo), Export video (Cancel · Export).
+
+   ![Done at the end of Advanced stabilization, Custom quality and Save photo's Custom, before and after](../img/simple-panel/redesign10-done.jpg)
+
+   - **360°, less text and the mouse's part folded** (Anton: "too much text in the 360 panel; what the mouse does is
+     shown as sliders: make that part collapsible, folded by default, with the keys listed inside"). Home's block:
+     Follows and one short line (Look ahead again left it: a double click does it, and it's in the mouse's part).
+     Advanced 360°: the follow modes this clip can't have on one line, each reason's first clause; the projection's
+     note one line; **Mouse, trackpad and keys**, folded at first (open or folded kept while the player runs, as Input
+     data is; its header shows the field of view and a tilted horizon): drag/two fingers look around, wheel/pinch
+     zoom, Alt+drag/turning two fingers the horizon, double click looks ahead, the view's keys as bound (Alt+p, Alt+h,
+     Alt+r, Alt+v), then the Field of view and Horizon sliders and Look ahead again. Record a flat video and its card
+     as before, its texts shorter; Export… on Home said in one line.
+
+   ![360°: Home's block, Advanced 360° with the mouse's part folded and opened, before and after](../img/simple-panel/redesign11-360-before-after.jpg)
+
+   - **The flat video's Frame shows as it's picked** (Anton: "the Frame works strangely, it doesn't take effect right
+     away"). The 360 view outlined the frame only while a take recorded or the recording played, so 16:9, 9:16 or 1:1
+     picked before Record changed nothing on screen. The panel now says what it shows (`user-data/afp/panel_view`),
+     and the view outlines the frame while that is Advanced 360° or the expert settings' 360° tab, paused too.
+
+   ![The frame picked in Advanced 360°, before and after](../img/simple-panel/redesign12-frame-before-after.jpg)
 
 Not in the player, left out until Anton decides (2026-12-11): the clip's comment; choosing the gyro or the picture
 for a clip that has both. 360° clips keep the 360 view part as before.

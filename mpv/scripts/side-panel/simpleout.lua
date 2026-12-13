@@ -128,7 +128,7 @@ local function custom_parts(u, x, w, y, env, kind, xk)
         or "On the short side, never enlarged")
     if photo then
         local r = now.radius == "displayed" and "0" or now.radius or "0"
-        y = kv(u, x, w, y + 2 * s, "Cleaned up from the frames around it")
+        y = kv(u, x, w, y + 2 * s, "Denoised from the frames around it")
         y = seg(u, x, w, y - 4 * s, "photo:radius", choices("radius"), r, prefix .. "radius ")
     else
         local d = (now.denoise == nil or now.denoise == "displayed") and (g.temporal_denoise or "light") or now.denoise
@@ -216,9 +216,9 @@ local function quality_part(u, x, w, y, env, kind, xk, in_view)
     if q == "balanced" then
         local size, because = balanced(g, photo)
         return u:caption(x, w, y, size .. ": " .. because .. ": the smallest size that keeps it all. "
-            .. (photo and "Cleaned up from 7 frames on each side" or "The full temporal denoise, the trail at the edges, Lanczos, the encoder's real-time mode"))
+            .. (photo and "Denoised from 7 frames on each side" or "The full temporal denoise, the trail at the edges, Lanczos, the encoder's real-time mode"))
     elseif q == "highest" then
-        return u:caption(x, w, y, photo and "The clip's own size, cleaned up from 7 frames on each side: least noise, takes a few seconds"
+        return u:caption(x, w, y, photo and "The clip's own size, denoised from 7 frames on each side: least noise, takes a few seconds"
             or "The clip's own size, the full temporal denoise, the trail at the edges, Lanczos, the encoder's quality mode. Slowest")
     elseif q == "quickest" then
         return u:caption(x, w, y, photo and "The clip's own size, the frame alone: nothing taken from its neighbours"
@@ -306,7 +306,10 @@ local function photo(u, x, w, y, env)
     if not c.active then
         y = u:caption(x, w, y, "The frame on screen, as it is. On: a frame over the video, to crop and turn it")
     else
-        y = u:caption(x, w, y, "A frame over the video. Drag the video to turn the camera, wheel or pinch to zoom")
+        y = u:caption(x, w, y, c.camera and "A frame over the video. Drag, or two fingers on a trackpad: turn the camera. Wheel or pinch: zoom. "
+                                       .. "Alt+drag or turning two fingers: the horizon. Enter saves, Esc ends framing"
+            or "A frame over the video. Not stabilized: the picture itself moves and zooms. Drag to move it, wheel or pinch to zoom. "
+               .. "Enter saves, Esc ends framing")
         local aspect = c.aspect or "original"
         for i, row in ipairs(ASPECTS) do
             local opts, at = {}, nil
@@ -331,6 +334,14 @@ local function photo(u, x, w, y, env)
             value("Horizon", string.format("%.1f°", cam.roll))
             y = u:slider(x, w, y + 14 * s, "photo:roll", math.max(0, math.min(1, (cam.roll + 45) / 90)),
                          function(p) set("roll", math.floor((p * 90 - 45) * 10 + 0.5) / 10) end, "−45°", "45°")
+            -- Where the camera's turned from the stabilization's
+            local function turn(v, plus, minus)
+                if math.abs(v or 0) < 0.05 then return nil end
+                return string.format("%.1f° %s", math.abs(v), v > 0 and plus or minus)
+            end
+            local parts = {}
+            for _, tt in ipairs({ turn(cam.yaw, "right", "left"), turn(cam.pitch, "down", "up") }) do parts[#parts + 1] = tt end
+            y = u:caption(x, w, y + 4 * s, #parts > 0 and ("Turned " .. table.concat(parts, ", ")) or "Looking where the stabilization does")
         else
             local f = c.flat or { zoom = 0 }
             value("Zoom", string.format("%.0f %%", 100 * 2 ^ (f.zoom or 0)))
@@ -341,7 +352,7 @@ local function photo(u, x, w, y, env)
     y = quality_part(u, x, w, y + 8 * s, env, "photo")
     local ws = st(env, "workspace")
     y = u:caption(x, w, y + 4 * s, ws.project
-        and "In this project it's kept as a photo link in _Stills/Generated: the Library's Share renders it with its own size and quality"
+        and "In this project it's kept as a photo link in _Stills/Generated: the Library's Share renders it with its own size and quality. Rendered now with these: Alt+Shift+s"
         or "With the clip's time and place (GPS). Into the stabilized folder beside the clip. These are kept for the next photo")
     -- Leaving: the frame over the video goes with the panel
     local function leave() if c.active then mp.commandv("script-message-to", "gyroflow", "crop", "no") end end

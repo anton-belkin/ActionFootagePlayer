@@ -429,7 +429,7 @@ pub(crate) fn photo(file: &str, opts: &Options, t: f64) -> Result<Outcome, Strin
                         planes[0][(rh - 1) * rw..].copy_from_slice(&as_u16(&f[(rh - 1) * rw * 2..ysz * 2]));
                     }
                 }
-                Err(e) => eprintln!("  not cleaned up: {e}"),
+                Err(e) => eprintln!("  not denoised: {e}"),
             }
         }
         drop(window);
@@ -594,7 +594,7 @@ pub(crate) fn photo(file: &str, opts: &Options, t: f64) -> Result<Outcome, Strin
         }
         lap("written");
         eprintln!("  {label} · {}x{}{} · {}", sdr.width, sdr.height,
-                  if cleaned > 0 { format!(" · cleaned up from {cleaned} frames") } else { String::new() },
+                  if cleaned > 0 { format!(" · denoised from {cleaned} frames") } else { String::new() },
                   if hdr.is_some() { if jpeg { "Ultra HDR JPEG" } else { "HEIC with a gain map" } } else if jpeg { "JPEG" } else { "HEIC" });
         if live.is_some() { eprintln!("  {}", if jpeg { "Motion Photo: the video in the JPEG" } else { "Live Photo: the .mov next to it" }); }
         match place {
