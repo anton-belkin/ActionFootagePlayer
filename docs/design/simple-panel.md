@@ -485,5 +485,20 @@ Only what the player already does, put in new places, with the prototype's Engli
 
    ![Part 10: framing in Save photo, the Denoise row and switch, before and after](../img/simple-panel/redesign10-before-after.jpg)
 
+   - **Framing turned on over the panel no longer leaves it deaf** (Anton tried dev-99fb809: right after framing was
+     turned on the panel took no click and no scroll until the mouse had been over the video once). The framing's
+     gestures bound the mouse's buttons and wheel after the panel had bound its own, and forced bindings go to the
+     latest: theirs did nothing beside the video. Now gestures.lua says `user-data/afp/gestures` once its bindings
+     are in, the panel binds its own again over them when the mouse is over it, and the trackpad's messages stay on
+     for the panel's scroll as framing starts or ends there.
+   - **Done at the end of every sub-panel with nothing else ending it** (Anton: "a Done button at the bottom of
+     every sub-panel that has no button finishing it yet"): back where it was opened from, as ‹ does. Got it: the
+     Advanced panels (colour, stabilization, lens & frame, denoise, telemetry), Advanced 360° settings, Custom
+     quality (Home's), Custom (from Save photo and from Export), Dolby Vision trims, This clip, and an expert part
+     opened from Simple (Done back to Simple). Already ended by their own buttons, no Done: the pickers (Cancel ·
+     Apply), Save photo with framing in it (Cancel · Save photo), Export video (Cancel · Export).
+
+   ![Done at the end of Advanced stabilization, Custom quality and Save photo's Custom, before and after](../img/simple-panel/redesign10-done.jpg)
+
 Not in the player, left out until Anton decides (2026-12-11): the clip's comment; choosing the gyro or the picture
 for a clip that has both. 360° clips keep the 360 view part as before.

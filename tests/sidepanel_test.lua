@@ -43,7 +43,15 @@ function mp.register_event(name, fn)
 end
 function mp.register_script_message(name, fn) messages[name] = fn end
 function mp.add_key_binding(key, name, fn) bindings[name] = { key = key, fn = fn } end
-function mp.add_forced_key_binding(key, name, fn) bindings[name] = { key = key, fn = fn, forced = true } end
+-- (seq: the order they're bound in; forced bindings, the latest on a key wins)
+local bind_seq = 0
+function mp.add_forced_key_binding(key, name, fn) bind_seq = bind_seq + 1; bindings[name] = { key = key, fn = fn, forced = true, seq = bind_seq } end
+-- The binding a key goes to: the latest bound
+local function on_top(key)
+    local best
+    for name, b in pairs(bindings) do if b.key == key and b.seq and (not best or b.seq > bindings[best].seq) then best = name end end
+    return best
+end
 function mp.remove_key_binding(name) bindings[name] = nil end
 function mp.create_osd_overlay() return { update = function() end, remove = function() end } end
 function mp.add_periodic_timer()
@@ -256,6 +264,25 @@ do
     move(100, 310)
     mp.set_property_native("osd-dimensions", { w = 1280, h = 1800 })
     messages.tab("output")
+end
+-- Framing turned on with the mouse over the panel: its gestures bind the mouse's buttons and wheel (another script's,
+-- doing nothing beside the video), then say so; the panel's own bound again over them at once, its trackpad scroll on
+-- (Anton 2026-12-13: right after framing was turned on the panel took no click or scroll until the mouse had been
+-- over the video once)
+do
+    local h0 = find("export")
+    move(h0.x0 + 5, h0.y0 + 5)
+    expect("over the panel: its click on top", on_top("MBTN_LEFT"), "click")
+    mp.add_forced_key_binding("MBTN_LEFT", "crop-key-drag", function() end)
+    mp.add_forced_key_binding("WHEEL_DOWN", "crop-key-wheel-down", function() end)
+    props["macos-gesture-messages"] = false   -- (taken: off, as the mouse is beside the video)
+    mp.set_property_native("user-data/afp/gestures", { crop = true })
+    expect("framing on over the panel: the panel's click on top again", on_top("MBTN_LEFT"), "click")
+    expect("…its wheel too", on_top("WHEEL_DOWN"), "wheel-down")
+    expect("…its trackpad scroll on", props["macos-gesture-messages"], true)
+    bindings["crop-key-drag"], bindings["crop-key-wheel-down"] = nil, nil
+    mp.set_property_native("user-data/afp/gestures", { crop = false })
+    move(100, 310)
 end
 -- The wheel closes it
 click("export:more")
@@ -574,6 +601,11 @@ mp.set_property_native("user-data/gyroflow/crop", { active = true, aspect = "ori
 expect("framing: Save photo shows", find("photo:save") ~= nil and find("photo:aspect1:2") ~= nil, true)
 expect("framing: its quality and kind there", find("photo:quality:1") ~= nil and find("photo:kind:2") ~= nil and find("photo:sys:2") ~= nil, true)
 expect("framing: no Save frame part", find("crop-photo") == nil and find("rail:crop") == nil, true)
+expect("Save photo: Cancel and Save end it, no Done", find("simple:done") == nil and find("photo:cancel") ~= nil, true)
+click("photo:quality:custom")
+expect("Custom (from Save photo): Done at its end", find("simple:done") ~= nil, true)
+click("simple:done")
+expect("…back to Save photo", find("photo:save") ~= nil, true)
 expect("framing, not stabilized: says the picture moves", drawn_any("Not stabilized: the picture itself moves"), true)
 mp.set_property_native("user-data/gyroflow", gyro({ crop = { active = false } }))
 mp.set_property_native("user-data/gyroflow/crop", { active = false })
@@ -803,6 +835,13 @@ expect("adv: the block, open, without its link", find("simple:row:stab") ~= nil 
 expect("adv: only the block's own settings, not the Transform part", find("view") == nil and find("level") == nil and find("view-auto") == nil
        and find("translation") == nil and find("lens") == nil, true)
 expect("adv: Make a Gyroflow project…", find("adv:edit") ~= nil, true)
+-- Done at its end (Anton 2026-12-13: every sub-panel with nothing else finishing it): back home, as ‹ does
+expect("adv: Done at its end", find("simple:done") ~= nil, true)
+click("simple:done")
+redraw()
+expect("adv: Done goes back home", find("simple:back") == nil and find("simple:row:stab") ~= nil, true)
+click("simple:adv:stab")
+redraw()
 click("simple:back")
 redraw()
 -- Lens & frame's Advanced: the frame, and a way to the lens profile
@@ -829,6 +868,7 @@ redraw()
 expect("quality: Custom quality, its own rows", find("adv:q-ca") ~= nil and find("adv:q-ask") ~= nil and find("fringes-skip") == nil, true)
 click("adv:q-ca")
 expect("quality: disallowing CA removal", last_ran(), "script-message-to gyroflow quality chromatic_skip yes")
+expect("quality: Done at its end", find("simple:done") ~= nil, true)
 click("simple:back")
 redraw()
 -- A 360° clip (the view360 plugin shows it): no water question; the lens and the motion are the camera's own, no
@@ -1191,6 +1231,13 @@ refresh()
 expect("expert off: no rail", find("rail:simple"), nil)
 expect("expert off: Simple shown, its switch off", find("simple:expert") ~= nil, true)
 expect("expert off: the panel at the window's edge", find("simple:expert") and find("simple:expert").x1 > 1280 - 20, true)
+-- An expert part opened from Simple ("‹ Home"): Done at its end, back to Simple
+messages.tab("transform")
+refresh()
+expect("part from Simple: Done at its end", find("part:done") ~= nil, true)
+click("part:done")
+refresh()
+expect("…back to Simple", find("simple:expert") ~= nil, true)
 click("simple:expert")
 refresh()
 expect("expert on: the rail back", find("rail:simple") ~= nil, true)

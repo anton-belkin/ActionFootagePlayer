@@ -840,13 +840,23 @@ function M.new(env)
             look_title = env.look_title or function(_, l) return l end,
             subtitles = env.subtitles or function(_, _, _, _, yy) return yy end })
     end
+    -- Done at the end of a view with nothing else that ends it (Anton 2026-12-13: "a Done button at the bottom of
+    -- every sub-panel that has no button finishing it yet"): back where it was opened from, as ‹ does
+    local function done(u, x, w, y, shared)
+        local s = u.s
+        y = y + 10 * s
+        u:box(x, y, w, 1 * s, 0, C.divider)
+        return u:button(x, w, y + 10 * s, "simple:done", "Done", function() v.back() end), shared
+    end
     local function view(u, x, w, y)
         local top, s_ = v.top(), u.s
-        if top == "clip" and env.clip then return env.clip(u, x, w, y) end
+        if top == "clip" and env.clip then return done(u, x, w, env.clip(u, x, w, y)) end
         if top ~= "home" and top ~= "clip" then
             local f, raw = v.facts()
             if M.TITLES[top] and top:find("^in") then return pick.draw(u, x, w, y, top, f) end
             if (top == "photo" or top == "export" or top == "photo-quality" or top == "export-quality") and env.out then
+                -- (Save photo and Export end in Cancel and their own button; Custom, opened from them, in Done)
+                local custom = top == "photo-quality" or top == "export-quality"
                 env.out.back = function() if #v.stack > 1 then table.remove(v.stack) end end
                 env.out.go = function(name) v.go(name) end
                 env.out.state = env.state
@@ -854,6 +864,7 @@ function M.new(env)
                 y = require('simpleout').draw(u, x, w, y, top, env.out)
                 -- From Home: its button flies into the panel's own
                 local sh, from = u.shared, v.at[top]
+                if custom then return done(u, x, w, y) end
                 if sh and from and v.anim and v.anim.from == "home" then return y, { sh[1], sh[2], from.x - sh[3], from.y - sh[4] } end
                 return y
             end
@@ -868,7 +879,7 @@ function M.new(env)
                 v.at.adv = yb
                 local from = v.at["row:" .. a]
                 local shared = (from and v.anim and v.anim.from == "home") and { j0, #u.events, 0, from.y - yb } or nil
-                return adv_draw(u, x, w, y + 4 * s_, top == "reframe" and "reframe" or a, f), shared
+                return done(u, x, w, adv_draw(u, x, w, y + 4 * s_, top == "reframe" and "reframe" or a, f), shared)
             end
             if top == "quality" then
                 local j0, yq = #u.events + 1, y
@@ -876,10 +887,10 @@ function M.new(env)
                 y = quality(u, x, w, y, f, raw)
                 local from = v.at.quality
                 local shared = (from and v.anim and v.anim.from == "home") and { j0, #u.events, 0, from.y - yq } or nil
-                return adv_draw(u, x, w, y + 4 * s_, "quality", f), shared
+                return done(u, x, w, adv_draw(u, x, w, y + 4 * s_, "quality", f), shared)
             end
             -- The Dolby Vision trims, over Advanced colour
-            if top == "dv" then return env.part and env.part("dv", u, x, w, y) or y end
+            if top == "dv" then return done(u, x, w, env.part and env.part("dv", u, x, w, y) or y) end
             v.home()
         end
         return home(u, x, w, y)

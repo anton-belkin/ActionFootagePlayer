@@ -1943,6 +1943,12 @@ local function draw(w, h, s, hovered, final)
         local ok, y_end = true, y0
         if fn then
             ok, y_end = xpcall(fn, debug.traceback, u, x, cw, y0 - off)
+            -- An expert part opened from Simple (its header "‹ Home"): Done at its end, back to Simple, as ‹ does
+            -- (Anton 2026-12-13: a Done at the bottom of every sub-panel with nothing else finishing it)
+            if ok and not expert and tab ~= "simple" and tab ~= "playlist" and type(y_end) == "number" then
+                u:box(x, y_end + 10 * s, cw, 1 * s, 0, C.divider)
+                y_end = u:button(x, cw, y_end + 20 * s, "part:done", "Done", function() tab = "simple" end)
+            end
             if not ok then
                 mp.msg.error("the " .. tostring(tab) .. " part failed: " .. tostring(y_end))
                 for i = #u.events, before + 1, -1 do table.remove(u.events, i) end
