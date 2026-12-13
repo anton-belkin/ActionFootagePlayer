@@ -2297,6 +2297,18 @@ local function gestures_hold()
     return false
 end
 
+-- The panel's clicks and wheel, over whatever else has the mouse (forced bindings: the latest wins)
+local MOUSE_BINDINGS = { "click", "click-dbl", "wheel-up", "wheel-down", "wheel-right", "wheel-left" }
+local function bind_mouse()
+    for _, name in ipairs(MOUSE_BINDINGS) do mp.remove_key_binding(name) end
+    mp.add_forced_key_binding("MBTN_LEFT", "click", click, { complex = true })
+    mp.add_forced_key_binding("MBTN_LEFT_DBL", "click-dbl", function() end)
+    mp.add_forced_key_binding("WHEEL_UP", "wheel-up", wheel(-1), { complex = true })
+    mp.add_forced_key_binding("WHEEL_DOWN", "wheel-down", wheel(1), { complex = true })
+    mp.add_forced_key_binding("WHEEL_RIGHT", "wheel-right", wheel(-2), { complex = true })
+    mp.add_forced_key_binding("WHEEL_LEFT", "wheel-left", wheel(2), { complex = true })
+end
+
 local function capture(on)
     if on == captured then return end
     captured = on
@@ -2312,14 +2324,9 @@ local function capture(on)
                 mp.set_property_native("window-dragging", false)
             end
         end
-        mp.add_forced_key_binding("MBTN_LEFT", "click", click, { complex = true })
-        mp.add_forced_key_binding("MBTN_LEFT_DBL", "click-dbl", function() end)
-        mp.add_forced_key_binding("WHEEL_UP", "wheel-up", wheel(-1), { complex = true })
-        mp.add_forced_key_binding("WHEEL_DOWN", "wheel-down", wheel(1), { complex = true })
-        mp.add_forced_key_binding("WHEEL_RIGHT", "wheel-right", wheel(-2), { complex = true })
-        mp.add_forced_key_binding("WHEEL_LEFT", "wheel-left", wheel(2), { complex = true })
+        bind_mouse()
     else
-        for _, name in ipairs({ "click", "click-dbl", "wheel-up", "wheel-down", "wheel-right", "wheel-left" }) do mp.remove_key_binding(name) end
+        for _, name in ipairs(MOUSE_BINDINGS) do mp.remove_key_binding(name) end
         -- Given back as it was, unless the framing's or the 360 view's gestures hold it (they give it back as they go)
         local before = mp.get_property_native("user-data/afp/window_dragging")
         if before ~= nil and not gestures_hold() then mp.set_property_native("window-dragging", before) end
@@ -2335,6 +2342,16 @@ local function capture(on)
     end
 end
 simple_closed = function() capture(false) end
+
+-- The framing's or the 360 view's gestures taken (gestures.lua says so after binding the mouse's buttons and wheel):
+-- with the mouse over the panel, its own bound again over theirs, and its trackpad's messages on again (Anton
+-- 2026-12-13: right after framing was turned on the panel took no click and no scroll until the mouse had been over
+-- the video once, as their bindings, taken later, came first and did nothing beside the video)
+mp.observe_property("user-data/afp/gestures", "native", function()
+    if not captured then return end
+    bind_mouse()
+    if precise then mp.set_property_native("macos-gesture-messages", true) end
+end)
 
 -- The keys in a list open: Up and Down move along its rows (past the greyed ones), Enter picks the one they're on
 local LIST_KEYS = { { "UP", "popover-up" }, { "DOWN", "popover-down" }, { "ENTER", "popover-enter" }, { "KP_ENTER", "popover-kp-enter" } }

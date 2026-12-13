@@ -101,5 +101,33 @@ props["user-data/afp/panel_scroll"] = false
 g3.set_away(true)
 expect("beside the video with no panel scrolling: off", props["macos-gesture-messages"], false)
 g3:set(false)
+
+-- Framing turned on from the side panel (the mouse over it, the panel scrolling by the messages): the messages left on
+-- for it, and the gestures said only once their bindings are in, so the panel binds its own over them (Anton
+-- 2026-12-13: the panel took no click or scroll right after framing was turned on)
+do
+    local order = {}
+    mp.add_forced_key_binding = function(_, name) order[#order + 1] = "bind " .. name end
+    mp.set_property_native = function(k, v)
+        if k == "user-data/afp/gestures" then order[#order + 1] = "said" end
+        props[k] = v; return true
+    end
+    props["mouse-pos"] = { x = 1200, y = 300, hover = true }
+    props["osd-dimensions"] = { w = 1280, h = 720 }
+    props["video-margin-ratio-right"] = 0.3
+    props["user-data/afp/panel_scroll"] = true
+    props["macos-gesture-messages"] = true
+    local gc = gestures.new({ prefix = "crop2", pan = function() end, zoom = function() end, roll = function() end,
+                              reset = function() end, move = function() end })
+    gc:set(true)
+    expect("from the panel: away", gc.away, true)
+    expect("from the panel: the messages left on for its scroll", props["macos-gesture-messages"], true)
+    expect("said after the bindings", order[#order], "said")
+    expect("…bound first", order[1] ~= nil and order[1]:find("^bind ") ~= nil, true)
+    gc:set(false)
+    expect("off with the mouse over the panel: still on for its scroll", props["macos-gesture-messages"], true)
+    props["user-data/afp/panel_scroll"] = false
+    props["video-margin-ratio-right"] = nil
+end
 print(("gestures_test: %d checks, %d failed"):format(checks, failures))
 os.exit(failures == 0 and 0 or 1)
