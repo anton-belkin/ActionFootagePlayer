@@ -512,5 +512,12 @@ Only what the player already does, put in new places, with the prototype's Engli
 
    ![360°: Home's block, Advanced 360° with the mouse's part folded and opened, before and after](../img/simple-panel/redesign11-360-before-after.jpg)
 
+   - **The flat video's Frame shows as it's picked** (Anton: "the Frame works strangely, it doesn't take effect right
+     away"). The 360 view outlined the frame only while a take recorded or the recording played, so 16:9, 9:16 or 1:1
+     picked before Record changed nothing on screen. The panel now says what it shows (`user-data/afp/panel_view`),
+     and the view outlines the frame while that is Advanced 360° or the expert settings' 360° tab, paused too.
+
+   ![The frame picked in Advanced 360°, before and after](../img/simple-panel/redesign12-frame-before-after.jpg)
+
 Not in the player, left out until Anton decides (2026-12-11): the clip's comment; choosing the gyro or the picture
 for a clip that has both. 360° clips keep the 360 view part as before.

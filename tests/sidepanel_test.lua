@@ -914,6 +914,7 @@ do
     click("simple:reframe")
     redraw()
     expect("360: Advanced 360° settings, its title", drawn("Advanced 360°"), true)
+    expect("360: the panel says it shows Advanced 360° (the view outlines the frame chosen there)", props["user-data/afp/panel_view"], "reframe")
     expect("360: Advanced holds the projection (Follows: the block, open above)",
            find("simple:follows:4") ~= nil and find("adv:follows:4") == nil and find("adv:p360:2:2") ~= nil, true)
     -- What the mouse does on the view, folded at first (Anton 2026-12-13): no sliders until it's opened

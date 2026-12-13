@@ -328,6 +328,8 @@ end
 -- the area already has its shape or is narrower. The FOV spans a 16:9 picture's width at the area's height (view.lua),
 -- and a flat export is that picture's middle at its frame's shape (reframe.rs): its height is the area's
 local FRAME_ASPECT = { ["16:9"] = 16 / 9, ["9:16"] = 9 / 16, ["1:1"] = 1 }
+-- The side panel's views where the frame is chosen (user-data/afp/panel_view)
+local FRAME_VIEWS = { reframe = true, view360 = true }
 local function frame_outline(a, frame)
     local aspect = FRAME_ASPECT[frame]
     if not a or not aspect then return nil end
@@ -343,7 +345,11 @@ function draw_rec()
     if not rec_overlay then return end
     local a = area()
     local taking = rec:taking()
-    local framed = active and (taking or rec_playing) and a and frame_outline(a, rec.frame) or nil
+    -- (and while the side panel shows where the frame is chosen: Advanced 360°, or the expert settings' 360° tab, so
+    -- a frame picked shows at once, paused too; Anton 2026-12-13: "the Frame doesn't take effect right away", as it
+    -- was drawn only once a take recorded)
+    local choosing = FRAME_VIEWS[mp.get_property_native("user-data/afp/panel_view") or ""]
+    local framed = active and (taking or rec_playing or choosing) and a and frame_outline(a, rec.frame) or nil
     if not a or not active or not (taking or framed) then
         if rec_shown then rec_overlay:remove(); rec_shown = nil end
         return
@@ -825,6 +831,8 @@ mp.register_event("playback-restart", function()
     if keep_open_back and mp.get_property_native("eof-reached") ~= true then give_keep_open_back() end
 end)
 mp.observe_property("osd-dimensions", "native", function() draw_rec() end)
+-- The side panel showing where the frame is chosen, or not: its outline drawn or taken away
+mp.observe_property("user-data/afp/panel_view", "native", function() draw_rec() end)
 
 local function toggle_take()
     if type(mp.get_property_native("user-data/afp/photo")) == "table" then return end

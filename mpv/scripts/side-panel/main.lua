@@ -2143,6 +2143,7 @@ end
 
 -- The right-click menu's Show panel ticked as the panel is (further down)
 local menu_tick, menu_shown = nil, nil
+local panel_view = nil
 local function render()
     if menu_tick and shown ~= menu_shown then menu_shown = shown; menu_tick() end
     local d = mp.get_property_native("osd-dimensions")
@@ -2160,6 +2161,13 @@ local function render()
     notify.set_panel_open(shown and open)
     hints.update()
     trace.tab(shown and (is_open() and tab or "closed") or "hidden")
+    -- What the panel shows, said for the others ("reframe": Advanced 360°, where a flat video's frame is chosen, so
+    -- the 360 view outlines the frame; "home", a part's name; "" closed)
+    local view = (shown and is_open()) and (tab == "simple" and simple.top() or tab) or ""
+    if view ~= panel_view then
+        panel_view = view
+        mp.set_property_native("user-data/afp/panel_view", view)
+    end
 end
 
 local function hit_at(x, y)
