@@ -572,6 +572,8 @@ end
 if gestures then
     input = gestures.new({
         prefix = "view360", pan = pan, zoom = zoom, roll = roll, reset = reset,
+        -- Beside the video (the side panel scrolls by the trackpad's messages): the VO stops turning the view by them
+        away = function() apply_soon() end,
         width = function() local a = area(); return a and a.w end,
     })
 end

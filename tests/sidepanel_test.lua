@@ -50,7 +50,19 @@ function mp.add_periodic_timer()
     local on = true
     return { kill = function() on = false end, resume = function() on = true end, is_enabled = function() return on end }
 end
-function mp.add_timeout() return { kill = function() end } end
+-- (kept, run only where a test asks: run_timeouts)
+local timeouts = {}
+function mp.add_timeout(_, fn)
+    local tm = { fn = fn }
+    tm.kill = function() tm.dead = true end
+    timeouts[#timeouts + 1] = tm
+    return tm
+end
+local function run_timeouts()
+    local list = timeouts
+    timeouts = {}
+    for _, tm in ipairs(list) do if not tm.dead and tm.fn then tm.fn() end end
+end
 function mp.get_time() return now end
 function mp.command(c) table.insert(ran, c) end
 function mp.commandv(...) table.insert(ran, table.concat({ ... }, " ")) end
@@ -199,6 +211,51 @@ do
     move(100, 310)
     expect("dragging: framing off over the panel, given back as the mouse leaves", props["window-dragging"], true)
     props["window-dragging"] = nil
+end
+-- A trackpad over the panel: its own scroll, pixel by pixel (the app's mpv sends it as `gesture scroll` messages
+-- while the panel has them on), the momentum too; given back as the mouse leaves
+do
+    -- (a short window: the panel scrolls)
+    mp.set_property_native("osd-dimensions", { w = 1280, h = 420 })
+    messages.tab("output")
+    -- (a row of the part, scrolled with it: one of its own places well under the header, not the rail's, the bar's or
+    -- the scroll bar's)
+    local rid
+    for _, hh in ipairs(panel.hits) do
+        if type(hh.id) == "string" and not hh.id:find("^rail:") and not hh.id:find("^bar:") and hh.id ~= "scrollbar"
+           and hh.y0 > 120 and hh.y1 < 300 then rid = hh.id; break end
+    end
+    local h0 = find(rid)
+    move(h0.x0 + 5, h0.y0 + 5)
+    expect("trackpad: the precise messages on over the panel", props["macos-gesture-messages"] == true and props["user-data/afp/panel_scroll"] == true, true)
+    local function top() local x = find(rid); return x and x.y0 end
+    run_timeouts()
+    local y0 = top()
+    messages.gesture("scroll", "0.0000", "-7.5000", "changed", "1.0", "1")
+    run_timeouts()
+    local y1 = top()
+    expect("trackpad: moved by the fingers' 7.5 points, not a wheel step", y0 and y1 and math.abs((y0 - y1) - 7.5) < 0.01, true)
+    messages.gesture("scroll", "0.0000", "-2.2500", "momentum", "1.1", "2")
+    run_timeouts()
+    expect("trackpad: the momentum goes on", math.abs((y1 - top()) - 2.25) < 0.01, true)
+    messages.gesture("scroll", "0.0000", "9.7500", "changed", "1.2", "3")
+    run_timeouts()
+    expect("trackpad: back up", math.abs(top() - y0) < 0.01, true)
+    move(100, 310)
+    expect("trackpad: off over the video", props["macos-gesture-messages"] == false and props["user-data/afp/panel_scroll"] == false, true)
+    messages.gesture("scroll", "0.0000", "-20", "changed", "1.3", "4")
+    run_timeouts()
+    expect("trackpad: the panel's no longer", math.abs(top() - y0) < 0.01, true)
+    -- Framing takes the gestures over the video: left on as the mouse goes back there
+    props["user-data/afp/gestures"] = { crop = true }
+    move(h0.x0 + 5, h0.y0 + 5)
+    move(100, 310)
+    expect("trackpad: framing's, on over the video", props["macos-gesture-messages"], true)
+    props["user-data/afp/gestures"] = { crop = false }
+    move(h0.x0 + 5, h0.y0 + 5)
+    move(100, 310)
+    mp.set_property_native("osd-dimensions", { w = 1280, h = 1800 })
+    messages.tab("output")
 end
 -- The wheel closes it
 click("export:more")
@@ -509,22 +566,29 @@ mp.set_property_native("user-data/gyroflow", { available = true, exporting = fal
 messages.tab("output")
 expect("no settings published: no rows", find("video-size") == nil and find("video-encode:quality") == nil, true)
 expect("…the export button still", find("export") ~= nil, true)
--- Save frame, not framing: the photo block anyway
-mp.set_property_native("user-data/gyroflow", gyro({ crop = { active = false } }))
-messages.tab("crop")
-expect("Save frame: the photo button without framing", find("crop-photo") ~= nil, true)
-click("crop-photo")
-expect("…saves a photo as Alt+s does", last_ran(), "script-message-to gyroflow photo")
-expect("Save frame: the kind as buttons (three)", find("crop-live:live") ~= nil and find("crop-live:motion") ~= nil, true)
-expect("Save frame: the photo's size", find("photo-size") ~= nil, true)
-expect("Save frame: no encoding for a photo", find("photo-encode:quality"), nil)
-click("photo-quality")
-click("photo-quality:quickest")
-expect("photo quality picked", last_ran(), "script-message-to gyroflow export-setting photo quality quickest")
--- Framing: the same, Enter on its button
+-- Framing on (its key): Save photo shows, the framing open in it, the photo's kind, compatibility and quality beside it;
+-- no part of its own (Anton 2026-12-13); off again: back to the part there was
+messages.tab("output")
 mp.set_property_native("user-data/gyroflow", gyro({ crop = { active = true, aspect = "original", flat = { zoom = 0 } } }))
-expect("framing: the photo button", find("crop-photo") ~= nil, true)
-expect("framing: the size", find("photo-size") ~= nil, true)
+mp.set_property_native("user-data/gyroflow/crop", { active = true, aspect = "original", flat = { zoom = 0 } })
+expect("framing: Save photo shows", find("photo:save") ~= nil and find("photo:aspect1:2") ~= nil, true)
+expect("framing: its quality and kind there", find("photo:quality:1") ~= nil and find("photo:kind:2") ~= nil and find("photo:sys:2") ~= nil, true)
+expect("framing: no Save frame part", find("crop-photo") == nil and find("rail:crop") == nil, true)
+expect("framing, not stabilized: says the picture moves", drawn_any("Not stabilized: the picture itself moves"), true)
+mp.set_property_native("user-data/gyroflow", gyro({ crop = { active = false } }))
+mp.set_property_native("user-data/gyroflow/crop", { active = false })
+expect("framing off: back to the part there was", find("photo:save") == nil and find("export") ~= nil, true)
+-- Started from Save photo itself (Frame the photo): Save photo stays, as it does once framing ends
+messages.simple("view", "home/photo")
+mp.set_property_native("user-data/afp/gestures", nil)
+mp.set_property_native("user-data/gyroflow/crop", { active = true, aspect = "original", flat = { zoom = 0 } })
+mp.set_property_native("user-data/gyroflow", gyro({ crop = { active = true, aspect = "original", flat = { zoom = 0 } } }))
+expect("framing from Save photo: still there, back goes home", find("photo:aspect1:2") ~= nil and find("simple:back") ~= nil, true)
+mp.set_property_native("user-data/gyroflow/crop", { active = false })
+mp.set_property_native("user-data/gyroflow", gyro({ crop = { active = false } }))
+expect("…off: still in Save photo", find("photo:save") ~= nil and find("photo:aspect1:2") == nil, true)
+messages.simple("view", "home")
+messages.tab("output")
 -- Buttons for short lists, drop-downs for long ones: what fits a button decides too
 expect("rule: 3 short labels are buttons", ui.as_buttons({ { label = "Off" }, { label = "Light" }, { label = "Full" } }, 260, 1), true)
 expect("rule: 2 are buttons", ui.as_buttons({ { label = "Level" }, { label = "Free" } }, 260, 1), true)
@@ -906,7 +970,7 @@ do
     expect("balanced: its size and why", drawn("Original: the picture shows about 1510 of the clip's 2160 lines after the stabilization's crop"), true)
     expect("balanced: no card", find("photo:radius:2"), nil)
     with({ export_settings = quality("highest") })
-    expect("highest: what it does", drawn("cleaned up from 7 frames on each side: least noise"), true)
+    expect("highest: what it does", drawn("denoised from 7 frames on each side: least noise"), true)
     -- Compatibility: Apple · Android, Windows · Most devices, for a still too
     with({ live_photo = "no", photo_system = "apple" })
     expect("compatibility: for a still too", find("photo:sys:2") ~= nil and find("photo:sys:3") ~= nil, true)

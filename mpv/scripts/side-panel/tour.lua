@@ -42,7 +42,7 @@ M.STEPS = {
     { title = "Straight, and now you see the grain",
       text = "The lines are straight again, and there's grain all over the water.",
       act = "Press Denoise.", hl = "row:dn", wait = function(f) return f.on.dn end },
-    { title = "Clean",
+    { title = "Denoised",
       text = "The grain is gone and the reef keeps its detail.",
       act = "Grain left on open water? Switch on Strong here.", hl = "row:dn", open = "dn" },
     { title = "The lights",

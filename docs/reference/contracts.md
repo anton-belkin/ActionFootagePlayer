@@ -456,11 +456,11 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | gyroflow | `assign-lens` | `mpv/scripts/gyroflow/measure.lua` | `tests/afp_motion_ipc.py` |
 | gyroflow | `cancel-export` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleout.lua`, `tests/sidepanel_test.lua` |
 | gyroflow | `chromatic` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleview.lua` |
-| gyroflow | `crop` | `mpv/scripts/gyroflow/crop.lua` | `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleout.lua`, `mpv/scripts/side-panel/simpleview.lua` |
-| gyroflow | `crop-aspect` | `mpv/scripts/gyroflow/crop.lua` | `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleout.lua` |
+| gyroflow | `crop` | `mpv/scripts/gyroflow/crop.lua` | `mpv/scripts/side-panel/simpleout.lua`, `mpv/scripts/side-panel/simpleview.lua` |
+| gyroflow | `crop-aspect` | `mpv/scripts/gyroflow/crop.lua` | `mpv/scripts/side-panel/simpleout.lua` |
 | gyroflow | `crop-dump` | `mpv/scripts/gyroflow/crop.lua` | — |
-| gyroflow | `crop-reset` | `mpv/scripts/gyroflow/crop.lua` | `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleout.lua` |
-| gyroflow | `crop-set` | `mpv/scripts/gyroflow/crop.lua` | `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleout.lua` |
+| gyroflow | `crop-reset` | `mpv/scripts/gyroflow/crop.lua` | `mpv/scripts/side-panel/simpleout.lua` |
+| gyroflow | `crop-set` | `mpv/scripts/gyroflow/crop.lua` | `mpv/scripts/side-panel/simpleout.lua` |
 | gyroflow | `denoise-strong` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleview.lua` |
 | gyroflow | `edges` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleadv.lua` |
 | gyroflow | `export` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleout.lua`, `tests/exportkind_test.lua` and 1 more |
@@ -481,7 +481,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | gyroflow | `lens-try` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua`, `tests/lens_dialog_ipc.py` |
 | gyroflow | `lens-use` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua` |
 | gyroflow | `level` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleview.lua`, `tests/sidepanel_test.lua` |
-| gyroflow | `live-photo` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleout.lua` |
+| gyroflow | `live-photo` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/side-panel/simpleout.lua` |
 | gyroflow | `moment-picture` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/workspace/momentsave.lua` |
 | gyroflow | `notify-answer` | `mpv/scripts/side-panel/notify_client.lua` | — |
 | gyroflow | `orientation` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleadv.lua` |
@@ -510,6 +510,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | side_panel | `bar` | `mpv/scripts/side-panel/main.lua` | `mpv/scripts/agent/main.lua` |
 | side_panel | `dump` | `mpv/scripts/side-panel/main.lua` | `tests/afp_motion_ipc.py`, `tests/lens_dialog_ipc.py`, `tests/scrub_ipc.py` |
 | side_panel | `expert` | `mpv/scripts/side-panel/main.lua` | — |
+| side_panel | `gesture` | `mpv/scripts/side-panel/main.lua` | — |
 | side_panel | `leave` | `mpv/scripts/side-panel/unsaved.lua` | `mpv/scripts/footage-menu/main.lua` |
 | side_panel | `notify` | `mpv/scripts/side-panel/notify.lua` | `mpv/scripts/side-panel/notify_client.lua`, `mpv/scripts/side-panel/tour.lua` |
 | side_panel | `notify-answer` | `mpv/scripts/side-panel/trace.lua` | — |
@@ -579,7 +580,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | workspace | `view-revert` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/main.lua` |
 | workspace | `view-save` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 
-158 messages in 10 plugins. A message with no sender by name is sent by the panel's or menu's tables, a forwarding helper, or the Library's IPC with a computed name.
+159 messages in 10 plugins. A message with no sender by name is sent by the panel's or menu's tables, a forwarding helper, or the Library's IPC with a computed name.
 <!-- END GENERATED: script-messages -->
 ### user-data keys
 <!-- BEGIN GENERATED: user-data -->
@@ -595,6 +596,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | `afp/journal/ipc` | — | `mpv/scripts/workspace/journal.lua` |
 | `afp/journal/net` | `mpv/scripts/workspace/journal.lua` | `mpv/scripts/workspace/journal.lua` |
 | `afp/panel_captured` | `mpv/scripts/side-panel/main.lua` | `mpv/scripts/gyroflow/gestures.lua` |
+| `afp/panel_scroll` | `mpv/scripts/side-panel/main.lua` | `mpv/scripts/gyroflow/gestures.lua` |
 | `afp/photo` | `mpv/scripts/live-photo/main.lua` | `mpv/scripts/gyroflow/crop.lua`, `mpv/scripts/gyroflow/platform.lua`, `mpv/scripts/highlights/main.lua`, `mpv/scripts/live-photo/main.lua` and 7 more |
 | `afp/window_dragging` | `mpv/scripts/gyroflow/gestures.lua`, `mpv/scripts/side-panel/main.lua` | `mpv/scripts/gyroflow/gestures.lua`, `mpv/scripts/side-panel/main.lua` |
 | `agent` | `mpv/scripts/agent/main.lua` | `mpv/scripts/side-panel/main.lua` |
@@ -839,8 +841,8 @@ A key read with nothing listed as its writer is covered by a key above or below 
 | `denoise` | bool | export | `--denoise` | The temporal denoise on for the clip (Ctrl+p) |
 | `temporal_denoise` | full \| light \| off | export | `--denoise` | How much of it: this computer's, a recipe's, a quality preset's |
 | `denoise_strong` | bool | export | `--denoise-strong` |  |
-| `denoise_grain` | number 0–1 | export | `--grain` | How much grain the clean-up keeps (gyroflow.conf still_grain) |
-| `still_radius` | number 0–7 | export | `--radius` | A photo cleaned up from this many frames each side; absent: 5 where the denoise is on, else 0 |
+| `denoise_grain` | number 0–1 | export | `--grain` | How much grain the denoise keeps (gyroflow.conf still_grain) |
+| `still_radius` | number 0–7 | export | `--radius` | A photo denoised from this many frames each side; absent: 5 where the denoise is on, else 0 |
 | `translation` | bool | export | `--with-translation` | Ctrl+j's sideways jerks taken out, where they're computed for the clip (the export: on the GPU path) |
 | `curve` | string | export | `--curve` | The log curve (a registry curve, or none); absent: from the metadata |
 | `uw` | bool | export | `--uw-color` | The underwater colour on a clip with no curve |

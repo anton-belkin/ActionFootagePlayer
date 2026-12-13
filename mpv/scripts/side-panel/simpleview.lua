@@ -513,7 +513,7 @@ function M.new(env)
             end
             return (raw.g.view == "wide" and "Wide" or "Crop") .. " · " .. (LEVELS[raw.g.level] or "Medium")
         end,
-        dn = function(raw) return raw.g.denoise_strong and "Cleaned · strong" or "Cleaned" end,
+        dn = function(raw) return raw.g.denoise_strong and "Denoised · strong" or "Denoised" end,
         tele = function(raw, f)
             local shown = type(raw.t.shown) == "table" and raw.t.shown or {}
             local out = {}
@@ -629,12 +629,12 @@ function M.new(env)
                 y = u:caption(x, w, y, f.telemetry and "Nothing more to pick in this clip" or "None in this file")
             end
         elseif a == "dn" and f.is360 then
-            y = u:caption(x, w, y, "The clean still frame isn't made for 360° clips yet")
+            y = u:caption(x, w, y, "Denoise isn't made for 360° clips yet")
         elseif a == "dn" then
             if f.iso then
                 local m = math.floor(f.iso.at / 60)
                 y = u:caption(x, w, y, string.format("ISO reached %d at %d:%02d", f.iso.max, m, math.floor(f.iso.at - 60 * m))
-                    .. (f.iso_threshold and string.format(" · cleaned from %d (not measured yet)", f.iso_threshold) or ""))
+                    .. (f.iso_threshold and string.format(" · denoised from ISO %d (not measured yet)", f.iso_threshold) or ""))
             end
             y = u:switch(x, w, y, "simple:strong", "Strong", raw.g.denoise_strong == true, "script-message-to gyroflow denoise-strong toggle", nil, off)
         end

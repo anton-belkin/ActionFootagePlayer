@@ -89,11 +89,17 @@ function M.new(h)
     end
 
     -- The mouse beside the video or back over it: the trackpad's messages off there, on again here (only while these
-    -- gestures have them: on and not paused)
+    -- gestures have them: on and not paused). Over the side panel, which scrolls by them (user-data/afp/panel_scroll),
+    -- they're left on: the panel turns them off as the mouse leaves it. h.away(away): told (the 360 view stops its VO
+    -- turning the view by them)
     local function set_away(away)
         if away == g.away then return end
         g.away = away
-        if g.on and not g.paused and g.messages then mp.set_property_native("macos-gesture-messages", not away) end
+        if g.on and not g.paused and g.messages
+           and not (away and mp.get_property_native("user-data/afp/panel_scroll") == true) then
+            mp.set_property_native("macos-gesture-messages", not away)
+        end
+        if h.away then h.away(away) end
     end
     g.set_away = set_away
     check_away = function(pos)

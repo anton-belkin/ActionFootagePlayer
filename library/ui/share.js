@@ -15,7 +15,7 @@ const SHARE_DESTS = [
 // Both registry.json's (window.AFP_LISTS, put there by the app before the page's scripts): { key: [[value, label, note]] }
 // and the settings each kind has
 const EXPORT_CHOICES = Object.fromEntries(window.AFP_LISTS.export.settings.map((s) => [s.key, s.choices.map((c) => [c.value, c.label, c.note])]));
-const EXPORT_LABELS = { size: "Size", encode: "Encoding", quality: "Quality", denoise: "Temporal denoise", radius: "Cleaned up from",
+const EXPORT_LABELS = { size: "Size", encode: "Encoding", quality: "Quality", denoise: "Temporal denoise", radius: "Denoised from",
                         edges: "Edge fill", chromatic: "Colour fringes" };
 // Custom's parts (registry.json's custom: the size and encoder too): taken with Custom only (the quality's default,
 // "displayed"), so shown with it only; the renders' recipe leaves them out with another (renders.rs export_settings)

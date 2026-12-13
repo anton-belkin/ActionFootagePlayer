@@ -81,5 +81,25 @@ msg("magnify", "0.1", "changed", "1.3", "19")
 turn()
 expect("off: nothing", #moves, 2)
 
+
+-- Over the side panel, which scrolls by the trackpad's messages (user-data/afp/panel_scroll): left on as the mouse
+-- leaves the video (the panel turns them off as it leaves the panel); the 360 view told (its VO stops turning by them)
+mp.set_property_native = function(k, v) props[k] = v; return true end
+local told = {}
+local g3 = gestures.new({ prefix = "view360", pan = function() end, zoom = function() end, roll = function() end,
+                          reset = function() end, away = function(a) told[#told + 1] = a end })
+g3:set(true)
+expect("on over the video", props["macos-gesture-messages"], true)
+props["user-data/afp/panel_scroll"] = true
+g3.set_away(true)
+expect("over the panel that scrolls by them: left on", props["macos-gesture-messages"], true)
+expect("the 360 view told it's away", told[#told], true)
+g3.set_away(false)
+expect("back over the video: on", props["macos-gesture-messages"], true)
+expect("…told", told[#told], false)
+props["user-data/afp/panel_scroll"] = false
+g3.set_away(true)
+expect("beside the video with no panel scrolling: off", props["macos-gesture-messages"], false)
+g3:set(false)
 print(("gestures_test: %d checks, %d failed"):format(checks, failures))
 os.exit(failures == 0 and 0 or 1)

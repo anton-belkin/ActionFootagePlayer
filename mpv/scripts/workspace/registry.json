@@ -12,7 +12,7 @@
     { "id": "uw", "name": "Underwater colour", "log": false, "hdr": "shaders/underwater_hlg.glsl" }
   ],
 
-  "export_about": "An export's settings (docs/export-settings.md), the player's (exportsettings.lua) and the Library's Share (share.js, renders.rs's recipe). Each setting's choices in order, the first its default: the defaults are what was exported before these settings existed, so a recipe keeps only the others and its hash stays. kinds: the settings each kind of file has. flag: gyroflow-export's option for it (quality is a preset of several). photo_radius_max: the radius a photo is cleaned up from at its best (vs-gyroflow still.rs MAX_RADIUS).",
+  "export_about": "An export's settings (docs/export-settings.md), the player's (exportsettings.lua) and the Library's Share (share.js, renders.rs's recipe). Each setting's choices in order, the first its default: the defaults are what was exported before these settings existed, so a recipe keeps only the others and its hash stays. kinds: the settings each kind of file has. flag: gyroflow-export's option for it (quality is a preset of several). photo_radius_max: the radius a photo is denoised from at its best (vs-gyroflow still.rs MAX_RADIUS).",
   "export": {
     "settings": [
       { "key": "size", "flag": "--resolution", "custom": true, "choices": [
@@ -26,8 +26,8 @@
       { "key": "quality", "default": "balanced", "choices": [
         { "value": "displayed", "label": "Custom", "note": "Starts as this computer plays it (Performance & Quality's temporal denoise and edges); each part can be set below" },
         { "value": "quickest", "label": "Quickest", "note": "The clip's own size, each at its lightest: no temporal denoise, the frame's edge spread out, fringes left, bilinear, the encoder's real-time mode" },
-        { "value": "balanced", "label": "Balanced", "note": "The smallest size that keeps all the picture shows, each at its best but the encoder's real-time mode; photos cleaned up from 7 frames each side" },
-        { "value": "highest", "label": "Highest", "note": "The clip's own size, each at its best: the full temporal denoise, the trail at the edges, Lanczos, the encoder's quality mode; photos cleaned up from 7 frames each side" } ] },
+        { "value": "balanced", "label": "Balanced", "note": "The smallest size that keeps all the picture shows, each at its best but the encoder's real-time mode; photos denoised from 7 frames each side" },
+        { "value": "highest", "label": "Highest", "note": "The clip's own size, each at its best: the full temporal denoise, the trail at the edges, Lanczos, the encoder's quality mode; photos denoised from 7 frames each side" } ] },
       { "key": "denoise", "custom": true, "choices": [
         { "value": "displayed", "label": "As it plays", "note": "this computer's temporal denoise" },
         { "value": "off", "label": "Off", "note": "no temporal denoise" },
@@ -36,8 +36,8 @@
       { "key": "radius", "custom": true, "choices": [
         { "value": "displayed", "label": "As on screen", "note": "the frame as it's shown" },
         { "value": "0", "label": "Off", "note": "the frame alone" },
-        { "value": "3", "label": "3 each side", "note": "cleaned up from 3 frames on each side" },
-        { "value": "7", "label": "7 each side", "note": "cleaned up from 7 frames on each side" } ] },
+        { "value": "3", "label": "3 each side", "note": "denoised from 3 frames on each side" },
+        { "value": "7", "label": "7 each side", "note": "denoised from 7 frames on each side" } ] },
       { "key": "edges", "custom": true, "choices": [
         { "value": "displayed", "label": "As it plays", "note": "this computer's edge fill" },
         { "value": "sphere", "label": "Trail", "note": "what the camera saw there before" },
@@ -123,9 +123,9 @@
     { "key": "denoise", "kind": "bool", "export": true, "cli": ["--denoise"], "example": true, "about": "The temporal denoise on for the clip (Ctrl+p)" },
     { "key": "temporal_denoise", "kind": "enum", "values": ["full", "light", "off"], "export": true, "cli": ["--denoise"], "example": "light", "about": "How much of it: this computer's, a recipe's, a quality preset's" },
     { "key": "denoise_strong", "kind": "bool", "export": true, "cli": ["--denoise-strong"], "example": true },
-    { "key": "denoise_grain", "kind": "number", "min": 0, "max": 1, "export": true, "cli": ["--grain"], "example": 0.5, "about": "How much grain the clean-up keeps (gyroflow.conf still_grain)" },
+    { "key": "denoise_grain", "kind": "number", "min": 0, "max": 1, "export": true, "cli": ["--grain"], "example": 0.5, "about": "How much grain the denoise keeps (gyroflow.conf still_grain)" },
     { "key": "still_radius", "kind": "number", "min": 0, "max": 7, "export": true, "cli": ["--radius"], "example": 7,
-      "about": "A photo cleaned up from this many frames each side; absent: 5 where the denoise is on, else 0" },
+      "about": "A photo denoised from this many frames each side; absent: 5 where the denoise is on, else 0" },
     { "key": "translation", "kind": "bool", "export": true, "cli": ["--with-translation"], "example": true,
       "about": "Ctrl+j's sideways jerks taken out, where they're computed for the clip (the export: on the GPU path)" },
     { "key": "curve", "kind": "string", "export": true, "cli": ["--curve"], "example": "dlogm", "about": "The log curve (a registry curve, or none); absent: from the metadata" },
