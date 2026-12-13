@@ -500,5 +500,17 @@ Only what the player already does, put in new places, with the prototype's Engli
 
    ![Done at the end of Advanced stabilization, Custom quality and Save photo's Custom, before and after](../img/simple-panel/redesign10-done.jpg)
 
+   - **360°, less text and the mouse's part folded** (Anton: "too much text in the 360 panel; what the mouse does is
+     shown as sliders: make that part collapsible, folded by default, with the keys listed inside"). Home's block:
+     Follows and one short line (Look ahead again left it: a double click does it, and it's in the mouse's part).
+     Advanced 360°: the follow modes this clip can't have on one line, each reason's first clause; the projection's
+     note one line; **Mouse, trackpad and keys**, folded at first (open or folded kept while the player runs, as Input
+     data is; its header shows the field of view and a tilted horizon): drag/two fingers look around, wheel/pinch
+     zoom, Alt+drag/turning two fingers the horizon, double click looks ahead, the view's keys as bound (Alt+p, Alt+h,
+     Alt+r, Alt+v), then the Field of view and Horizon sliders and Look ahead again. Record a flat video and its card
+     as before, its texts shorter; Export… on Home said in one line.
+
+   ![360°: Home's block, Advanced 360° with the mouse's part folded and opened, before and after](../img/simple-panel/redesign11-360-before-after.jpg)
+
 Not in the player, left out until Anton decides (2026-12-11): the clip's comment; choosing the gyro or the picture
 for a clip that has both. 360° clips keep the 360 view part as before.

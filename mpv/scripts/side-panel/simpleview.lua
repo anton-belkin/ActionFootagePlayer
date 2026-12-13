@@ -44,10 +44,10 @@ for a, adv in pairs(ADVANCED) do M.TITLES["adv:" .. a] = adv[1] end
 -- of view, the horizon, the head's recording (the flat video)
 M.TITLES.reframe = "Advanced 360° settings"
 -- What a 360° view follows (view360's heading modes), as the prototype says them
-local FOLLOWS = { { "travel", "Way", "Along the way you move: the GPS course, the camera's turns tied to it. Standing, the way it went is held" },
-                  { "camera", "Camera", "Where the camera points, smoothed over a few seconds" },
-                  { "north", "North", "True north, from the GPS track" },
-                  { "world", "World", "Where the camera looked at the start, held in the real world: the gyro's drift taken out by GPS" } }
+local FOLLOWS = { { "travel", "Way", "The way you move (GPS)" },
+                  { "camera", "Camera", "Where the camera points, smoothed" },
+                  { "north", "North", "True north (GPS)" },
+                  { "world", "World", "Where the camera first looked, held by GPS" } }
 local PROJ360 = { { "auto", "Auto" }, { "rectilinear", "Rectilinear" }, { "stereographic", "Stereographic" }, { "planet", "Little planet" } }
 
 function M.new(env)
@@ -554,20 +554,20 @@ function M.new(env)
                 if vv.heading == h[1] then at = i end
             end
             y = u:segmented(x, w, y, "simple:follows", opts, at, off or not f.stamped or locked)
-            local note = "Only your head turns: this clip has no motion data in its frames"
+            local note = "Only your head turns: no motion data in this clip"
             if f.stamped then
                 for _, h in ipairs(FOLLOWS) do if h[1] == vv.heading then note = h[3] end end
                 -- The world held by GPS only where there's some: else the gyro's drift turns it slowly
                 local wm = modes and type(modes.world) == "table" and modes.world or {}
                 if vv.heading == "world" and not wm.held_by then
-                    note = "Where the camera looked at the start: it turns slowly with the gyro's drift (no GPS to hold it)"
+                    note = "Where the camera first looked; drifts slowly (no GPS)"
                 end
                 if locked then note = (r.taking and "Recording" or "Playing the recording") .. ": it keeps what it follows" end
                 local m = modes and modes[vv.heading]
                 if type(m) == "table" and m.available ~= true and m.why then note = tostring(m.why) end
             end
+            -- (Look ahead again, as a double click does: with the mouse's part in Advanced 360°)
             y = u:caption(x, w, y, note)
-            y = link(u, x, y - 4 * s, "simple:look-ahead", "Look ahead again", "script-message-to view360 view360-reset")
         elseif a == "lens" then
             -- The projection the lens is corrected into (Linear, the fisheyes; over a Gyroflow project its own first)
             if env.lens_rows and raw.g.available == true then
@@ -838,7 +838,7 @@ function M.new(env)
         return require('simpleadv').draw(u, x, w, y, what, {
             state = env.state, facts = f, go = function(view) v.go(view) end, tick = env.tick,
             look_title = env.look_title or function(_, l) return l end,
-            subtitles = env.subtitles or function(_, _, _, _, yy) return yy end })
+            subtitles = env.subtitles or function(_, _, _, _, yy) return yy end, key = env.key })
     end
     -- Done at the end of a view with nothing else that ends it (Anton 2026-12-13: "a Done button at the bottom of
     -- every sub-panel that has no button finishing it yet"): back where it was opened from, as ‹ does

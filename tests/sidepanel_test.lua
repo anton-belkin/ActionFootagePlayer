@@ -910,14 +910,27 @@ do
     click("simple:follows:4")
     expect("360: follows the world", last_ran(), "script-message-to view360 view360-heading world")
     expect("360: Home's row lean: no projection or field of view", find("simple:p360:1:2") == nil and find("simple:fov") == nil, true)
-    click("simple:look-ahead")
-    expect("360: Look ahead again", last_ran(), "script-message-to view360 view360-reset")
+    expect("360: Home's row: no Look ahead again (a double click; in Advanced's mouse part)", find("simple:look-ahead"), nil)
     click("simple:reframe")
     redraw()
     expect("360: Advanced 360° settings, its title", drawn("Advanced 360°"), true)
-    expect("360: Advanced holds the projection, FOV, horizon (Follows: the block, open above)",
-           find("simple:follows:4") ~= nil and find("adv:follows:4") == nil and find("adv:p360:2:2") ~= nil and find("adv:fov") ~= nil and find("adv:roll") ~= nil, true)
-    expect("360: Advanced, Camera's said once (the block's)", drawn("Along the camera: where it points"), false)
+    expect("360: Advanced holds the projection (Follows: the block, open above)",
+           find("simple:follows:4") ~= nil and find("adv:follows:4") == nil and find("adv:p360:2:2") ~= nil, true)
+    -- What the mouse does on the view, folded at first (Anton 2026-12-13): no sliders until it's opened
+    expect("360: the mouse's part folded: no sliders", find("adv:look") ~= nil and find("adv:fov") == nil and find("adv:roll") == nil, true)
+    click("adv:look")
+    redraw()
+    expect("360: opened: field of view, horizon, look ahead", find("adv:fov") ~= nil and find("adv:roll") ~= nil and find("adv:look-ahead") ~= nil, true)
+    expect("360: opened: the gestures and keys", drawn("Alt+drag · turn two fingers") and drawn("next projection"), true)
+    click("adv:look-ahead")
+    expect("360: Look ahead again", last_ran(), "script-message-to view360 view360-reset")
+    click("adv:look")
+    redraw()
+    expect("360: folded again", find("adv:fov"), nil)
+    expect("360: Advanced, Camera's said once (the block's)", (function()
+        local n = 0
+        for _, e in ipairs(panel.events) do if e:find("Where the camera points, smoothed", 1, true) then n = n + 1 end end
+        return n end)(), 1)
     expect("360: Advanced, why the way is greyed", drawn("Way: no GPS in this clip"), true)
     click("adv:p360:2:2")
     expect("360: Little planet", last_ran(), "script-message-to view360 view360-projection planet")

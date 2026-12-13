@@ -33,7 +33,8 @@
 --                                   look without a window)
 --   welcome [show|hide]             the welcome card shown or hidden now (welcome.lua)
 --   simple view home|clip           Simple's views, for the rigs: Home or This clip; simple row <aspect>|none: a
---                                   block opened; simple input open|closed: Input data
+--                                   block opened; simple input open|closed: Input data; simple look open|closed:
+--                                   Advanced 360°'s mouse, trackpad and keys
 
 local mp = require 'mp'
 -- The responsiveness journal (workspace/journal.lua, docs/design/responsiveness-journal.md): this plugin's keys, subprocesses,
@@ -1818,6 +1819,8 @@ function motion.tick(dur)
 end
 local simple = require('simpleview').new({
     state = state,
+    -- The key a command is bound to ("Alt+p"), for the lists of keys
+    key = function(cmd) return keys[cmd] end,
     close = function() shown = false; before_welcome = nil; simple_closed() end,
     open_lens = function() lensdlg.open(); set_popover(lensdlg.ID) end,
     choose = function(name) tab, open = name, true end,
@@ -2538,7 +2541,8 @@ mp.register_script_message("simple", function(what, arg)
     -- (view a/b: b opened over a, as photo/photo-quality)
     if what == "view" then simple.home(); for name in (arg or ""):gmatch("[^/]+") do if name ~= "home" then simple.go(name) end end
     elseif what == "row" then simple.open_row = arg ~= "none" and arg or nil
-    elseif what == "input" then simple.input_open = arg == "open" end
+    elseif what == "input" then simple.input_open = arg == "open"
+    elseif what == "look" then require('simpleadv').set_look(arg == "open") end
     update()
 end)
 
