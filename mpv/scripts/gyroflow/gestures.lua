@@ -127,11 +127,46 @@ function M.new(h)
         end
     end
 
+    -- h.move (crop mode): the trackpad's gestures gathered and applied as one change once the messages waiting are
+    -- handled, as the 360 view does (../view360/main.lua apply_soon). Each is a new camera for the warp, and setting
+    -- glsl-shader-opts waits for the VO, up to a refresh; a trackpad sends its scroll, pinch and rotation faster than
+    -- that (a pinch's magnify and rotate interleaved), so one change each fell further and further behind the fingers.
+    -- The mouse's drag needs none of it: mpv hands a script the mouse's position once per turn of its loop
+    local pend, soon = nil, false
+    local function apply(m)
+        if h.move then return h.move(m) end
+        if m.dx ~= 0 or m.dy ~= 0 then pan(m.dx, m.dy, m.x, m.y) end
+        if m.zoom ~= 1 then h.zoom(m.zoom) end
+        if m.roll ~= 0 then h.roll(m.roll) end
+    end
+    local function flush()
+        soon = false
+        local m = pend
+        pend = nil
+        if not m then return end
+        if m.seq then g.input_seq = m.seq end
+        if acting() then apply(m) end
+    end
+    local function gather(seq, f)
+        local m = pend or { dx = 0, dy = 0, zoom = 1, roll = 0 }
+        f(m)
+        if not h.move then
+            -- (as each comes: the 360 view gathers its own, apply_soon)
+            return apply(m)
+        end
+        m.seq = seq or m.seq
+        pend = m
+        if not soon then soon = true; mp.add_timeout(0, flush) end
+    end
+    g.gathered = function() return pend end
+
     mp.register_script_message("gesture", function(kind, a, b, c, d, e)
         -- After the phase, the app's mpv sends the event's time and the message's number: the view shows the
         -- gestures up to it once it's applied (--macos-latency-log; the VO turns the view by the ones after it,
         -- tools/mpv-patches/0012). Every message counts, taken or not
-        g.input_seq = tonumber(kind == "scroll" and e or d) or g.input_seq
+        local seq = tonumber(kind == "scroll" and e or d)
+        -- (gathered: the number goes with what's applied, below)
+        if pend then pend.seq = seq or pend.seq else g.input_seq = seq or g.input_seq end
         if not acting() then return end
         local t = tonumber(kind == "scroll" and d or c)
         if kind == "scroll" then
@@ -141,19 +176,26 @@ function M.new(h)
             local dx, dy = tonumber(a) or 0, tonumber(b) or 0
             -- A mouse's wheel, in fine steps: up zooms in
             if phase == "none" then
-                if dy ~= 0 then h.zoom(M.WHEEL_ZOOM ^ (dy / M.SMOOTH_WHEEL_PT)) end
+                if dy ~= 0 then gather(seq, function(m) m.zoom = m.zoom * M.WHEEL_ZOOM ^ (dy / M.SMOOTH_WHEEL_PT) end) end
                 return
             end
             local s = mp.get_property_number("display-hidpi-scale") or 1
-            local pos = mp.get_property_native("mouse-pos") or {}
-            pan(dx * s, dy * s, pos.x and pos.x + dx * s, pos.y and pos.y + dy * s)
+            gather(seq, function(m)
+                -- (where the mouse is when the scroll began: the point taken from there by all of it)
+                if m.dx == 0 and m.dy == 0 then
+                    local pos = mp.get_property_native("mouse-pos") or {}
+                    m.x0, m.y0 = pos.x, pos.y
+                end
+                m.dx, m.dy = m.dx + dx * s, m.dy + dy * s
+                m.x, m.y = m.x0 and m.x0 + m.dx, m.y0 and m.y0 + m.dy
+            end)
         elseif kind == "magnify" then
             g.input_time = t
-            h.zoom(1 + (tonumber(a) or 0))
+            gather(seq, function(m) m.zoom = m.zoom * (1 + (tonumber(a) or 0)) end)
         elseif kind == "rotate" then
             -- Counterclockwise as the fingers turn
             g.input_time = t
-            h.roll(tonumber(a) or 0)
+            gather(seq, function(m) m.roll = m.roll + (tonumber(a) or 0) end)
         end
     end)
 

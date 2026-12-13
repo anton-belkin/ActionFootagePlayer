@@ -78,16 +78,23 @@ function M.new(env)
         tick(FLY)
     end
     function v.go(name) start(v.top(), name, 1); v.stack[#v.stack + 1] = name; pick.opened(name) end
-    -- Save photo left: the frame over the video goes with it
-    local function leaving()
+    -- Save photo left: the frame over the video goes with it (not for its Custom quality, opened over it)
+    local function leaving(to)
         local c = st("gyroflow").crop
-        if v.top() == "photo" and type(c) == "table" and c.active then mp.commandv("script-message-to", "gyroflow", "crop", "no") end
+        if type(c) ~= "table" or not c.active then return end
+        local under = false
+        for _, name in ipairs(to or {}) do if name == "photo" then under = true end end
+        for _, name in ipairs(v.stack) do
+            if name == "photo" and not under then mp.commandv("script-message-to", "gyroflow", "crop", "no"); return end
+        end
     end
     function v.back()
-        pick.cancel(); leaving()
+        local rest = {}
+        for i = 1, #v.stack - 1 do rest[i] = v.stack[i] end
+        pick.cancel(); leaving(rest)
         if #v.stack > 1 then start(v.top(), v.stack[#v.stack - 1], -1); table.remove(v.stack) end
     end
-    function v.home() pick.cancel(); leaving(); start(v.top(), "home", -1); v.stack = { "home" } end
+    function v.home() pick.cancel(); leaving({ "home" }); start(v.top(), "home", -1); v.stack = { "home" } end
     -- An animation's share done (0..1, eased), or nil when none runs for what's drawn now
     local function share(dur)
         local a = v.anim
@@ -200,9 +207,18 @@ function M.new(env)
         local bw = ui.text_width(back, 13, s, true)
         u:text(px + 14 * s, cy, back, { size = 13, bold = true, color = u:hovered("simple:back") and C.text or LINK })
         u:hit(px + 8 * s, cy - 14 * s, bw + 14 * s, 28 * s, "simple:back", fn)
+        -- In the middle when it fits there; else at the right, after the back link ("‹ Export video  Custom" was
+        -- "C…"), cut a letter at a time only when even that's too narrow
         local room = pw - 2 * (bw + 24 * s)
-        while #title > 4 and ui.text_width(title, 13, s, true) > room do title = title:sub(1, -6) .. "…" end
-        u:text(px + pw / 2, cy, title, { size = 13, bold = true, align = 5 })
+        if ui.text_width(title, 13, s, true) <= room then
+            u:text(px + pw / 2, cy, title, { size = 13, bold = true, align = 5 })
+        else
+            room = pw - bw - 14 * s - 16 * s - 16 * s
+            while #title > 4 and ui.text_width(title, 13, s, true) > room do
+                title = title:gsub("…$", ""):gsub("[^\128-\191][\128-\191]*$", "") .. "…"
+            end
+            u:text(px + pw - 16 * s, cy, title, { size = 13, bold = true, align = 6 })
+        end
         local e = share(SLIDE)
         if e then ui.move(u.events, i0, #u.events, 0, 0, e) end
     end
@@ -847,8 +863,9 @@ function M.new(env)
         if top ~= "home" and top ~= "clip" then
             local f, raw = v.facts()
             if M.TITLES[top] and top:find("^in") then return pick.draw(u, x, w, y, top, f) end
-            if (top == "photo" or top == "export") and env.out then
+            if (top == "photo" or top == "export" or top == "photo-quality" or top == "export-quality") and env.out then
                 env.out.back = function() if #v.stack > 1 then table.remove(v.stack) end end
+                env.out.go = function(name) v.go(name) end
                 env.out.state = env.state
                 u.shared = nil
                 y = require('simpleout').draw(u, x, w, y, top, env.out)
