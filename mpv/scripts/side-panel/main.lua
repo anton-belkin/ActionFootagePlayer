@@ -1041,7 +1041,8 @@ end
 -- be had for this export (greyed, said under them)
 local SETTING_LABELS = { size = "Size", encode = "Encoding", quality = "Quality", denoise = "Temporal denoise",
                          radius = "Cleaned up from", edges = "Edge fill", chromatic = "Colour fringes" }
-local function settings_rows(u, x, w, y, g, kind, why)
+-- xk: the kind of export (360's: denoise, edges and chromatic aberration greyed out, saying why)
+local function settings_rows(u, x, w, y, g, kind, xk)
     local es = type(g) == "table" and g.export_settings
     if type(es) ~= "table" or type(es.choices) ~= "table" then return y end
     local now = type(es[kind]) == "table" and es[kind] or {}
@@ -1059,9 +1060,11 @@ local function settings_rows(u, x, w, y, g, kind, why)
             rows[#rows + 1] = { kind = c[1], label = c[2], cmd = "script-message-to gyroflow export-setting " .. kind .. " " .. k .. " " .. c[1] }
             if k == "quality" and c[1] == now[k] then note = c[3] end
         end
+        local why = exportkind.part_unavailable(xk, k)
+        if why then note = "Denoise, edge fill, chromatic aberration: " .. why end
         y = u:select_row(x, w, y, kind .. "-" .. k, SETTING_LABELS[k], rows, now[k], { disabled = why ~= nil })
     end
-    return u:caption(x, w, y, why or note or "")
+    return u:caption(x, w, y, note or "")
 end
 
 local function output_part(u, x, w, y)
@@ -1129,8 +1132,8 @@ local function output_part(u, x, w, y)
                 r.cmd = function() export_choice[clip_kind] = k; set_popover(nil) end
             end
             local busy = exportkind.busy(kind, v)
-            -- Its settings: size, encoding, quality (360° exports have their own)
-            y = settings_rows(u, x, w, y + 4 * s, g, "video", exportkind.settings_unavailable(kind))
+            -- Its settings: size, encoding, quality (360° exports: no denoise, edges or chromatic aberration)
+            y = settings_rows(u, x, w, y + 4 * s, g, "video", kind)
             -- Cut only when it's sure not to fit: the part's times are digits, which the estimate takes as wide
             local label, room = exportkind.label(kind, d, a, b, clock), w - (ui.SPLIT_ARROW + 12) * s
             if ui.text_width(label, 12, s, true) > room then label = fit(label, room, 12, s, true) end
@@ -1646,7 +1649,6 @@ local FOLLOWS_NAMES = { travel = "the way", camera = "the camera", north = "nort
 -- The smoothing's strengths (reframe.rs: a Gaussian of 0.25, 0.6, 1.5 s)
 local TIDY_TURNS = { { "light", "Light" }, { "medium", "Medium" }, { "strong", "Strong" } }
 local FLAT_FRAMES = { { "16:9", 1, 9 / 16 }, { "9:16", 9 / 16, 1 }, { "1:1", 0.8, 0.8 } }
-local FLAT_SIZES = { "1080p", "4K" }
 -- Clear the recording asks first: a second click within this many seconds clears
 local CLEAR_SECONDS = 4
 local clear_asked = nil
@@ -1698,13 +1700,10 @@ local function flat_video_part(u, x, w, y, v, r)
         end
     end
 
-    -- The frame and the size of the flat video
+    -- The frame of the flat video (its size: the export's Quality, in Output, as every export's)
     local frames = {}
     for _, f in ipairs(FLAT_FRAMES) do frames[#frames + 1] = { f[1] } end
     y = u:select_row(x, w, y + 6 * s, "view360-frame", "Frame", choices(frames, msg("view360-frame")), r.frame)
-    local sizes = {}
-    for _, z in ipairs(FLAT_SIZES) do sizes[#sizes + 1] = { z } end
-    y = u:select_row(x, w, y, "view360-size", "Size", choices(sizes, msg("view360-size")), r.size)
 
     -- The exports: the recorded view flat, or the whole sphere; a part marked (A-B) or the recorded parts' span
     local g = state("gyroflow") or {}
@@ -1720,7 +1719,7 @@ local function flat_video_part(u, x, w, y, v, r)
                      { disabled = r.taking })
     end
     y = u:caption(x, w, y, (part ~= "" and "The part marked" or "Flat: the recorded parts' span") .. ", in the look it plays in. "
-                           .. "360°: the whole sphere, level, along what the view follows")
+                           .. "360°: the whole sphere, level, along what the view follows. Their size: the export's Quality (Output)")
     y = u:button(x, w, y, "view360-last", "Show the last export", "script-message-to gyroflow reveal-last-export",
                  { disabled = (g.last_export or "") == "" })
 

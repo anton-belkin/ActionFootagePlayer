@@ -60,7 +60,7 @@ local function seg(u, x, w, y, id, list, now, prefix, disabled)
 end
 
 -- Quality (docs/design/export-settings.md): Quickest · Balanced · Highest · Custom…, what each does under it; Custom a
--- card of its parts, starting as this computer plays. kind: video or photo; why: the reason it can't be had (360's)
+-- card of its parts, starting as this computer plays. kind: video or photo
 local QUALITIES = { { "quickest", "Quickest" }, { "balanced", "Balanced" }, { "highest", "Highest" }, { "displayed", "Custom…" } }
 -- A setting's choices as the registry has them (registry.json's export settings), without "as it plays" (the card shows
 -- what that is instead)
@@ -91,10 +91,31 @@ local function balanced(g, photo)
     return SIZE_NAMES[size] or "Original", why
 end
 
--- Custom's parts, each as this computer plays it until it's set: in Custom quality's own view (as playback's Custom…)
-local function custom_parts(u, x, w, y, env, kind)
+-- The kind of file Export makes now (exportkind's: hdr, sdr, youtube, 360, flat), the one picked per kind of clip
+local function export_kind(env)
+    local d, v = st(env, "dlogm"), env.state("view360")
+    return exportkind.chosen(exportkind.rows(d, v), (env.export_choice or {})[exportkind.clip_kind(v)])
+end
+-- A 360° export's (the whole sphere, the flat video along the recording): its sizes, as gyroflow-export makes them
+-- (the sphere's width, gyroflow.conf's sphere_width, else 5760; the flat frame at 4K)
+local FLAT_4K = { ["16:9"] = "3840 × 2160", ["9:16"] = "2160 × 3840", ["1:1"] = "2160 × 2160" }
+local function sphere_own(g, xk, env)
+    if xk == "flat" then
+        local v = st(env, "view360")
+        local r = type(v.recording) == "table" and v.recording or {}
+        return "4K in the recorded frame: " .. (FLAT_4K[r.frame or "16:9"] or FLAT_4K["16:9"])
+    end
+    local sw = tonumber(type(g.settings) == "table" and g.settings.sphere_width) or 0
+    sw = sw > 0 and sw or 5760
+    return string.format("The whole sphere: %d × %d", sw, sw / 2)
+end
+
+-- Custom's parts, each as this computer plays it until it's set: in Custom quality's own view (as playback's Custom…).
+-- xk: the kind of export (360's: denoise, edges and chromatic aberration greyed out, saying why)
+local function custom_parts(u, x, w, y, env, kind, xk)
     local s = u.s
     local g = st(env, "gyroflow")
+    local na = (xk == "360" or xk == "flat") and exportkind.part_unavailable(xk, "denoise") or nil
     local all = type(g.export_settings) == "table" and g.export_settings or {}
     local now = type(all[kind]) == "table" and all[kind] or {}
     local photo = kind == "photo"
@@ -103,7 +124,8 @@ local function custom_parts(u, x, w, y, env, kind)
     y = seg(u, x, w, y - 4 * s, kind .. ":size", choices("size"), now.size or "original", prefix .. "size ")
     local w0, h0 = mp.get_property_number("video-params/w"), mp.get_property_number("video-params/h")
     y = u:caption(x, w, y, (now.size or "original") == "original"
-        and ("The clip's own" .. (w0 and h0 and string.format(": %d × %d", w0, h0) or "")) or "On the short side, never enlarged")
+        and (na and sphere_own(g, xk, env) or ("The clip's own" .. (w0 and h0 and string.format(": %d × %d", w0, h0) or "")))
+        or "On the short side, never enlarged")
     if photo then
         local r = now.radius == "displayed" and "0" or now.radius or "0"
         y = kv(u, x, w, y + 2 * s, "Cleaned up from the frames around it")
@@ -111,13 +133,15 @@ local function custom_parts(u, x, w, y, env, kind)
     else
         local d = (now.denoise == nil or now.denoise == "displayed") and (g.temporal_denoise or "light") or now.denoise
         y = kv(u, x, w, y + 2 * s, "Temporal denoise")
-        y = seg(u, x, w, y - 4 * s, "video:denoise", choices("denoise"), d, prefix .. "denoise ")
+        y = seg(u, x, w, y - 4 * s, "video:denoise", choices("denoise"), d, prefix .. "denoise ", na ~= nil)
     end
     local e = (now.edges == nil or now.edges == "displayed") and (g.edges or "sphere") or now.edges
     y = kv(u, x, w, y + 2 * s, "Edge fill")
-    y = seg(u, x, w, y - 4 * s, kind .. ":edges", choices("edges"), e, prefix .. "edges ")
+    y = seg(u, x, w, y - 4 * s, kind .. ":edges", choices("edges"), e, prefix .. "edges ", na ~= nil)
     local ca = now.chromatic ~= "no"
-    y = u:switch(x, w, y + 6 * s, kind .. ":chromatic", "Allow chromatic aberration removal", ca, prefix .. "chromatic " .. (ca and "no" or "yes"))
+    y = u:switch(x, w, y + 6 * s, kind .. ":chromatic", "Allow chromatic aberration removal", ca, prefix .. "chromatic " .. (ca and "no" or "yes"), nil, na ~= nil)
+    -- (kept as they are for the other exports; greyed out, saying why)
+    if na then y = u:caption(x, w, y - 2 * s, "Denoise, edge fill, chromatic aberration: " .. na, { color = AMBER }) end
     if not photo then
         y = kv(u, x, w, y, "Encoding")
         y = seg(u, x, w, y - 4 * s, "video:encode", choices("encode"), now.encode or "fast", prefix .. "encode ")
@@ -131,8 +155,12 @@ end
 local EDGE_NAMES, DN_NAMES = {}, {}
 for _, c in ipairs(es.CHOICES.edges or {}) do EDGE_NAMES[c[1]] = c[2] end
 for _, c in ipairs(es.CHOICES.denoise or {}) do DN_NAMES[c[1]] = c[2] end
-local function custom_sum(g, now, photo)
+local function custom_sum(g, now, photo, xk)
     local parts = { SIZE_NAMES[now.size or "original"] or "Original" }
+    if xk == "360" or xk == "flat" then
+        parts[#parts + 1] = (now.encode or "fast") == "quality" and "Quality encoding" or "Fast encoding"
+        return table.concat(parts, " · ")
+    end
     if photo then
         local r = now.radius == "displayed" and "0" or now.radius or "0"
         parts[#parts + 1] = r == "0" and "the frame alone" or (r .. " frames each side")
@@ -152,7 +180,8 @@ local CUSTOM_VIEW = { video = "export-quality", photo = "photo-quality" }
 
 -- Quality's row and what the chosen one does; Custom: its parts in a line and Edit › (Custom… opens its own view, as
 -- playback's does: Anton 2026-12-12). in_view: drawn at the top of that view, without the line
-local function quality_part(u, x, w, y, env, kind, why, in_view)
+-- xk: the kind of export (360's: their own sizes and what's done to them)
+local function quality_part(u, x, w, y, env, kind, xk, in_view)
     local s = u.s
     local g = st(env, "gyroflow")
     local all = type(g.export_settings) == "table" and g.export_settings or {}
@@ -170,8 +199,20 @@ local function quality_part(u, x, w, y, env, kind, why, in_view)
         if o[1] == q then at = i end
     end
     y = u:heading(x, w, y, "Quality")
-    y = u:segmented(x, w, y, kind .. ":quality", opts, at, why ~= nil)
-    if why then return u:caption(x, w, y, why) end
+    y = u:segmented(x, w, y, kind .. ":quality", opts, at)
+    if (xk == "360" or xk == "flat") and q ~= "displayed" then
+        -- 360's: the sphere whole or the flat frame, the encoder's mode (no denoise, edges or fringes there)
+        local whole = sphere_own(g, xk, env)
+        if q == "balanced" then
+            return u:caption(x, w, y, xk == "flat" and "1080p: a 100° view of the sphere is some 1600 pixels across, 1080p keeps it all. The encoder's real-time mode"
+                or (whole .. ", the encoder's real-time mode"))
+        elseif q == "highest" then
+            return u:caption(x, w, y, whole .. ", the encoder's quality mode, 1.5× the bit rate. Slowest")
+        end
+        -- (Quickest: 1080p for both, Anton 2026-12-12)
+        return u:caption(x, w, y, (xk == "flat" and "1080p in the recorded frame" or "The whole sphere at 2160 × 1080")
+            .. ", the encoder's real-time mode. Fastest")
+    end
     if q == "balanced" then
         local size, because = balanced(g, photo)
         return u:caption(x, w, y, size .. ": " .. because .. ": the smallest size that keeps it all. "
@@ -186,7 +227,7 @@ local function quality_part(u, x, w, y, env, kind, why, in_view)
     if in_view then return y end
     -- Custom chosen: its segment isn't clickable, its words open the view
     u:hit(x + w * 3 / 4, y - 36 * s, w / 4, 30 * s, kind .. ":quality:custom", open)
-    local sum = custom_sum(g, now, photo)
+    local sum = custom_sum(g, now, photo, xk)
     local edit_w = ui.text_width("Edit ›", 12, s)
     -- (wrapped when it doesn't fit beside Edit ›)
     local y1 = u:caption(x, w - edit_w - 8 * s, y + 2 * s, sum)
@@ -200,14 +241,15 @@ end
 local function custom_view(u, x, w, y, env, kind)
     local s = u.s
     local g = st(env, "gyroflow")
-    y = quality_part(u, x, w, y, env, kind, nil, true)
+    local xk = kind == "video" and export_kind(env) or nil
+    y = quality_part(u, x, w, y, env, kind, xk, true)
     local all = type(g.export_settings) == "table" and g.export_settings or {}
     local now = type(all[kind]) == "table" and all[kind] or {}
     if (now.quality or "displayed") ~= "displayed" then return y end
     y = u:heading(x, w, y + 6 * s, "Custom")
     y = u:caption(x, w, y - 4 * s, "Starts as it plays on this computer (Quality " .. (PLAYS[g.quality_step] or "Custom") .. "). Kept for the next "
         .. (kind == "photo" and "photo" or "export"))
-    return custom_parts(u, x, w, y + 2 * s, env, kind)
+    return custom_parts(u, x, w, y + 2 * s, env, kind, xk)
 end
 
 -- Two buttons at the end, side by side
@@ -336,7 +378,7 @@ local function export(u, x, w, y, env)
         y = radio(u, x, w, y, "export:kind:" .. k, r.label, kind == k, function() env.export_choice[clip_kind] = k end, nil, r.disabled)
     end
     local busy = exportkind.busy(kind, v)
-    y = quality_part(u, x, w, y + 4 * s, env, "video", exportkind.settings_unavailable(kind))
+    y = quality_part(u, x, w, y + 4 * s, env, "video", kind)
     y = u:caption(x, w, y + 4 * s, "Into the stabilized folder beside the clip. Quality is kept for the next export")
     if (g.last_export or "") ~= "" then
         local id = "export:last"

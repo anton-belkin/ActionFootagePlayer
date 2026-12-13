@@ -75,10 +75,12 @@ function M.busy(kind, v)
     return nil
 end
 
--- Why the export's settings (size, encoding, quality) can't be had for this kind, nil when they can: the 360° exports
--- are their own renderer, their size set in the 360° tab (as the gyroflow plugin's exportsettings.lua says)
-function M.settings_unavailable(kind)
-    if kind == "360" or kind == "flat" then return "Not for 360° exports: their size is set in the 360° tab" end
+-- Why one of the export's settings can't be had for this kind, nil when it can: the 360° exports are their own
+-- renderer, which takes the Quality's size and encoding but has no temporal denoise, edge fill or chromatic aberration
+-- removal (as the gyroflow plugin's exportsettings.lua says)
+local NOT_360 = { denoise = true, edges = true, chromatic = true }
+function M.part_unavailable(kind, key)
+    if (kind == "360" or kind == "flat") and NOT_360[key] then return "not for 360° exports" end
     return nil
 end
 

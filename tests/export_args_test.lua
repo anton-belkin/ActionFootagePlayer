@@ -376,6 +376,51 @@ expect("360: its stitching distance (#320)", s.stitching_distance, 3.5)
 expect("360: straight ahead", s.heading, "north")
 expect("360: the curve", s.curve, "ilog")
 expect("360: not the flat warp's settings", s.level, nil)
+-- Their size and encoding: the export's Quality (Anton 2026-12-12: the 360 tab's own Size taken out); Custom's here
+messages["export-setting"]("video", "quality", "displayed")
+messages["export-setting"]("video", "size", "1080")
+messages["export-setting"]("video", "encode", "quality")
+messages["export-setting"]("video", "denoise", "off")
+props.path = "/clips/x2.insv"
+messages.export("360")
+s = sent()
+expect("360 Custom: the size", s.resolution, "1080")
+expect("360 Custom: the encoding", s.encode, "quality")
+expect("360 Custom: no denoise passed", s.temporal_denoise, nil)
+-- Balanced: the sphere whole, the encoder's real-time mode
+messages["export-setting"]("video", "quality", "balanced")
+props.path = "/clips/x3.insv"
+messages.export("360")
+s = sent()
+expect("360 Balanced: the whole sphere", s.resolution, nil)
+expect("360 Balanced: real-time", s.encode, nil)
+-- The flat video: 4K in its frame, its short side at most Quality's size (Balanced: 1080p)
+props["user-data/view360"] = { available = true, stamped = true, heading = "north",
+                               recording = { parts = 1, frame = "9:16", size = "1080p", spans = { { 1, 2 } } } }
+props.path = "/clips/x4.insv"
+messages.export("flat")
+a, s = last(), sent()
+expect("flat: 4K in its frame, not the recording's old size", has(a, "--size 2160x3840"), true)
+expect("flat Balanced: 1080p", s.resolution, "1080")
+messages["export-setting"]("video", "quality", "highest")
+props.path = "/clips/x5.insv"
+messages.export("flat")
+a, s = last(), sent()
+expect("flat Highest: 4K", s.resolution, nil)
+expect("flat Highest: the quality mode", s.encode, "quality")
+-- Quickest: 1080p for both, the fast encoder (Anton 2026-12-12)
+messages["export-setting"]("video", "quality", "quickest")
+props.path = "/clips/x6.insv"
+messages.export("flat")
+s = sent()
+expect("flat Quickest: 1080p", s.resolution, "1080")
+expect("flat Quickest: real-time", s.encode, nil)
+props["user-data/view360"] = { available = true, stamped = true, heading = "north" }
+props.path = "/clips/x7.insv"
+messages.export("360")
+s = sent()
+expect("360 Quickest: the sphere at 1080p (2160 × 1080)", s.resolution, "1080")
+expect("360 Quickest: real-time", s.encode, nil)
 
 print(("%d checks, %d failed"):format(checks, failures))
 os.exit(failures == 0 and 0 or 1)

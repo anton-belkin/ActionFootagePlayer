@@ -186,10 +186,13 @@ pub(crate) fn export_360(file: &str, opts: &Options, mode: &Mode360) -> Result<O
     if let (Some(r), Some(h)) = (&recording, mode.heading) {
         if r.follows != h { eprintln!("{}: along {}, as the recording follows (not --heading {})", file_name(file), heading_name(r.follows), heading_name(h)); }
     }
+    // The size: the sphere's (2:1) or the flat frame's, its short side at most --resolution's (the export's Quality)
+    let sphere_w = if mode.sphere_width > 0 { mode.sphere_width } else { vs_gyroflow::sphere360::DEFAULT_WIDTH };
+    let flat_size = capped(mode.size, opts.resolution);
     let out = match (&mode.keys, &recording) {
-        (None, _) => Output::Sphere { width: if mode.sphere_width > 0 { mode.sphere_width } else { vs_gyroflow::sphere360::DEFAULT_WIDTH } },
-        (Some(_), Some(r)) => Output::Flat { size: mode.size, head: HeadPath::Recording(r.clone()) },
-        (Some(Head360::Keys(keys)), None) => Output::Flat { size: mode.size, head: HeadPath::Keys { keys: keys.clone(), projection: mode.projection } },
+        (None, _) => Output::Sphere { width: capped((sphere_w, sphere_w / 2), opts.resolution).0 },
+        (Some(_), Some(r)) => Output::Flat { size: flat_size, head: HeadPath::Recording(r.clone()) },
+        (Some(Head360::Keys(keys)), None) => Output::Flat { size: flat_size, head: HeadPath::Keys { keys: keys.clone(), projection: mode.projection } },
         (Some(Head360::Recording), None) => unreachable!(),
     };
     let t0 = Instant::now();
@@ -251,7 +254,9 @@ pub(crate) fn export_360(file: &str, opts: &Options, mode: &Mode360) -> Result<O
     // Encoding: HEVC 10-bit at the source's bits per pixel, in that look, limited range, the source's audio
     let enc = pick_encoder(opts, false)?;
     let src_px = (rig.picture.0 * rig.picture.1 * rig.pictures) as f64;
-    let bit_rate = (info.bit_rate.unwrap_or(60_000_000) as f64 * rig.pictures as f64 * (ow * oh) as f64 / src_px).clamp(4e6, 200e6);
+    // (--encode quality: half as much again, and the encoder's quality mode, as the other exports)
+    let bit_rate = (info.bit_rate.unwrap_or(60_000_000) as f64 * rig.pictures as f64 * (ow * oh) as f64 / src_px
+                    * if opts.encode_quality { 1.5 } else { 1.0 }).clamp(4e6, 200e6);
     let tmp_path = out_dir.join(format!(".{}.partial.mp4", out_path.file_stem().map(|x| x.to_string_lossy().to_string()).unwrap_or_default()));
     let mut enc_cmd = ffmpeg_command("ffmpeg");
     enc_cmd.args(["-nostdin", "-v", "error", "-y"]).args(&enc.global)
@@ -261,7 +266,7 @@ pub(crate) fn export_360(file: &str, opts: &Options, mode: &Mode360) -> Result<O
     enc_cmd.args(["-t", &format!("{:.6}", total_frames as f64 / fps)]).arg("-i").arg(&path)
         .args(["-map", "0:v", "-map", "1:a?", "-c:a", "copy",
                "-vf", &format!("{look_vf},format={},setparams=color_primaries={}:color_trc={}:colorspace={}:range=tv{}", enc.pix_fmt, tags[0], tags[1], tags[2], enc.upload),
-               "-c:v", &enc.name]).args(&enc.args)
+               "-c:v", &enc.name]).args(&enc.args).args(encode_mode_args(&enc.name, opts.encode_quality, false))
         .args(["-tag:v", "hvc1", "-b:v", &format!("{}", bit_rate as u64),
                "-color_primaries", tags[0], "-color_trc", tags[1], "-colorspace", tags[2], "-color_range", "tv", "-f", "mp4"]).arg(&tmp_path)
         .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::inherit());

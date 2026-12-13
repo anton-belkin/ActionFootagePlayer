@@ -114,8 +114,10 @@ copied the original or cut its part losslessly. With a smaller Size it is now re
 
 ## Where a choice can't be had
 
-- **360° exports** (the whole sphere, Flat along the recording) are their own renderer with their own size (the 360°
-  tab). With one of them chosen on the Export button, the panel greys the three rows and says so.
+- **360° exports** (the whole sphere, Flat along the recording) are their own renderer: they take Quality's size and
+  encoding (the sphere, else the flat frame at 4K, capped on the short side; Balanced: the sphere whole, flat at
+  1080p; Quickest: 1080p for both), but have no temporal denoise, edge fill or chromatic aberration removal. With one of them chosen, those
+  rows are greyed out, saying "not for 360° exports".
 - **Photos have no encoding** choice: the row isn't there (Save frame, and the Library's Photos part).
 - In a **project**, the player's photo key (Alt+s) keeps a photo link and renders nothing: the Library's Share renders
   it later, with the settings chosen in its dialog. Save frame says so; Alt+Shift+s renders now with the player's photo
@@ -178,8 +180,8 @@ The pipes, forced (`--gpu off`, 2 s): Quickest 1080p 3.3 s (1920×1080), Highest
 - `luajit tests/exportsettings_test.lua`: the choices, the defaults adding nothing, each preset's options.
 - `luajit tests/export_args_test.lua`: the player's own export, the Library's batch and photo requests with and
   without settings, `export-setting` keeping them in gyroflow.conf.
-- `luajit tests/sidepanel_test.lua`: the buttons-for-short-lists rule, the photo buttons, the settings rows, greyed
-  for 360.
+- `luajit tests/sidepanel_test.lua`: the buttons-for-short-lists rule, the photo buttons, the settings rows, 360's
+  parts greyed.
 - `cargo test --bin gyroflow-export export_settings`: `--resolution`, `--encode`, the bit rate and the pipes' scale on
   the command line; `cargo test --lib an_image_is_made_smaller`: the photo's scale.
 - `library`: `renders::tests::the_export_settings_are_part_of_a_render`, `share::tests` (settings asked of the player,

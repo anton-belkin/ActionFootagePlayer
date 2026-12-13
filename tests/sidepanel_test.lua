@@ -88,6 +88,12 @@ end
 local function find(id)
     for _, h in ipairs(panel and panel.hits or {}) do if h.id == id then return h end end
 end
+-- Drawn anywhere on the panel (a caption's lines joined)
+local function drawn_any(text)
+    local words = {}
+    for _, e in ipairs(panel and panel.events or {}) do words[#words + 1] = (e:gsub("{[^}]*}", "")) end
+    return table.concat(words, " "):find(text, 1, true) ~= nil
+end
 -- Drawn: the Ui whose places include the rail's (the panel, not the bar)
 ui.new = function(s)
     local u = new(s)
@@ -488,14 +494,15 @@ mp.set_property_native("user-data/gyroflow", g)
 expect("highest: no size, no parts", find("video-size") == nil and find("video-denoise") == nil, true)
 g.export_settings.video.quality = "displayed"
 mp.set_property_native("user-data/gyroflow", g)
--- A 360 export: its own settings, these greyed
+-- A 360 export: the Quality's size and encoding; denoise, edges and chromatic aberration greyed out, saying why
 mp.set_property_native("user-data/view360", { available = true, stamped = true, active = true, heading = "camera",
                                               recording = { can = true, parts = 0, spans = {} } })
 messages.tab("output")
 click("export:more")
 click("export-kind:360")
-expect("360: no size", find("video-size"), nil)
-expect("360: no quality buttons", find("video-quality:quickest"), nil)
+expect("360: the size", find("video-size") ~= nil, true)
+expect("360: no denoise to pick", find("video-denoise"), nil)
+expect("360: says why", drawn_any("Denoise, edge fill, chromatic aberration: not for 360° exports"), true)
 mp.set_property_native("user-data/view360", { available = false })
 -- An older gyroflow plugin (no settings published): no rows, the export as it was
 mp.set_property_native("user-data/gyroflow", { available = true, exporting = false, last_export = "" })
@@ -787,37 +794,67 @@ do
     if not find("simple:in:lens") and not drawn("Lens: Insta360 X5") then click("simple:input"); redraw() end
     expect("360: Input data, the camera's lens and gyro", drawn("Lens: Insta360 X5, stitched here") and drawn("Motion: the camera's gyro"), true)
     expect("360: no Orientation", drawn("Orientation:"), false)
-    expect("360: the 360° view block", drawn("360° view") and drawn("Auto · 100°"), true)
-    expect("360: no switch on the stabilization or the denoise", find("simple:on:stab") == nil and find("simple:on:dn") == nil and find("simple:on:lens") ~= nil, true)
+    expect("360: the 360° view block, what it follows in its line", drawn("360° view") and drawn("Follows the camera · 100°"), true)
+    expect("360: no Stabilization row", find("simple:row:stab") == nil and find("simple:on:stab") == nil, true)
+    expect("360: no switch on the denoise", find("simple:on:dn") == nil and find("simple:on:lens") ~= nil, true)
     click("simple:on:lens")
     expect("360: the view's switch", last_ran(), "script-message-to view360 view360 toggle")
-    -- (the row left open before stays open: Stabilization)
-    local stab_was_open = find("simple:follows:4") ~= nil
-    if not stab_was_open then click("simple:row:stab"); redraw() end
-    expect("360: Follows, the way and north greyed out without GPS", find("simple:follows:4") ~= nil and find("simple:follows:1") == nil and find("simple:follows:3") == nil, true)
+    -- (the row left open before stays open)
+    local lens_was_open = find("simple:follows:4") ~= nil
+    if not lens_was_open then click("simple:row:lens"); redraw() end
+    expect("360: Follows in the 360° view, the way and north greyed out without GPS", find("simple:follows:4") ~= nil and find("simple:follows:1") == nil and find("simple:follows:3") == nil, true)
     click("simple:follows:4")
     expect("360: follows the world", last_ran(), "script-message-to view360 view360-heading world")
-    expect("360: no Advanced under the stabilization", find("simple:adv:stab"), nil)
-    click("simple:row:lens")
-    redraw()
-    click("simple:p360:1:2")
-    expect("360: Little planet", last_ran(), "script-message-to view360 view360-projection planet")
+    expect("360: Home's row lean: no projection or field of view", find("simple:p360:1:2") == nil and find("simple:fov") == nil, true)
     click("simple:look-ahead")
     expect("360: Look ahead again", last_ran(), "script-message-to view360 view360-reset")
     click("simple:reframe")
     redraw()
-    expect("360: Reframe, the recording's card", find("adv:record") ~= nil and find("adv:undo") ~= nil and find("adv:rec-hold") ~= nil, true)
+    expect("360: Advanced 360° settings, its title", drawn("Advanced 360°"), true)
+    expect("360: Advanced holds the projection, FOV, horizon (Follows: the block, open above)",
+           find("simple:follows:4") ~= nil and find("adv:follows:4") == nil and find("adv:p360:2:2") ~= nil and find("adv:fov") ~= nil and find("adv:roll") ~= nil, true)
+    expect("360: Advanced, Camera's said once (the block's)", drawn("Along the camera: where it points"), false)
+    expect("360: Advanced, why the way is greyed", drawn("Way: no GPS in this clip"), true)
+    click("adv:p360:2:2")
+    expect("360: Little planet", last_ran(), "script-message-to view360 view360-projection planet")
+    expect("360: the recording's card", find("adv:record") ~= nil and find("adv:undo") ~= nil and find("adv:rec-hold") ~= nil, true)
     click("adv:rec-frame:2")
     expect("360: the frame 9:16", last_ran(), "script-message-to view360 view360-frame 9:16")
     click("adv:record")
     expect("360: Record", last_ran(), "script-message-to view360 view360-record start")
     click("simple:back")
     redraw()
-    -- (as it was: Stabilization open)
-    if stab_was_open then click("simple:row:stab") else click("simple:row:lens") end
+    -- Export… a 360° video: the common Quality, its size and encoding; denoise, edges and fringes greyed out, saying why
+    click("simple:export")
+    redraw()
+    click("export:kind:360")
+    redraw()
+    expect("360 export: the Quality row", find("video:quality:1") ~= nil, true)
+    local gq = mp.get_property_native("user-data/gyroflow")
+    gq.export_settings = gq.export_settings or {}
+    local was_q = gq.export_settings.video
+    gq.export_settings.video = { quality = "quickest" }
+    mp.set_property_native("user-data/gyroflow", gq)
+    redraw()
+    expect("360 export: Quickest, the sphere at 1080p", drawn("The whole sphere at 2160 × 1080, the encoder's real-time mode"), true)
+    gq.export_settings.video = was_q
+    mp.set_property_native("user-data/gyroflow", gq)
+    redraw()
+    if find("video:quality:edit") then click("video:quality:edit") else click("video:quality:4") end
+    redraw()
+    expect("360 export: Custom's size and encoding", find("video:size:2") ~= nil and find("video:encode:2") ~= nil, true)
+    expect("360 export: no denoise or edges to pick", find("video:denoise:1") == nil and find("video:edges:1") == nil, true)
+    expect("360 export: says why", drawn("Denoise, edge fill, chromatic aberration: not for 360° exports"), true)
+    expect("360 export: the sphere's own size", drawn("The whole sphere: 5760 × 2880"), true)
+    click("simple:back")
+    redraw()
+    click("simple:back")
+    redraw()
     mp.set_property_native("user-data/view360", was_v)
     mp.set_property_native("user-data/gyroflow", was_g)
     redraw()
+    -- (as it was: Stabilization open)
+    if not lens_was_open then click("simple:row:stab"); redraw() end
 end
 -- Save photo…: its own panel; Live picked, the photo saved, Home again
 click("simple:photo")
