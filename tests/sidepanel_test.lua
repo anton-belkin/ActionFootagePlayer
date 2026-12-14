@@ -1043,6 +1043,30 @@ do
     expect("a 360° clip: no framing for the photo", find("photo:frame"), nil)
     expect("a 360° clip: says why", drawn("The photo is the 360° view as it shows"), true)
     mp.set_property_native("user-data/view360", { available = false })
+    -- Framing: the frame on screen isn't denoised while framing (#399), the saved photo is: said where it will be
+    -- (Anton 2026-12-14, for now)
+    local said = "Denoised when saved, not while framing"
+    local cam = { active = true, aspect = "original", camera = { yaw = 0, pitch = 0, roll = 0, zoom = 1 } }
+    local function custom(radius) local e = quality("displayed"); e.photo = es.normalize({ quality = "displayed", radius = radius }, "photo"); return e end
+    with({ crop = cam, export_settings = quality("highest"), denoise = true })
+    expect("framing, highest, denoise on: the saved photo denoised, said", drawn(said), true)
+    with({ crop = cam, export_settings = quality("balanced"), denoise = true })
+    expect("framing, balanced, denoise on: said", drawn(said), true)
+    with({ crop = cam, export_settings = quality("balanced"), denoise = false })
+    expect("framing, balanced, denoise off: not said", drawn(said), false)
+    with({ crop = cam, export_settings = quality("quickest"), denoise = true })
+    expect("framing, quickest: not said", drawn(said), false)
+    with({ crop = cam, export_settings = custom("3"), denoise = false })
+    expect("framing, Custom with 3 frames: said", drawn(said), true)
+    with({ crop = cam, export_settings = custom("0"), denoise = true })
+    expect("framing, Custom with the frame alone: not said", drawn(said), false)
+    with({ crop = cam, export_settings = custom("displayed"), denoise = true, temporal_denoise = "light" })
+    expect("framing, Custom as on screen, denoise on: said", drawn(said), true)
+    with({ crop = cam, export_settings = custom("displayed"), denoise = true, temporal_denoise = "off" })
+    expect("framing, Custom as on screen, playback's denoise off: not said", drawn(said), false)
+    with({ crop = { active = false }, export_settings = quality("highest"), denoise = true })
+    expect("not framing: not said", drawn(said), false)
+    with({ crop = false, temporal_denoise = was.temporal_denoise })
     with({ export_settings = quality("highest") })
     -- Compatibility: Apple · Android, Windows · Most devices, for a still too
     with({ live_photo = "no", photo_system = "apple" })

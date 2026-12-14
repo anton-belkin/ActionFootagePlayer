@@ -560,6 +560,15 @@ Only what the player already does, put in new places, with the prototype's Engli
      move over the video and faded it out half a second later. mpv patch 0018: in a window it shows while the mouse is
      within the bar's height and 12 points of the top; a move below that hides it after the usual half second, once.
      Full screen as before; dragging the window by the bar, double-clicking it and its buttons are the bar's own.
+- **Part 12: framing says the saved photo is denoised** (#399; Anton 2026-12-14 chose this for now). While framing,
+  the picture on screen isn't denoised: the live denoise takes no frames after the shown one then (the camera turns
+  the newest frame as it's dragged), and paused it has none around it. The saved photo is: gyroflow-export renders it
+  from the frames around it with the frame's camera. One line under the framing text, "Denoised when saved, not while
+  framing", only where the saved photo will be denoised: Balanced or Highest with the clip's Denoise on, Custom with
+  its frames set (or As on screen, where playback has the denoise on), never Quickest or a 360° clip. A stopgap: the
+  real fix (#399's option B) denoises the framed picture once it stops moving.
+
+  ![Save photo while framing, before and after](../img/simple-panel/redesign15-framing-denoise-before-after.jpg)
 
 Not in the player, left out until Anton decides (2026-12-11): the clip's comment; choosing the gyro or the picture
 for a clip that has both. 360° clips keep the 360 view part as before.
