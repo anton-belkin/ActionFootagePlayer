@@ -234,16 +234,14 @@ end
 gpu_apply = function(reply)
     -- The frame on screen, before the new shader (its ring of frames starts again from the newest)
     local shown = dn_sync.shown()
-    gpu_set_shader(S.gpu and S.gpu.shader, reply.shader, GRID_MB + (reply.denoise and DENOISE_MB or 0))
+    -- In place of the warp before, or of the frame shader (as recorded: framing.lua), in one write of the list
+    gpu_set_shader((S.gpu and S.gpu.shader) or S.framing, reply.shader, GRID_MB + (reply.denoise and DENOISE_MB or 0))
+    S.framing = nil
     -- A file used before: mpv may give its parse back, with its ring of frames as it was left
     if reply.reused then dn_sync.new_ring() end
     local w, h = tonumber(reply.output and reply.output[1]), tonumber(reply.output and reply.output[2])
-    local sw, sh = S.current_source.width, S.current_source.height
-    if w and h and sw and sh and math.abs(w / h - sw / sh) > 0.005 then
-        mp.set_property("file-local-options/video-aspect-override", string.format("%d:%d", w, h))
-    else
-        mp.set_property("file-local-options/video-aspect-override", "no")
-    end
+    -- The window's shape: unchanged where the frame shader had it already (the same turn and cut)
+    W.set_shape(w, h)
     mp.set_property("file-local-options/interpolation", "no")
     -- The RGB layout has mpv convert the whole source first: its chroma upscaled bilinearly, the warp resamples it
     -- anyway (the app's Lanczos took 10 ms of a 5.3K frame on an M1 Pro)
@@ -370,11 +368,11 @@ gpu_refresh = function()
     W.mpv_frame()
     if S.gpu_pending then S.gpu_pending = "again" return end
     if not filter_lens() then
-        -- Off, as recorded: the video as it is
+        -- Off, as recorded: the video as it is, the frame shader in the warp's place in the same write (framing.lua)
         local shown = dn_sync.shown()
-        gpu_set_shader(S.gpu.shader, nil)
+        local old = S.gpu.shader
         S.gpu.shader = nil
-        mp.set_property("file-local-options/video-aspect-override", "no")
+        W.framing_in(old)
         dn_sync(shown)
         return
     end
@@ -394,9 +392,9 @@ gpu_refresh = function()
         else
             -- These settings the warp can't do: as recorded until they change (the warp out, mpv's own turn)
             local shown = dn_sync.shown()
-            gpu_set_shader(S.gpu.shader, nil)
+            local old = S.gpu.shader
             S.gpu.shader = nil
-            mp.set_property("file-local-options/video-aspect-override", "no")
+            W.framing_in(old)
             dn_sync(shown)
             mp.notify({ id = "gyroflow:unstabilized", kind = "info", seconds = 6, title = "Not stabilized with these settings",
                         detail = unable_text(reply.unsupported or reply.error) })

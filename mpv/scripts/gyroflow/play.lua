@@ -136,6 +136,8 @@ local function add_filter(source, done)
     if filter_lens(source) == nil then
         gpu_unhold()
         S.gpu = { shader = nil }
+        -- The frame shader turns and cuts it meanwhile (framing.lua), mpv not
+        mpv_frame()
         return done()
     end
     -- Opening: mpv opens the clip while the table is written, paused on black; the window in the shape it will
@@ -207,7 +209,9 @@ local function setup(done)
     S.current_source, S.stab_off, S.spherical, S.rig360, S.unstabilized = nil, false, false, false, nil
     S.render_dump = nil
     S.opened = nil
-    if S.gpu then gpu_set_shader(S.gpu.shader, nil) end
+    if S.gpu then gpu_set_shader(S.gpu.shader or S.framing, nil) end
+    -- No frame shader in mpv's list any more (framing.lua)
+    S.framing = nil
     S.gpu = nil
     dn_sync()
     -- Crop mode's camera stays with the clip it was turned on

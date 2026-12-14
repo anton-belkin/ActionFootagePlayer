@@ -648,6 +648,21 @@ lands on the frame before time-pos, 4 frames after the one shown; with Ctrl+p on
 own (a screenshot at the video's size renders at another size, which would start the ring again); the last 5 frames
 of a clip are never shown.
 
+### The frame's turn on the GPU path: never mpv's
+
+mpv's `video-rotate`, `video-crop` and `video-aspect-override` reach only the frames it decodes after they change
+(`f_decoder_wrapper.c`: the decoder's image parameters; when paused, a refresh seek), while a new shader list is drawn with
+the next frame. So the two never switch together: a turned clip (an iPhone's, its display matrix 90° or 180°) whose warp
+was switched on showed unturned until the warp came (~0.1-0.4 s), and switched off, the frames already decoded showed
+turned twice (Anton 2026-12-14: "the frame shows turned for a split second"). On the GPU path mpv turns, cuts and
+reshapes nothing (`video-rotate=no`, no crop): the warp makes the file's turn and the frame's, or, as recorded, a frame
+shader of the plugin's own (framing.lua, a pass at MAIN that turns and cuts the decoded frame as mpv would) stands in
+its place. Switching the warp on or off is one write of mpv's shader list, one for the other; the window's shape is the
+same for both and isn't written again. Tests: `tests/gyroflow_plain_denoise_test.lua` (nothing but the list written on
+a switch, for 90/180/270), `tests/gyroflow_frame_shader_test.py` (the frame shader through libplacebo against ffmpeg's
+turn). Not covered: the hold-to-compare key (compare-as-recorded.md) still switches mpv's turn for as recorded, and a
+change of the frame's turn or aspect by hand changes the window's shape, which follows a moment later.
+
 ## Hosts and platforms
 
 | Host | mpv | Status of `PTS` | Notes |
