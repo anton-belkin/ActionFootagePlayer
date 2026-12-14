@@ -55,6 +55,19 @@ local props = { platform = "darwin", path = clip, filename = "GX010001.MP4", vo 
 local observers, events, hooks, messages, requests = {}, {}, {}, {}, {}
 -- What gyroflow-gpu-table says it can't do (nil: it can), and the cards shown
 local unsupported, cards = nil, {}
+-- The table's answer held back until the test lets it go (deferred.go()), and the output size it says
+local deferred, reply_output = nil, { 3840, 2160 }
+-- mpv's geometry and its shader list as the plugin writes them, in order
+local writes = {}
+local GEOMETRY = { ["file-local-options/video-rotate"] = true, ["file-local-options/video-aspect-override"] = true,
+                   ["file-local-options/video-crop"] = true, ["file-local-options/glsl-shaders"] = true }
+local function logged(name, v)
+    if GEOMETRY[name] then
+        local copy = v
+        if type(v) == "table" then copy = {} for i, x in ipairs(v) do copy[i] = x end end
+        writes[#writes + 1] = { name = name, value = copy }
+    end
+end
 local function changed(name)
     for _, o in ipairs(observers) do
         if o.name == name or name:sub(1, #o.name + 1) == o.name .. "/" then o.fn(o.name, props[o.name]) end
@@ -64,11 +77,13 @@ local mp = {
     msg = setmetatable({}, { __index = function() return function() end end }),
     get_script_directory = function() return dir end,
     get_script_name = function() return "gyroflow" end,
-    get_property_native = function(name, def) local v = props[name]; if v == nil then return def end; return v end,
+    -- mpv's shader list is the file's (file-local) as the plugin writes it
+    get_property_native = function(name, def) if name == "glsl-shaders" then name = "file-local-options/glsl-shaders" end
+        local v = props[name]; if v == nil then return def end; return v end,
     get_property = function(name, def) local v = props[name]; if v == nil or type(v) == "table" then return def end; return tostring(v) end,
     get_property_number = function(name, def) return tonumber(props[name]) or def end,
     get_property_bool = function(name, def) local v = props[name]; if v == nil then return def end; return v == true end,
-    set_property_native = function(name, v) props[name] = v; changed(name); return true end,
+    set_property_native = function(name, v) logged(name, v); props[name] = v; changed(name); return true end,
     observe_property = function(name, _, fn) observers[#observers + 1] = { name = name, fn = fn } end,
     register_event = function(name, fn) events[name] = events[name] or {}; table.insert(events[name], fn) end,
     add_hook = function(name, prio, fn) hooks[#hooks + 1] = { name = name, prio = prio, fn = fn } end,
@@ -89,14 +104,16 @@ local mp = {
             if unsupported then
                 fn(true, { status = 0, stdout = "{[\"unsupported\"]=" .. string.format("%q", unsupported) .. "}" })
             else
-                fn(true, { status = 0, stdout = "{[\"shader\"]=" .. string.format("%q", args[4]) .. ",[\"mode\"]=\"grid\",[\"output\"]={3840,2160}}" })
+                local answer = function() fn(true, { status = 0, stdout = "{[\"shader\"]=" .. string.format("%q", args[4]) .. ",[\"mode\"]=\"grid\",[\"output\"]={"
+                    .. reply_output[1] .. "," .. reply_output[2] .. "}}" }) end
+                if deferred then deferred.pending[#deferred.pending + 1] = answer else answer() end
             end
         end
         return {}
     end,
     create_osd_overlay = function() return { update = function() end, remove = function() end } end,
 }
-mp.set_property = function(name, v) props[name] = v; changed(name); return true end
+mp.set_property = function(name, v) logged(name, v); props[name] = v; changed(name); return true end
 mp.set_property_number = mp.set_property_native
 mp.set_property_bool = mp.set_property_native
 mp.notify = function(t) cards[#cards + 1] = t end
@@ -216,31 +233,83 @@ expect("…the lens asked corrected: still plain", lens(), "plain")
 messages.still()
 expect("…the denoise off again: no warp", props["user-data/gyroflow/filter"], "")
 
--- A phone's clip the file says to show turned 180° (IMG_0608, an iPhone held upside down; Anton 2026-12-14: "on this clip,
--- turning denoise on gives just a black screen"): as recorded, mpv turns it as the file says; switched on, the plain
--- warp makes the file's turn itself, so mpv turns it no more (video-rotate no), as for any clip the warp makes; off
--- again, mpv's turn is back. Ctrl+p rebuilt the warp but left mpv turning it too
-local TURNED = { width = 1280, height = 720, fps = 24.04, water = false, lens = "", rotation = 180, reason = "Unsupported file format" }
-props["video-dec-params"] = { w = 1280, h = 720, rotate = 180 }
-load(TURNED, nil, "no")
-changed("video-dec-params")
-expect("turned 180°, no warp: mpv turns it as the file says", props["file-local-options/video-rotate"], "0")
-messages.still()
-expect("…denoise on: plain", lens(), "plain")
-expect("…the warp makes the turn, mpv turns it no more", props["file-local-options/video-rotate"], "no")
-messages.still()
-expect("…denoise off: no warp", props["user-data/gyroflow/filter"], "")
-expect("…mpv turns it again", props["file-local-options/video-rotate"], "0")
--- Held upright either way (IMG_0609: the file says 90°): the same, mpv turns it no more while the warp makes the turn
-for _, turn in ipairs({ 90, 270 }) do
+-- A phone's clip the file says to show turned (IMG_0608 180°, an iPhone held upside down; IMG_0609 90°, held upright):
+-- on the GPU path mpv turns, cuts and reshapes nothing, ever: the warp makes the turn, or as recorded a frame shader of
+-- the plugin's own. Switching the denoise on or off is one write of mpv's shader list, the frame shader for the warp or
+-- back. mpv applies its turn, crop and shape to the frames it decodes after a change, the shaders with the next frame
+-- drawn: written on a switch, the frames between showed turned (Anton 2026-12-14: "the frame shows turned for a split
+-- second, then it's fine"; before that, the turn changed at once while the warp came ~0.1-0.4 s later)
+local function geometry_shaders(list)
+    local frame, warp = 0, 0
+    for _, sh in ipairs(list or {}) do
+        if sh:find("-frame-", 1, true) then frame = frame + 1 elseif sh:find("gyroflow", 1, true) and sh:find(".glsl", 1, true) and not sh:find("chromatic", 1, true) then warp = warp + 1 end
+    end
+    return frame, warp
+end
+local function frame_shader(list)
+    for _, sh in ipairs(list or {}) do if sh:find("-frame-", 1, true) then return sh end end
+end
+local function read(p) local f = io.open(p) if not f then return "" end local t = f:read("*a") f:close() return t end
+local FROM = { [90] = "vec2(u.y, 1.0 - u.x)", [180] = "vec2(1.0 - u.x, 1.0 - u.y)", [270] = "vec2(1.0 - u.y, u.x)" }
+for _, turn in ipairs({ 180, 90, 270 }) do
+    local what = "turned " .. turn
+    props["file-local-options/glsl-shaders"] = {}
     props["video-dec-params"] = { w = 1280, h = 720, rotate = turn }
+    reply_output = turn == 180 and { 1280, 720 } or { 720, 1280 }
     load({ width = 1280, height = 720, fps = 24.08, water = false, lens = "", rotation = turn, reason = "Unsupported file format" }, nil, "no")
     changed("video-dec-params")
-    expect("turned " .. turn .. ", no warp: mpv turns it", props["file-local-options/video-rotate"], "0")
+    local shape = turn == 180 and "no" or "720:1280"
+    expect(what .. ", as recorded: mpv turns nothing", props["file-local-options/video-rotate"], "no")
+    expect(what .. "…nor cuts", props["file-local-options/video-crop"] or "", "")
+    expect(what .. "…the window its turned shape", props["file-local-options/video-aspect-override"] or "no", shape)
+    local fs = frame_shader(props["file-local-options/glsl-shaders"])
+    expect(what .. "…the frame shader turns it", fs ~= nil, true)
+    expect(what .. "…by the file's turn", fs and read(fs):find(FROM[turn], 1, true) ~= nil, true)
+    expect(what .. "…at the turned size", fs and read(fs):find(turn == 180 and "//!WIDTH 1280" or "//!WIDTH 720", 1, true) ~= nil, true)
+    -- The denoise on, its warp written a moment later
+    writes, deferred = {}, { pending = {} }
     messages.still()
-    expect("…denoise on: the warp turns it, mpv no more", props["file-local-options/video-rotate"], "no")
+    expect(what .. ", denoise on: the warp asked for", #deferred.pending, 1)
+    expect(what .. "…meanwhile still the frame shader, nothing written", #writes, 0)
+    local answer = deferred.pending[1]
+    deferred = nil
+    if answer then answer() end
+    expect(what .. "…the warp in: plain", lens(), "plain")
+    for n, w in ipairs(writes) do
+        if w.name == "file-local-options/glsl-shaders" then
+            local f, wp = geometry_shaders(w.value)
+            expect(what .. "…list written " .. n .. ": the frame shader or the warp, one of them", f + wp, 1)
+        else
+            expect(what .. "…mpv's geometry not written (" .. w.name .. " = " .. tostring(w.value) .. ")", false, true)
+        end
+    end
+    local f, wp = geometry_shaders(props["file-local-options/glsl-shaders"])
+    expect(what .. "…the warp in the frame shader's place", f .. "," .. wp, "0,1")
+    -- Off again: back in one write
+    writes = {}
     messages.still()
-    expect("…denoise off: mpv turns it again", props["file-local-options/video-rotate"], "0")
+    expect(what .. ", denoise off: no warp", props["user-data/gyroflow/filter"], "")
+    f, wp = geometry_shaders(props["file-local-options/glsl-shaders"])
+    expect(what .. "…the frame shader back in the warp's place", f .. "," .. wp, "1,0")
+    local lists = 0
+    for _, w in ipairs(writes) do
+        if w.name == "file-local-options/glsl-shaders" then lists = lists + 1 else expect(what .. "…off: mpv's geometry not written (" .. w.name .. ")", false, true) end
+    end
+    expect(what .. "…in one write", lists, 1)
+end
+-- Not turned: nothing in mpv's list as recorded, mpv's turn off as well (the same as 0 for it, never switched)
+props["file-local-options/glsl-shaders"] = {}
+props["video-dec-params"] = { w = 1920, h = 1080, rotate = 0 }
+reply_output = { 1920, 1080 }
+load(NO_LENS, nil, "no")
+changed("video-dec-params")
+expect("not turned: no frame shader", frame_shader(props["file-local-options/glsl-shaders"]), nil)
+expect("…mpv's turn off", props["file-local-options/video-rotate"], "no")
+writes = {}
+messages.still()
+messages.still()
+for _, w in ipairs(writes) do
+    if w.name ~= "file-local-options/glsl-shaders" then expect("…on and off: mpv's geometry not written (" .. w.name .. ")", false, true) end
 end
 props["video-dec-params"] = nil
 
