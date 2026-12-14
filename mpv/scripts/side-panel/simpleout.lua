@@ -189,6 +189,20 @@ local function photo_denoised(g, env)
     return on ~= false
 end
 
+-- Whether the photo saved from the frame (framing on) is denoised, though the frame on screen isn't: while framing
+-- the warp's denoise has no frames after the one shown, and paused none around it (#399). gyroflow-export renders a
+-- framed photo itself, from its neighbours: Balanced and Highest where the clip has its denoise on, Custom with its
+-- frames set (As on screen: playback's, where it has the denoise on), Quickest never
+local function framing_denoised(g, env, c)
+    if not c.active or st(env, "view360").available == true then return false end
+    local all = type(g.export_settings) == "table" and g.export_settings or {}
+    local now = es.normalize(all.photo, "photo")
+    if now.quality == "quickest" then return false end
+    if now.quality == "balanced" or now.quality == "highest" then return photo_denoised(g, env) end
+    if now.radius ~= "displayed" then return (tonumber(now.radius) or 0) > 0 end
+    return c.camera ~= nil and photo_denoised(g, env) and g.temporal_denoise ~= "off"
+end
+
 local function quality_part(u, x, w, y, env, kind, xk, in_view)
     local s = u.s
     local g = st(env, "gyroflow")
@@ -328,6 +342,10 @@ local function photo(u, x, w, y, env)
                                            .. "Alt+drag or turning two fingers: the horizon. Enter saves, Esc ends framing"
                 or "A frame over the video. Not stabilized: the picture itself moves and zooms. Drag to move it, wheel or pinch to zoom. "
                    .. "Enter saves, Esc ends framing")
+            -- (#399: Anton 2026-12-14 chose this line for now; the preview denoised once framing stops is the real fix)
+            if framing_denoised(g, env, c) then
+                y = u:caption(x, w, y + 4 * s, "Denoised when saved, not while framing")
+            end
             local aspect = c.aspect or "original"
             for i, row in ipairs(ASPECTS) do
                 local opts, at = {}, nil
