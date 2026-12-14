@@ -2,8 +2,7 @@
 -- with Cancel and the panel's own button at their end (prototype of 2026-12-11, docs/design/simple-panel.md)
 --
 -- M.draw(u, x, w, y, view, env): view "photo", "export" or Custom quality's ("photo-quality", "export-quality");
--- env.go(view) (a view opened over this one), env.state(name), env.settings_rows(u, x, w, y, g, kind,
--- why) (main.lua's: an export's size, encoding and quality), env.clock(s), env.platform, env.export_choice (the kind
+-- env.go(view) (a view opened over this one), env.state(name), env.clock(s), env.platform, env.export_choice (the kind
 -- picked, per kind of clip), env.back() (the view closed)
 local mp = require 'mp'
 local ui = require 'ui'

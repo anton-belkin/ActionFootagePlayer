@@ -71,7 +71,7 @@ end
 
 -- Why the button can't make its kind now (nil: it can)
 function M.busy(kind, v)
-    if (kind == "360" or kind == "flat") and recording(v).taking then return "Stop recording first (the 360° tab)" end
+    if (kind == "360" or kind == "flat") and recording(v).taking then return "Stop recording first (Advanced 360° settings)" end
     return nil
 end
 

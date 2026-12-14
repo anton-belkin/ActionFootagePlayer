@@ -42,6 +42,7 @@ this clip, what it needs for that, and ask only the one question cameras don't a
 7. **Show expert settings** (a switch): on, the rail of all the parts (Source, Transform, Output…) is beside the panel,
    the Simple part one of them, its icon **AUTO**; off, Simple alone, without the rail, always open. As last left, for
    the app (`~~state/afp-expert`); off at first. Script message `side_panel expert on|off|toggle`.
+   *(Removed 2026-12-14 with the whole expert view: see "The expert view removed" at the end.)*
 
 ## The lights
 
@@ -593,7 +594,7 @@ Only what the player already does, put in new places, with the prototype's Engli
   once as the water answer is (`input-keep`). One switch, *Camera's gyro · From the picture*, in three places that
   send the same message (`script-message-to gyroflow motion-source …`): Input data's Motion line, Advanced
   stabilization (with the Motion data heading; a clip with one kind says which there, as a line), and the Motion data
-  picker (its rows pickable then). The expert Transform tab has it as a Motion row. The clip is played again with the
+  picker (its rows pickable then). The clip is played again with the
   one picked; measured motion has no horizon in it, so the horizon lock is greyed out as for a clip with only that.
   The denoise aligns its frames by the warp's motion, so it follows. Exports take it: the settings' `motion`
   (`--motion`), from the playing clip's settings or a saved view's (`settings.lua of_view`), the Library's recipes
@@ -604,5 +605,62 @@ Only what the player already does, put in new places, with the prototype's Engli
 
   ![The motion data choice, before and after: Input data, then Advanced stabilization (the gyro, the picture)](../img/simple-panel/redesign17-motion-choice-before-after.jpg)
 
-Not in the player, left out until Anton decides (2026-12-11): the clip's comment. 360° clips keep the 360 view part
-as before.
+Not in the player, left out until Anton decides (2026-12-11): the clip's comment.
+
+## The expert view removed (2026-12-14)
+
+Anton: "remove all the expert panels: everything has moved to Home and its views". The switch *Show expert settings*,
+the rail and its parts (Source, Transform, Output, Performance & Quality, Telemetry, Underwater colour, Player,
+360° view, Support) are gone, with the lens dialog (`lensdialog.lua`) and the `side_panel expert` message. Simple is
+the panel. Three parts stay, reached from it with ‹ Home and Done: the **Playlist** (F8), the **Dolby Vision trims**
+(Advanced colour) and the **Project** view (This clip › Start a project…, and the workspace's `tab project` when
+something needs a project). Twelve groups of controls had no home in Simple; Anton took the suggested place for each
+("Yes, all 12"). Where every control is now:
+
+| Expert part | Control | Where it is now |
+|---|---|---|
+| Source | Show in Finder, Copy path | This clip › In the folder: **Show in Finder**, **Copy path** *(new)* |
+| Source | Open the whole clip at … (a moment plays) | This clip, at the top: **Open the whole clip at …** *(new)* |
+| Source | Save to the source / Revert | Home › Save / Revert (the input is kept as it's picked) |
+| Source | Log curve | Input data › Colour profile › Change |
+| Source | Recorded turned 0/90/180/270 | Input data › Orientation › Change; the file's own turn said under it *(new)* |
+| Source | Lens for the mode: Find, Estimate, Quick, list, try, use | Input data › Lens › Change (Lens profile picker) |
+| Source | Lens: keep a try for this clip only; make one tried on this clip the mode's; forget the mode's / the clip's | Lens profile picker: **Keep it for this clip only**, the clip's lens pickable (Apply makes it the mode's), **Forget the lens …** *(new)* |
+| Source | Under water Auto/Yes/No | Under water? card; Input data › Under water › Change |
+| Source | Measure the motion again, Edit in Gyroflow… | Motion data picker; Advanced stabilization |
+| Source | Marks, previous/next clip, Autoplay next, Loop the clip | This clip; the bar |
+| Source | Info: Dolby Vision profile, "No ready lens (type, mode N)", where the lens comes from | Input data captions *(new)* |
+| Project (copy in the rail) | Project folder in Finder; Show all clips; previews being made + Stop | This clip › Project *(new)* |
+| Project | New moments stabilized on their own | This clip › Project *(new)* |
+| Project | Moment: Stabilized on its own; Open the whole clip at t (moment, photo) | This clip, at the top *(new)* |
+| Project | Open in Action Footage Library, Show all moments, moments ⋯ | This clip |
+| Project | Accept/Reject, stars, tags, Tag… | Home strip; This clip |
+| Project | Recent tags, one click | This clip › Tags: the recent ones as chips *(new)* |
+| Output | Display look, look notes | Advanced colour › Look, with what the look is under it *(note new)* |
+| Output | Dolby Vision trims… | Advanced colour › Dolby Vision trims (the part is kept) |
+| Output | Subtitles | Advanced telemetry |
+| Output | Marks, Clear, export settings, Export + kind, Cancel, last export | Export… (+ Custom) |
+| Output | Save a photo of this frame | Save photo… |
+| Output | Make these the defaults (look on this screen) | Advanced colour › **Set as default for log and HDR clips** (HDR clips too now) |
+| Transform | Save / Revert / Use as default; Auto save | Home › Save / Revert / Set as default for new clips; where they're kept said under them *(new)* |
+| Transform | Stabilization, Level, Horizon, Motion (#408) | Stabilization block; Advanced stabilization; Input data › Motion |
+| Transform | Measure motion; Stabilize in / Make a Gyroflow project | Motion picker; Advanced stabilization |
+| Transform | Lens, projection, aspect, orientation, colour aberration | Lens & frame; Advanced lens & frame |
+| Transform | Temporal denoise, Stronger | Denoise block |
+| Transform | Gyroflow project's values | Advanced stabilization, with its Projection *(new line)* |
+| Performance & Quality | Size, Temporal denoise, Edges, Skip CA, Ask when slow | Quality › Custom… |
+| Performance & Quality | Make these the defaults | Custom quality › **Set edge fill as default** *(new)*; the rest by Home's Set as default |
+| Telemetry | Show, Corner, Units, Make default | Telemetry block; Advanced telemetry |
+| Telemetry | Field switches | Advanced telemetry: each line the clip has, Depth, Height and Altitude apart *(new)* |
+| Underwater colour | On, Brighter, Strength | Colour; Advanced colour |
+| Underwater colour | This frame's analysis | Advanced colour › Analysis of this frame, with Water purple, Red, Blue, applied *(new)* |
+| Player | Speed, Loop, Fullscreen | the bar |
+| Player | Always on top; sound track (clips with more than one) | This clip › **Always on top**, **Sound** *(new)* |
+| Support | Version, Keys…, Note for the agent…, Report this camera…, Set up again…, Website, GitHub, Something's wrong here (trace on) | Home › **Help & about ›** *(new view)* |
+| 360° view | Look around, Follows | 360° view block |
+| 360° view | Projection, FOV, Horizon, Look ahead again, recording, takes | Advanced 360° settings |
+| 360° view | Export flat / 360 | Export… › Picture |
+| Kept as they were | Playlist (F8), Dolby Vision trims, Project view (Start a project…) | reached from Simple, with ‹ Home / Done |
+| Gone | Show expert settings switch, the rail, `side_panel expert`, `tab=`/`open=` options, the lens dialog (lensdialog.lua) | — |
+
+![Before and after: the expert rail and its Source part; Home, This clip, Help & about](../img/simple-panel/redesign18-no-expert-before-after.jpg)

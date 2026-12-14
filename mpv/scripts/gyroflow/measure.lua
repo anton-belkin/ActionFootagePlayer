@@ -9,7 +9,7 @@
 -- and a card. The measuring goes on while the clip plays; another clip opened meanwhile doesn't stop it.
 --
 -- Also the lens chosen in the side panel for the clip's whole mode (script messages assign-lens <id>, forget-lens), and
--- the panel's lens dialog (side-panel/lensdialog.lua), the Library's in the player: lens-dialog (the mode's lenses,
+-- the panel's Lens profile picker (side-panel/simplepick.lua), the Library's in the player: lens-dialog (the mode's lenses,
 -- gyroflow-optical --lenses, in user-data/gyroflow/lenses), lens-find / lens-estimate (run on the clip playing, how far
 -- in user-data/gyroflow/lens_job, the list read again as lenses are tried), lens-quick (Find stopped at the first lens
 -- that fits: gyroflow.conf lens_quick, on by default), lens-use keep <n> | assign <id> | promote (the lens kept for the

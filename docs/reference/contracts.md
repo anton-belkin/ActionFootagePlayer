@@ -163,7 +163,7 @@ camera's sphere, an export's own choices. It's built once and taken as it is by 
 
 - **Built by** the gyroflow plugin for the clip playing (`gyroflow/gpupath.lua` `gpu_settings`, published as
   `user-data/gyroflow/settings` and in `render_args`' dump), and by `gyroflow/settings.lua` `of_view` for a saved
-  view (a moment's, a clip of the Project tab, a Library recipe's `view`). `export.lua` `export_settings` is the one
+  view (a moment's, a clip preview, a Library recipe's `view`). `export.lua` `export_settings` is the one
   function every route makes its settings with: the plugin's own, or `of_view`'s; the dlogm plugin's look and colour
   over the clip playing's (`as_it_looks`); the export's choices over both (`exportsettings.lua` `apply`).
 - **Taken by** `gyroflow-gpu-table`: its request is the settings' keys it reads (`settings.lua` `request`) with what
@@ -307,7 +307,7 @@ JSON line.
 - `gyroflow-probe <video>` (the gyroflow plugin, as a clip loads): `mode` (`default`, or `null` with `reason`),
   `width`, `height`, `motion` (`optical` with `measured` for an `.afp-motion`), `lens`, `camera`, `color`, `water`,
   `stabilized_in_camera`, `rotation`, `spherical`, `rig360`.
-- `--lens <video>` (side panel's Source tab; the Library's lens info): `camera`, `lens`, `from`, `types`, `type`,
+- `--lens <video>` (side panel's Input data and Lens profile picker; the Library's lens info): `camera`, `lens`, `from`, `types`, `type`,
   `recorded`, `default`, `mode`, `mode_key`, `candidates`, `curated_file`, `project`.
 - `--save-lens`, `--assign-lens <video> <id>`, `--forget-lens` (the Library): change the user's list or the player's
   lens database; `{error}` and exit 1 on failure.
@@ -321,7 +321,7 @@ JSON line.
 ## gyroflow-optical (from the Library)
 
 Lines on stdout, one JSON object per clip: `--lens-types <video>...` (`{path, camera, types: [[id, label]], type,
-recorded, mode}`), `--lenses <video>` (the lens dialog's choices), `--lens-for <video> keep|assign <n|id>`
+recorded, mode}`), `--lenses <video>` (the Lens profile picker's choices), `--lens-for <video> keep|assign <n|id>`
 (`{name, how, from, profile}`, which the Library writes into the clip's own file), `--keep-lens <video> <n>`,
 `--promote-lens <video>`, `--try-lens`. `--batch` is the job protocol above. `AFL_OPTICAL` overrides the tool.
 
@@ -424,15 +424,15 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | agent | `report` | `mpv/scripts/agent/main.lua` | — |
 | agent | `say` | `mpv/scripts/agent/main.lua` | — |
 | agent | `snapshot` | `mpv/scripts/agent/main.lua` | — |
-| dji_telemetry | `field` | `mpv/scripts/dji-telemetry/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleadv.lua`, `mpv/scripts/side-panel/simpleview.lua` and 1 more |
+| dji_telemetry | `field` | `mpv/scripts/dji-telemetry/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/simpleadv.lua`, `mpv/scripts/side-panel/simpleview.lua`, `tests/sidepanel_test.lua` |
 | dji_telemetry | `notify-answer` | `mpv/scripts/side-panel/notify_client.lua` | — |
-| dji_telemetry | `position` | `mpv/scripts/dji-telemetry/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleadv.lua` |
-| dji_telemetry | `remember` | `mpv/scripts/dji-telemetry/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleadv.lua` |
+| dji_telemetry | `position` | `mpv/scripts/dji-telemetry/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/simpleadv.lua` |
+| dji_telemetry | `remember` | `mpv/scripts/dji-telemetry/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/simpleadv.lua` |
 | dji_telemetry | `reset` | `mpv/scripts/dji-telemetry/main.lua` | `mpv/scripts/side-panel/unsaved.lua`, `tests/unsaved_test.lua` |
 | dji_telemetry | `show` | `mpv/scripts/dji-telemetry/main.lua` | `mpv/scripts/side-panel/simpleview.lua`, `mpv/scripts/workspace/viewsave.lua`, `tests/sidepanel_test.lua` |
-| dji_telemetry | `units` | `mpv/scripts/dji-telemetry/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleadv.lua` |
+| dji_telemetry | `units` | `mpv/scripts/dji-telemetry/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/simpleadv.lua` |
 | dlogm | `color` | `mpv/scripts/dlogm/main.lua` | `mpv/scripts/side-panel/simpleview.lua`, `mpv/scripts/side-panel/unsaved.lua`, `mpv/scripts/workspace/viewsave.lua`, `tests/unsaved_test.lua` |
-| dlogm | `curve` | `mpv/scripts/dlogm/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simplepick.lua`, `mpv/scripts/workspace/viewsave.lua` |
+| dlogm | `curve` | `mpv/scripts/dlogm/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/simplepick.lua`, `mpv/scripts/workspace/viewsave.lua` |
 | dlogm | `denoise` | `mpv/scripts/dlogm/main.lua` | — |
 | dlogm | `dv-neutral` | `mpv/scripts/dlogm/main.lua` | `mpv/scripts/side-panel/main.lua` |
 | dlogm | `dv-reset` | `mpv/scripts/dlogm/main.lua` | `mpv/scripts/side-panel/main.lua` |
@@ -440,67 +440,67 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | dlogm | `gyroflow-shader` | `mpv/scripts/dlogm/main.lua` | `mpv/scripts/gyroflow/shaders.lua` |
 | dlogm | `look` | `mpv/scripts/dlogm/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleadv.lua` |
 | dlogm | `notify-answer` | `mpv/scripts/side-panel/notify_client.lua` | — |
-| dlogm | `remember` | `mpv/scripts/dlogm/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleadv.lua` |
+| dlogm | `remember` | `mpv/scripts/dlogm/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/simpleadv.lua`, `tests/sidepanel_test.lua` |
 | dlogm | `uw-color` | `mpv/scripts/dlogm/main.lua` | `tests/uwcolor_auto_test.lua` |
-| dlogm | `uw-set` | `mpv/scripts/dlogm/uwcolor.lua` | `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleadv.lua`, `mpv/scripts/side-panel/simpleview.lua`, `mpv/scripts/workspace/viewsave.lua` and 2 more |
-| footage_menu | `copy-path` | `mpv/scripts/footage-menu/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
+| dlogm | `uw-set` | `mpv/scripts/dlogm/uwcolor.lua` | `mpv/scripts/side-panel/simpleadv.lua`, `mpv/scripts/side-panel/simpleview.lua`, `mpv/scripts/workspace/viewsave.lua`, `tests/sidepanel_test.lua` and 1 more |
+| footage_menu | `copy-path` | `mpv/scripts/footage-menu/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/simpleclip.lua`, `tests/sidepanel_test.lua` |
 | footage_menu | `help` | `mpv/scripts/footage-menu/main.lua` | `mpv/scripts/footage-menu/main.lua` |
-| footage_menu | `keys` | `mpv/scripts/footage-menu/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
+| footage_menu | `keys` | `mpv/scripts/footage-menu/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `tests/sidepanel_test.lua` |
 | footage_menu | `notify-answer` | `mpv/scripts/side-panel/notify_client.lua` | — |
 | footage_menu | `report` | `mpv/scripts/footage-menu/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
-| footage_menu | `reveal` | `mpv/scripts/footage-menu/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
+| footage_menu | `reveal` | `mpv/scripts/footage-menu/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/simpleclip.lua`, `tests/sidepanel_test.lua` |
 | footage_menu | `setup` | `mpv/scripts/footage-menu/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 | gyroflow | `afp-compare` | `mpv/scripts/gyroflow/compare.lua` | `mpv/scripts/side-panel/simpleview.lua`, `mpv/scripts/side-panel/tour.lua`, `tests/sidepanel_test.lua`, `tests/tour_test.lua` |
 | gyroflow | `apply-view` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/workspace/viewsave.lua` |
-| gyroflow | `aspect` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleadv.lua`, `tests/sidepanel_test.lua` |
+| gyroflow | `aspect` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/side-panel/simpleadv.lua` |
 | gyroflow | `assign-lens` | `mpv/scripts/gyroflow/measure.lua` | `tests/afp_motion_ipc.py` |
-| gyroflow | `cancel-export` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleout.lua`, `tests/sidepanel_test.lua` |
-| gyroflow | `chromatic` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleview.lua` |
+| gyroflow | `cancel-export` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/simpleout.lua` |
+| gyroflow | `chromatic` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/simpleview.lua` |
 | gyroflow | `crop` | `mpv/scripts/gyroflow/crop.lua` | `mpv/scripts/side-panel/simpleout.lua`, `mpv/scripts/side-panel/simpleview.lua` |
 | gyroflow | `crop-aspect` | `mpv/scripts/gyroflow/crop.lua` | `mpv/scripts/side-panel/simpleout.lua` |
 | gyroflow | `crop-dump` | `mpv/scripts/gyroflow/crop.lua` | — |
 | gyroflow | `crop-reset` | `mpv/scripts/gyroflow/crop.lua` | `mpv/scripts/side-panel/simpleout.lua` |
 | gyroflow | `crop-set` | `mpv/scripts/gyroflow/crop.lua` | `mpv/scripts/side-panel/simpleout.lua` |
-| gyroflow | `denoise-strong` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleview.lua` |
-| gyroflow | `edges` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleadv.lua` |
-| gyroflow | `export` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleout.lua`, `tests/exportkind_test.lua` and 1 more |
+| gyroflow | `denoise-strong` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/simpleview.lua` |
+| gyroflow | `edges` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/simpleadv.lua` |
+| gyroflow | `export` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/simpleout.lua`, `tests/exportkind_test.lua`, `tests/sidepanel_test.lua` |
 | gyroflow | `export-batch` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/workspace/renders.lua` |
 | gyroflow | `export-batch-stop` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/workspace/batch.lua` |
-| gyroflow | `export-setting` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleout.lua`, `tests/sidepanel_test.lua` |
+| gyroflow | `export-setting` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/side-panel/simpleout.lua`, `tests/sidepanel_test.lua` |
 | gyroflow | `export-start` | `mpv/scripts/gyroflow/export.lua` | — |
 | gyroflow | `forget-lens` | `mpv/scripts/gyroflow/measure.lua` | — |
 | gyroflow | `gesture` | `mpv/scripts/gyroflow/gestures.lua` | — |
-| gyroflow | `horizon-lock` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleview.lua`, `tests/afp_motion_ipc.py` and 1 more |
+| gyroflow | `horizon-lock` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/simpleview.lua`, `tests/afp_motion_ipc.py`, `tests/sidepanel_test.lua` |
 | gyroflow | `lens` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/side-panel/main.lua`, `tests/sidepanel_test.lua` |
 | gyroflow | `lens-dialog` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua`, `tests/lens_dialog_ipc.py`, `tests/sidepanel_test.lua` |
 | gyroflow | `lens-estimate` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua` |
 | gyroflow | `lens-find` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua`, `tests/lens_dialog_ipc.py` |
-| gyroflow | `lens-forget` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua`, `tests/lens_dialog_ipc.py` |
+| gyroflow | `lens-forget` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua`, `tests/lens_dialog_ipc.py`, `tests/sidepanel_test.lua` |
 | gyroflow | `lens-mode` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/simpleview.lua`, `mpv/scripts/side-panel/tour.lua`, `tests/tour_test.lua` |
 | gyroflow | `lens-quick` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua` |
-| gyroflow | `lens-try` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua`, `tests/lens_dialog_ipc.py` |
-| gyroflow | `lens-use` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua` |
-| gyroflow | `level` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleview.lua`, `tests/sidepanel_test.lua` |
+| gyroflow | `lens-try` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua`, `tests/lens_dialog_ipc.py`, `tests/sidepanel_test.lua` |
+| gyroflow | `lens-use` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua`, `tests/lens_dialog_ipc.py`, `tests/sidepanel_test.lua` |
+| gyroflow | `level` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/simpleview.lua` |
 | gyroflow | `live-photo` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/side-panel/simpleout.lua` |
 | gyroflow | `moment-picture` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/workspace/momentsave.lua` |
-| gyroflow | `motion-source` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simplepick.lua`, `mpv/scripts/side-panel/simpleview.lua`, `tests/sidepanel_test.lua` |
+| gyroflow | `motion-source` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/side-panel/simplepick.lua`, `mpv/scripts/side-panel/simpleview.lua`, `tests/sidepanel_test.lua` |
 | gyroflow | `notify-answer` | `mpv/scripts/side-panel/notify_client.lua` | — |
-| gyroflow | `orientation` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleadv.lua` |
-| gyroflow | `photo` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/gyroflow/crop.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleout.lua`, `tests/sidepanel_test.lua` |
+| gyroflow | `orientation` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/side-panel/simpleadv.lua` |
+| gyroflow | `photo` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/gyroflow/crop.lua`, `mpv/scripts/side-panel/simpleout.lua`, `tests/sidepanel_test.lua` |
 | gyroflow | `photo-at` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/workspace/marksjob.lua`, `mpv/scripts/workspace/renders.lua` |
 | gyroflow | `photo-full` | `mpv/scripts/gyroflow/export.lua` | — |
 | gyroflow | `photo-system` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/side-panel/simpleout.lua`, `tests/sidepanel_test.lua` |
 | gyroflow | `preview` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/workspace/marksjob.lua`, `mpv/scripts/workspace/momentsave.lua` |
 | gyroflow | `projection` | `mpv/scripts/gyroflow/main.lua` | — |
-| gyroflow | `quality` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleadv.lua`, `tests/sidepanel_test.lua` |
+| gyroflow | `quality` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/simpleadv.lua`, `tests/sidepanel_test.lua` |
 | gyroflow | `quality-step` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/side-panel/simpleview.lua` |
-| gyroflow | `remember` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleview.lua` |
-| gyroflow | `remember-quality` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/side-panel/main.lua` |
-| gyroflow | `reveal-last-export` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleout.lua` |
-| gyroflow | `rotate` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simplepick.lua`, `mpv/scripts/workspace/viewsave.lua`, `tests/sidepanel_test.lua` |
+| gyroflow | `remember` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/simpleview.lua` |
+| gyroflow | `remember-quality` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/side-panel/simpleadv.lua`, `tests/sidepanel_test.lua` |
+| gyroflow | `reveal-last-export` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/simpleout.lua` |
+| gyroflow | `rotate` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/side-panel/simplepick.lua`, `mpv/scripts/workspace/viewsave.lua`, `tests/sidepanel_test.lua` |
 | gyroflow | `session-reset` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/side-panel/unsaved.lua`, `tests/unsaved_test.lua` |
-| gyroflow | `underwater` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simplehints.lua`, `mpv/scripts/side-panel/simplepick.lua` and 3 more |
-| gyroflow | `view` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleview.lua`, `mpv/scripts/side-panel/tour.lua` and 2 more |
+| gyroflow | `underwater` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/simplehints.lua`, `mpv/scripts/side-panel/simplepick.lua`, `mpv/scripts/side-panel/simpleview.lua` and 2 more |
+| gyroflow | `view` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/simpleview.lua`, `mpv/scripts/side-panel/tour.lua`, `tests/sidepanel_test.lua` and 1 more |
 | highlights | `go` | `mpv/scripts/highlights/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 | highlights | `mark` | `mpv/scripts/highlights/main.lua` | `library/src/tests/live_e2e.rs` |
 | highlights | `notify-answer` | `mpv/scripts/side-panel/notify_client.lua` | — |
@@ -510,7 +510,6 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | side_panel | `ask` | `mpv/scripts/side-panel/notify.lua` | `mpv/scripts/side-panel/notify_client.lua` |
 | side_panel | `bar` | `mpv/scripts/side-panel/main.lua` | `mpv/scripts/agent/main.lua` |
 | side_panel | `dump` | `mpv/scripts/side-panel/main.lua` | `tests/afp_motion_ipc.py`, `tests/lens_dialog_ipc.py`, `tests/scrub_ipc.py` |
-| side_panel | `expert` | `mpv/scripts/side-panel/main.lua` | — |
 | side_panel | `gesture` | `mpv/scripts/side-panel/main.lua` | — |
 | side_panel | `leave` | `mpv/scripts/side-panel/unsaved.lua` | `mpv/scripts/footage-menu/main.lua` |
 | side_panel | `notify` | `mpv/scripts/side-panel/notify.lua` | `mpv/scripts/side-panel/notify_client.lua`, `mpv/scripts/side-panel/tour.lua` |
@@ -518,33 +517,33 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | side_panel | `panel` | `mpv/scripts/side-panel/main.lua` | `mpv/scripts/side-panel/main.lua` |
 | side_panel | `part-a` | `mpv/scripts/side-panel/main.lua` | `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleout.lua` |
 | side_panel | `part-b` | `mpv/scripts/side-panel/main.lua` | `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleout.lua` |
-| side_panel | `popover` | `mpv/scripts/side-panel/main.lua` | `tests/lens_dialog_ipc.py` |
+| side_panel | `popover` | `mpv/scripts/side-panel/main.lua` | — |
 | side_panel | `scrub` | `mpv/scripts/side-panel/main.lua` | — |
-| side_panel | `simple` | `mpv/scripts/side-panel/main.lua` | — |
-| side_panel | `tab` | `mpv/scripts/side-panel/main.lua` | `mpv/scripts/workspace/common.lua`, `tests/afp_motion_ipc.py`, `tests/lens_dialog_ipc.py` |
+| side_panel | `simple` | `mpv/scripts/side-panel/main.lua` | `tests/afp_motion_ipc.py`, `tests/lens_dialog_ipc.py` |
+| side_panel | `tab` | `mpv/scripts/side-panel/main.lua` | `mpv/scripts/workspace/common.lua` |
 | side_panel | `tour` | `mpv/scripts/side-panel/tour.lua` | — |
 | side_panel | `welcome` | `mpv/scripts/side-panel/welcome.lua` | — |
 | view360 | `gesture` | `mpv/scripts/gyroflow/gestures.lua` | — |
 | view360 | `notify-answer` | `mpv/scripts/side-panel/notify_client.lua` | — |
 | view360 | `view360` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/simpleview.lua`, `tests/sidepanel_test.lua` |
-| view360 | `view360-clear` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleadv.lua` |
+| view360 | `view360-clear` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/simpleadv.lua` |
 | view360 | `view360-frame` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/simpleadv.lua`, `tests/sidepanel_test.lua` |
 | view360 | `view360-heading` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/simpleview.lua`, `tests/sidepanel_test.lua` |
 | view360 | `view360-play-recording` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/simpleadv.lua` |
 | view360 | `view360-projection` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/simpleadv.lua`, `tests/sidepanel_test.lua` |
 | view360 | `view360-record` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/simpleadv.lua`, `tests/sidepanel_test.lua` |
 | view360 | `view360-reset` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/simpleadv.lua`, `tests/sidepanel_test.lua` |
-| view360 | `view360-set` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleadv.lua` |
+| view360 | `view360-set` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/simpleadv.lua` |
 | view360 | `view360-size` | `mpv/scripts/view360/main.lua` | — |
 | view360 | `view360-tidy` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/simpleadv.lua` |
 | view360 | `view360-undo` | `mpv/scripts/view360/main.lua` | `mpv/scripts/side-panel/simpleadv.lua` |
-| workspace | `autoplay` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleclip.lua` |
+| workspace | `autoplay` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/simpleclip.lua` |
 | workspace | `catalog-note` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/gyroflow/export.lua`, `mpv/scripts/gyroflow/gyroflowapp.lua`, `mpv/scripts/gyroflow/measure.lua`, `mpv/scripts/highlights/main.lua` and 1 more |
 | workspace | `changes-defaults` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/simpleview.lua`, `tests/sidepanel_test.lua` |
 | workspace | `changes-save` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/simpleview.lua`, `mpv/scripts/side-panel/unsaved.lua`, `tests/sidepanel_test.lua`, `tests/unsaved_test.lua` |
 | workspace | `changes-undo` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/simpleview.lua`, `mpv/scripts/side-panel/unsaved.lua`, `tests/sidepanel_test.lua`, `tests/unsaved_test.lua` |
-| workspace | `clips-folder` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/main.lua` |
-| workspace | `clips-stop` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
+| workspace | `clips-folder` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/main.lua`, `tests/sidepanel_test.lua` |
+| workspace | `clips-stop` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleclip.lua`, `tests/sidepanel_test.lua` |
 | workspace | `cut-after` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua` |
 | workspace | `cut-before` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua` |
 | workspace | `export-batch-done` | `mpv/scripts/workspace/main.lua` | — |
@@ -552,24 +551,24 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | workspace | `folder-set` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/simplehints.lua`, `mpv/scripts/side-panel/simplepick.lua`, `mpv/scripts/side-panel/simpleview.lua`, `tests/sidepanel_test.lua` |
 | workspace | `init-project` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 | workspace | `input-keep` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/gyroflow/main.lua`, `mpv/scripts/side-panel/simplehints.lua`, `mpv/scripts/side-panel/simplepick.lua`, `mpv/scripts/side-panel/simpleview.lua` and 1 more |
-| workspace | `input-revert` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/main.lua` |
-| workspace | `input-save` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/main.lua`, `tests/sidepanel_test.lua` |
+| workspace | `input-revert` | `mpv/scripts/workspace/main.lua` | — |
+| workspace | `input-save` | `mpv/scripts/workspace/main.lua` | — |
 | workspace | `input-set` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/dlogm/main.lua`, `mpv/scripts/dlogm/uwcolor.lua`, `mpv/scripts/gyroflow/controls.lua`, `mpv/scripts/gyroflow/framing.lua` |
 | workspace | `job-done` | `mpv/scripts/workspace/main.lua` | — |
-| workspace | `moment-alone` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
+| workspace | `moment-alone` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleclip.lua`, `tests/sidepanel_test.lua` |
 | workspace | `moment-edit` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 | workspace | `moment-play` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 | workspace | `moment-remove` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 | workspace | `moment-rename` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 | workspace | `moment-reveal` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
-| workspace | `moments-alone` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
-| workspace | `moments-folder` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleclip.lua` |
+| workspace | `moments-alone` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleclip.lua`, `tests/sidepanel_test.lua` |
+| workspace | `moments-folder` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 | workspace | `notify-answer` | `mpv/scripts/side-panel/notify_client.lua` | — |
 | workspace | `open-library` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleclip.lua` |
-| workspace | `open-original` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `tests/live_photo_ipc.py` |
+| workspace | `open-original` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleclip.lua`, `tests/live_photo_ipc.py` and 1 more |
 | workspace | `photo-link` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/gyroflow/export.lua` |
 | workspace | `preview-done` | `mpv/scripts/workspace/main.lua` | — |
-| workspace | `project-folder` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
+| workspace | `project-folder` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `tests/sidepanel_test.lua` |
 | workspace | `save-moment` | `mpv/scripts/workspace/main.lua` | — |
 | workspace | `tag` | `mpv/scripts/workspace/main.lua` | — |
 | workspace | `tag-ask` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/simpleclip.lua`, `tests/sidepanel_test.lua` |
@@ -578,10 +577,10 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | workspace | `tag-toggle` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/simpleclip.lua`, `tests/sidepanel_test.lua` |
 | workspace | `view-auto` | `mpv/scripts/workspace/main.lua` | — |
 | workspace | `view-own` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `tests/sidepanel_test.lua` |
-| workspace | `view-revert` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/main.lua` |
-| workspace | `view-save` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
+| workspace | `view-revert` | `mpv/scripts/workspace/main.lua` | — |
+| workspace | `view-save` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua` |
 
-160 messages in 10 plugins. A message with no sender by name is sent by the panel's or menu's tables, a forwarding helper, or the Library's IPC with a computed name.
+159 messages in 10 plugins. A message with no sender by name is sent by the panel's or menu's tables, a forwarding helper, or the Library's IPC with a computed name.
 <!-- END GENERATED: script-messages -->
 ### user-data keys
 <!-- BEGIN GENERATED: user-data -->

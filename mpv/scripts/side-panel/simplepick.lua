@@ -38,8 +38,9 @@ function M.new(env)
                     keep = function(v) mp.commandv("script-message-to", "workspace", "input-keep", "underwater", v) end },
         inturn = { try = function(v) mp.commandv("script-message-to", "gyroflow", "rotate", tostring(v)) end },
         incurve = { try = function(v) mp.commandv("script-message-to", "dlogm", "curve", v) end },
-        inlens = { try = function(r) mp.commandv("script-message-to", "gyroflow", "lens-try", r.how, r.what) end,
-                   back = function() mp.commandv("script-message-to", "gyroflow", "lens-forget", "clip") end,
+        -- (promote: the lens tried on this clip before, already on it: Apply makes it its mode's, Cancel leaves it be)
+        inlens = { try = function(r) if r.how ~= "promote" then mp.commandv("script-message-to", "gyroflow", "lens-try", r.how, r.what) end end,
+                   back = function(r) if r and r.how ~= "promote" then mp.commandv("script-message-to", "gyroflow", "lens-forget", "clip") end end,
                    keep = function(r) mp.commandv("script-message-to", "gyroflow", "lens-use", r.how, r.what) end },
     }
     local function try(view, value, was)
@@ -53,7 +54,7 @@ function M.new(env)
     function p.cancel()
         if not pv then return end
         local d = DO[pv.view]
-        if d.back then d.back() elseif pv.was ~= nil then d.try(pv.was) end
+        if d.back then d.back(pv.value) elseif pv.was ~= nil then d.try(pv.was) end
         pv = nil
     end
     local function apply()
@@ -200,16 +201,31 @@ function M.new(env)
         local VERDICT = { good = "Fits", single = "Fits", loose = "Not reliable", poor = "Doesn't fit", clip = "Tried" }
         for i, r in ipairs(list) do
             local use = type(r.use) == "table" and r.use or nil
-            local how = use and (use.keep ~= nil and "keep" or use.assign ~= nil and "assign") or nil
-            local what = how and tostring(use[how]) or nil
+            local how = use and (use.promote and "promote" or use.keep ~= nil and "keep" or use.assign ~= nil and "assign") or nil
+            local what = how == "promote" and "-" or how and tostring(use[how]) or nil
             local on = tried and tried.what == what and tried.how == how or (not tried and r.in_use)
             local fit = r.in_use and "In use" or VERDICT[r.verdict]
             y = row(u, x, w, y, "pick:lens:" .. i, tostring(r.name or ""):gsub("_", " "), on and true or false,
                     function() if how then try("inlens", { how = how, what = what }) end end,
-                    { pill = fit, green = r.in_use or r.verdict == "good" or r.verdict == "single", disabled = not how or r.clip })
+                    { pill = fit, green = r.in_use or r.verdict == "good" or r.verdict == "single", disabled = not how or (r.clip and how ~= "promote") })
         end
         if #list == 0 then y = u:caption(x, w, y, "No profile of this camera to pick: Estimate lens makes one from the clip") end
         y = preview_caption(u, x, w, y, "inlens", "Pick a profile to preview it on the video. Apply uses it for every clip of this camera mode")
+        -- The rest of the expert lens dialog's (Anton 2026-12-14): a profile tried kept for this clip alone; the one
+        -- tried on it before, or the one chosen for the mode, forgotten
+        local now = type(d.now) == "table" and d.now or {}
+        local function link(id, text, fn)
+            u:text(x, y + 8 * s, text, { size = 12, color = u:hovered(id) and C.text or "FF9B5B" })
+            u:hit(x, y, ui.text_width(text, 12, s), 18 * s, id, fn)
+            y = y + 22 * s
+        end
+        if tried and tried.how ~= "promote" then
+            link("pick:lens-clip", "Keep it for this clip only", function() pv = nil; env.back() end)
+        elseif not tried and d.clip_lens then
+            link("pick:lens-forget", "Forget the lens tried on this clip", function() mp.commandv("script-message-to", "gyroflow", "lens-forget", "clip") end)
+        elseif not tried and now.from == "own" then
+            link("pick:lens-forget", "Forget the lens chosen for this mode", function() mp.commandv("script-message-to", "gyroflow", "lens-forget", "mode") end)
+        end
         return bar(u, x, w, y, "inlens")
     end
 

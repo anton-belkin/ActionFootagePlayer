@@ -1,17 +1,15 @@
--- Unsaved changes, asked about (docs/design/simple-panel.md, "Saving"). With the expert settings off, a clip opens
--- with what's saved for it, else the defaults; what's changed in the Simple panel since (the workspace plugin's
+-- Unsaved changes, asked about (docs/design/simple-panel.md, "Saving"). A clip opens with what's saved for it, else the defaults; what's changed in the Simple panel since (the workspace plugin's
 -- user-data/workspace/changes) is asked about before it goes: at the clip's end, before the next or the previous
 -- clip by the keys, the buttons or the menu, and before the window closes. The clip is paused and a card asks "Save the changes to this clip?":
 -- Save (written beside it, then on), Don't save (back to what it opened with, then on), Cancel (stays, paused).
--- The master switch (as recorded) isn't a change. With the expert settings on, nothing is asked: their own Save,
--- Auto save and session stay as they were.
+-- The master switch (as recorded) isn't a change.
 --
 -- A clip opened from Finder or the Library while one with changes plays (or files dropped on the window) is asked about
 -- too: mpv's own handling of opened files (input-builtin-drag-and-drop) is off while there are changes, and they're
 -- taken from dropped-files here, as mpv would (input/dnd.c). Quitting from the menu (Cmd+Q) and the Dock icon puts
 -- the window's close key, CLOSE_WIN (mpv patch 0017), so it's asked about as the close button is.
 --
---   require('unsaved').init(env), from main.lua: env.notify (notify.lua), env.expert()
+--   require('unsaved').init(env), from main.lua: env.notify (notify.lua)
 
 local mp = require 'mp'
 
@@ -24,7 +22,6 @@ local bound = false
 local builtin_before = nil   -- input-builtin-drag-and-drop before it was turned off, while there are changes
 
 local function changes()
-    if env.expert() then return false end
     local w = mp.get_property_native("user-data/workspace")
     return type(w) == "table" and w.changes == true and w.path == mp.get_property("path")
 end
@@ -84,7 +81,7 @@ end
 -- menu's): asked first while there are changes, as the keys are. M.run runs any command, these guarded.
 local LEAVING = { ["playlist-next"] = true, ["playlist-prev"] = true, ["quit"] = true, ["quit-watch-later"] = true }
 function M.run(cmd)
-    if type(cmd) == "string" and LEAVING[cmd] and env and not env.expert() then return guarded(cmd)() end
+    if type(cmd) == "string" and LEAVING[cmd] and env then return guarded(cmd)() end
     mp.command(cmd)
 end
 
@@ -189,11 +186,9 @@ function M.init(e)
         if asking then asking, pending = false, nil; env.notify.notify({ id = M.ID, kind = "hide" }) end
         -- What was tried on this clip doesn't follow to the next: gyroflow's session, the log conversion and the
         -- telemetry overlay back to the defaults (a clip's saved ones come as it opens: the workspace's show)
-        if not env.expert() then
-            mp.commandv("script-message-to", "gyroflow", "session-reset")
-            mp.commandv("script-message-to", "dlogm", "color", "on")
-            mp.commandv("script-message-to", "dji_telemetry", "reset")
-        end
+        mp.commandv("script-message-to", "gyroflow", "session-reset")
+        mp.commandv("script-message-to", "dlogm", "color", "on")
+        mp.commandv("script-message-to", "dji_telemetry", "reset")
     end)
 end
 

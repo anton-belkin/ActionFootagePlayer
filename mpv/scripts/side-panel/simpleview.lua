@@ -1,12 +1,14 @@
 -- The side panel's Simple part, its Home (docs/design/simple-panel.md, the prototype of 2026-12-11): the clip's strip
 -- (stars, Pick, Reject, its moments and tags), the question Under water? until it's answered, Input data, the
 -- Enhancements switch over the five blocks (Colour, Stabilization, Lens & frame, Denoise, Telemetry), Save · Revert
--- and the default for new clips, Quality, Save photo and Export. Views open over Home ("‹ Home" in the header): This
--- clip (simpleclip.lua). What it says comes from simple.lua (the model); the facts are gathered here from what the
+-- and the default for new clips, Quality, Save photo and Export, Show panel on startup and Help & about. Views open over
+-- Home ("‹ Home" in the header): This clip (simpleclip.lua), the pickers (simplepick.lua), the Advanced panels and
+-- Custom quality (simpleadv.lua), Save photo and Export (simpleout.lua), the Dolby Vision trims and Help & about
+-- (main.lua's parts). What it says comes from simple.lua (the model); the facts are gathered here from what the
 -- plugins publish, and every control runs their own messages.
 --
---   local view = require('simpleview').new({ state = state, close = fn, open_lens = fn, choose = fn, expert = fn,
---                                            set_expert = fn, clip = fn(u, x, w, y) -> y, ... })
+--   local view = require('simpleview').new({ state = state, close = fn, clip = fn(u, x, w, y) -> y,
+--                                            part = fn(name, u, x, w, y) -> y, ... })
 --   view.part(u, x, w, y) -> y; view.header(u, px, pw, t0, hh); view.facts() -> the model's facts
 
 local mp = require 'mp'
@@ -30,14 +32,13 @@ local RESOLUTION = { auto = "Auto", display = "Screen", ["1080"] = "1080p", ["72
 -- The header's words
 M.TITLE, M.SUBTITLE = "Auto", "set up for each clip"
 -- The views over Home: their titles
-M.TITLES = { clip = "This clip", quality = "Custom quality", dv = "Dolby Vision trims" }
+M.TITLES = { clip = "This clip", quality = "Custom quality", dv = "Dolby Vision trims", help = "Help & about" }
 for k, t in pairs(require('simplepick').TITLES) do M.TITLES[k] = t end
 for k, t in pairs(require('simpleout').TITLES) do M.TITLES[k] = t end
--- The Advanced panels of the blocks: their titles, and the expert settings' part shown under the block (all the
--- settings it holds)
-local ADVANCED = { color = { "Advanced colour settings", "output" }, stab = { "Advanced stabilization settings", "transform" },
-                   lens = { "Advanced lens & frame settings", "transform" }, dn = { "Advanced denoise settings", "quality" },
-                   tele = { "Advanced telemetry settings", "telemetry" } }
+-- The Advanced panels of the blocks: their titles
+local ADVANCED = { color = { "Advanced colour settings" }, stab = { "Advanced stabilization settings" },
+                   lens = { "Advanced lens & frame settings" }, dn = { "Advanced denoise settings" },
+                   tele = { "Advanced telemetry settings" } }
 for a, adv in pairs(ADVANCED) do M.TITLES["adv:" .. a] = adv[1] end
 -- A 360° clip: one block, the 360° view, with what it follows (no Stabilization row: Anton 2026-12-12, "a separate
 -- Stabilization section isn't needed, only the 360 one"); its Advanced panel holds the rest: the projection, the field
@@ -209,8 +210,8 @@ function M.new(env)
     -- The header: what the part is (Auto: set up for each clip by itself; the clip's name is the window's title), Tab
     -- at the right (how it closes and opens again). Over Home, the view's title and "‹ Home" (back). title, sub, key:
     -- another part's header in this look (the Playlist's)
-    -- A view's header: "‹ <the one under it>" at the left, its title in the middle. Also for the expert settings'
-    -- parts opened from Home without the rail (back: to Simple)
+    -- A view's header: "‹ <the one under it>" at the left, its title in the middle. Also for main.lua's parts opened
+    -- from Home (the Project: back to Simple)
     function v.back_header(u, px, pw, t0, hh, title, back_to, fn)
         local s = u.s
         local i0 = #u.events + 1
@@ -304,7 +305,13 @@ function M.new(env)
             u:text(cx + 6 * s, cy, "·", { size = 12, color = STAR_OFF, align = 5 })
             cx = cx + 12 * s
             local room = x + w - cx
-            while #more > 4 and ui.text_width(more, 12, s) > room do more = more:sub(1, -6) .. "… ›" end
+            -- (too long: cut a character at a time before "… ›"; cutting 5 bytes and adding "… ›", 7, never ended)
+            if ui.text_width(more, 12, s) > room then
+                local base = more:gsub(" ›$", "")
+                repeat base = base:sub(1, -2):gsub("[\194-\244][\128-\191]*$", "")
+                until #base == 0 or ui.text_width(base .. "… ›", 12, s) <= room
+                more = base .. "… ›"
+            end
             link_at(u, cx, cy, "simple:clip", more, open("clip"))
             return y + 26 * s
         end
@@ -413,8 +420,22 @@ function M.new(env)
             local l = type(g.lens) == "table" and g.lens or {}
             local name = (l.lens or "") ~= "" and l.lens ~= "in the file" and l.lens or (l.camera or ""):gsub("^%s+", "")
             y = input_line(u, ix, iw, y, "lens", "✓", "Lens: " .. (name ~= "" and name or "known"), { "Change", to("inlens") })
+            -- Where it comes from (the expert Source tab's words, Anton 2026-12-14)
+            if l.from == "clip" then
+                y = u:caption(ix + 18 * s, iw - 18 * s, y - 4 * s, "Tried on this clip only: its mode's other clips keep theirs", { color = C.saved })
+            elseif not f.project and l.from ~= "file" and l.lens ~= "in the file" and (l.camera or "") ~= "" then
+                y = u:caption(ix + 18 * s, iw - 18 * s, y - 4 * s, "Kept for every clip of " .. tostring(l.mode_key or "this mode"))
+            end
         else
+            local l = type(g.lens) == "table" and g.lens or {}
             y = input_line(u, ix, iw, y, "lens", bad.lens and "!" or "–", "Lens: not known")
+            -- No profile: the lens type it was recorded in (or given) when it's named, and the camera's own number for
+            -- the mode, for trying lenses on it
+            local what = l.type_label and (l.type_label .. (l.mode and (", mode " .. l.mode) or "")) or l.mode and ("mode " .. l.mode) or nil
+            if what or (l.camera or "") ~= "" then
+                y = u:caption(ix + 18 * s, iw - 18 * s, y - 4 * s, "No ready lens" .. (what and (" (" .. what .. ")") or "")
+                              .. ((l.camera or "") ~= "" and (" for the " .. (l.camera:gsub("^%s+", ""))) or ""))
+            end
             y = u:button(ix + 18 * s, iw - 18 * s, y, "simple:lens", "Find the lens…", to("inlens"), { primary = true })
         end
         -- The motion
@@ -443,6 +464,10 @@ function M.new(env)
         if not f.project and not f.is360 then
             local turn = tonumber(g.rotation) or 0
             y = input_line(u, ix, iw, y, "turn", turn == 0 and "dim" or "✓", "Orientation: " .. (TURNS[turn] or (turn .. "°")), { "Change", to("inturn") })
+            local ft = tonumber(g.file_rotation) or 0
+            if ft ~= 0 then
+                y = u:caption(ix + 18 * s, iw - 18 * s, y - 4 * s, "The file says it's turned " .. ft .. "°: shown upright, and turned more by this")
+            end
         end
         -- The telemetry
         if f.telemetry then
@@ -456,6 +481,8 @@ function M.new(env)
             y = input_line(u, ix, iw, y, "curve", "✓", "Colour profile: " .. (f.mode or "log") .. (by_hand and " (set by hand)" or ""), { "Change", to("incurve") })
         elseif f.hdr then
             y = input_line(u, ix, iw, y, "curve", "✓", "Colour profile: " .. (f.mode or "HDR"), { "Change", to("incurve") })
+            local prof = raw.d and raw.d.dv_profile
+            if prof and prof ~= "" then y = u:caption(ix + 18 * s, iw - 18 * s, y - 4 * s, "Dolby Vision profile " .. tostring(prof)) end
         else
             y = input_line(u, ix, iw, y, "curve", "✓", "Colour profile: standard", { "+ Add log curve", to("incurve") })
         end
@@ -614,7 +641,7 @@ function M.new(env)
                              "script-message-to gyroflow horizon-lock " .. (raw.g.horizon_lock == "yes" and "no" or "yes"), nil, off)
             end
         elseif a == "tele" then
-            -- Four of the overlay's lines (the rest in the expert settings' Telemetry): depth under water, height
+            -- Four of the overlay's lines (the rest in Advanced telemetry): depth under water, height
             -- above it (a drone's, else the altitude); in or out of water; the photo's exposure (ISO, shutter,
             -- aperture, EV, white balance, one line); the speed
             local shown = type(raw.t.shown) == "table" and raw.t.shown or {}
@@ -711,7 +738,7 @@ function M.new(env)
     end
 
     -- Quality: Fastest · Balanced · Best (gyroflow's steps.lua) · Custom (anything else: set one by one, or Fast);
-    -- Custom opens the settings it's made of (for now the expert settings' Performance & Quality)
+    -- Custom opens the settings it's made of (Custom quality, simpleadv.lua)
     local OFF = { fastest = "denoise, CA off" }
     local function quality(u, x, w, y, f, raw)
         local s = u.s
@@ -799,6 +826,10 @@ function M.new(env)
             else
                 y = u:button(x, w, y, "simple:defaults", "Reset to defaults", "script-message-to workspace changes-defaults")
             end
+            -- Where its settings are kept (the expert Transform tab's "Transform defined in", Anton 2026-12-14)
+            local KEPT = { source = "Settings kept with this clip", moment = "Settings kept in this moment", preview = "Settings kept in this clip preview" }
+            local from = raw.ws.view_from
+            y = u:caption(x, w, y - 4 * s, KEPT[from] or "Nothing saved for this clip yet")
             y = link(u, x, y - 4 * s, "simple:remember", "Set as default for new clips", "script-message-to gyroflow remember")
         end
         u:divider(x, w, y + 4 * s)
@@ -830,17 +861,15 @@ function M.new(env)
             y = u:button(x + half + 8 * s, half, y, "simple:export", "Export…", function() v.go("export") end)
         end
         if v.tour_hl == "keep" then outline(u, x, w, keep_top - 4 * s, y - 2 * s) end
-        -- Expert settings: the rail of all the parts beside the panel (main.lua), as last left
-        if env.expert then
-            u:divider(x, w, y + 4 * s)
-            local on = env.expert()
-            y = u:switch(x, w, y + 10 * s, "simple:expert", "Show expert settings", on, function() env.set_expert(not on) end)
-        end
         -- Shown when a clip starts or not (Tab, the bar's buttons and the right-click menu show or hide it for now)
+        u:divider(x, w, y + 4 * s)
+        y = y + 10 * s
         if env.on_startup then
             local on = env.on_startup()
             y = u:switch(x, w, y, "simple:startup", "Show panel on startup", on, function() env.set_on_startup(not on) end)
         end
+        -- Help & about: the version, Keys, the reports, the links (the expert view's Support, Anton 2026-12-14)
+        y = link(u, x, y - 2 * s, "simple:help", "Help & about ›", function() v.go("help") end)
         -- The card's room closing: what's under it rises into its place
         if v.fold and v.fold.t0 then
             local e, done = ui.ease(v.fold.t0, FOLD, mp.get_time())
@@ -853,7 +882,7 @@ function M.new(env)
     local function adv_draw(u, x, w, y, what, f)
         return require('simpleadv').draw(u, x, w, y, what, {
             state = env.state, facts = f, go = function(view) v.go(view) end, tick = env.tick,
-            look_title = env.look_title or function(_, l) return l end,
+            look_title = env.look_title or function(_, l) return l end, look_note = env.look_note,
             subtitles = env.subtitles or function(_, _, _, _, yy) return yy end, key = env.key })
     end
     -- Done at the end of a view with nothing else that ends it (Anton 2026-12-13: "a Done button at the bottom of
@@ -907,6 +936,8 @@ function M.new(env)
             end
             -- The Dolby Vision trims, over Advanced colour
             if top == "dv" then return done(u, x, w, env.part and env.part("dv", u, x, w, y) or y) end
+            -- Help & about: the version, Keys, the reports, Set up again, the links (main.lua's support part)
+            if top == "help" then return done(u, x, w, env.part and env.part("support", u, x, w, y) or y) end
             v.home()
         end
         return home(u, x, w, y)
