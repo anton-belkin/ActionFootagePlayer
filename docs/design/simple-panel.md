@@ -555,5 +555,11 @@ Only what the player already does, put in new places, with the prototype's Engli
 
    ![The window as a clip opens on a 14" Retina screen, before and after (drawn from the sizes)](../img/simple-panel/redesign14-window-before-after.jpg)
 
+   - **The title bar only near the top** (Anton: "the title bar flashes in and out on every mouse move, irritating
+     while working in the side panel"; he chose: only with the mouse near the window's top). mpv showed it on every
+     move over the video and faded it out half a second later. mpv patch 0018: in a window it shows while the mouse is
+     within the bar's height and 12 points of the top; a move below that hides it after the usual half second, once.
+     Full screen as before; dragging the window by the bar, double-clicking it and its buttons are the bar's own.
+
 Not in the player, left out until Anton decides (2026-12-11): the clip's comment; choosing the gyro or the picture
 for a clip that has both. 360° clips keep the 360 view part as before.

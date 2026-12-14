@@ -1,0 +1,89 @@
+From 333cf6b08b3f22bc3f47de9bc10de32048e93d0b Mon Sep 17 00:00:00 2001
+From: Anton Belkin <anton.belkin@icloud.com>
+Date: Mon, 14 Dec 2026 11:46:19 +0100
+Subject: [PATCH] mac: in a window, show the title bar only with the mouse near
+ its top
+
+Every mouse move over the video showed the title bar, which then faded
+out half a second later, so it came and went over the video while the
+mouse was used anywhere in the window (in a side panel drawn by a
+script, say). In a window the bar now shows while the mouse is within
+the bar's height and a 12 point margin of the window's top, and a move
+below that hides it after the usual delay, once (later moves don't put
+it off). Full screen is as before. Dragging the window by the bar,
+double-clicking it and the window buttons are unchanged: they're the
+bar's own, shown while the mouse is over it.
+---
+ video/out/mac/title_bar.swift | 24 ++++++++++++++++++++++++
+ video/out/mac/view.swift      |  2 +-
+ 2 files changed, 25 insertions(+), 1 deletion(-)
+
+diff --git a/video/out/mac/title_bar.swift b/video/out/mac/title_bar.swift
+index d6d0cc22e..dfa62b153 100644
+--- a/video/out/mac/title_bar.swift
++++ b/video/out/mac/title_bar.swift
+@@ -25,6 +25,10 @@ class TitleBar: NSVisualEffectView {
+     static var height: CGFloat {
+         return NSWindow.frameRect(forContentRect: CGRect.zero, styleMask: .titled).size.height
+     }
++    // In a window, how far below the bar the mouse still shows it
++    static let margin: CGFloat = 12
++    // A hide is on its way (hideDelayed), not to be put off by each move below the bar
++    var hiding = false
+     var buttons: [NSButton] {
+         return ([.closeButton, .miniaturizeButton, .zoomButton] as [NSWindow.ButtonType]).compactMap { common.window?.standardWindowButton($0) }
+     }
+@@ -162,10 +166,29 @@ class TitleBar: NSVisualEffectView {
+             hideDelayed()
+         } else {
+             NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(hide), object: nil)
++            hiding = false
++        }
++    }
++
++    // The mouse moved over the video. In a window the bar shows only while the mouse is near the window's top (the
++    // bar's height and a margin), and moving below that hides it: shown on every move, it came and went over the
++    // video while the mouse was used anywhere in the window. In fullscreen, as before
++    func mouseMoved() {
++        guard let window = common.window else { return }
++        if window.isInFullscreen {
++            show()
++            return
++        }
++        guard let loc = common.view?.convert(window.mouseLocationOutsideOfEventStream, from: nil) else { return }
++        if loc.y <= TitleBar.height + TitleBar.margin {
++            show()
++        } else if !isHidden && !hiding {
++            hideDelayed()
+         }
+     }
+ 
+     @objc func hide(_ duration: TimeInterval = 0.20) {
++        hiding = false
+         guard let window = common.window else { return }
+         if window.isInFullscreen && !window.isAnimating {
+             alphaValue = 0
+@@ -186,6 +209,7 @@ class TitleBar: NSVisualEffectView {
+         NSObject.cancelPreviousPerformRequests(withTarget: self,
+                                                  selector: #selector(hide),
+                                                    object: nil)
++        hiding = true
+         perform(#selector(hide), with: nil, afterDelay: 0.5)
+     }
+ }
+diff --git a/video/out/mac/view.swift b/video/out/mac/view.swift
+index b3186c058..b54fbccd0 100644
+--- a/video/out/mac/view.swift
++++ b/video/out/mac/view.swift
+@@ -125,7 +125,7 @@ class View: NSView, CALayerDelegate {
+ 
+     override func mouseMoved(with event: NSEvent) {
+         signalMouseMovement(event)
+-        common.titleBar?.show()
++        common.titleBar?.mouseMoved()
+     }
+ 
+     override func mouseDragged(with event: NSEvent) {
+-- 
+2.42.0
+

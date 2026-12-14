@@ -88,7 +88,8 @@ What the patches add, by name: presentation through `AVSampleBufferDisplayLayer`
 0016), trackpad gestures to scripts (0008, 0012), the Metal layer's HDR state (0009), latency logging (0010), redraw on
 a shader parameter change (0011), no vsync wait in a window (0013), `--video-join` for two lens tracks (0014),
 unloading user shaders no longer listed (0015), quitting from the menu and the Dock icon as the window's close
-key, so the Simple panel can ask about unsaved changes first (0017). libplacebo's 0001 adds the linearize helpers only to hooks that use
+key, so the Simple panel can ask about unsaved changes first (0017), the title bar in a window only with the mouse
+near its top (0018). libplacebo's 0001 adds the linearize helpers only to hooks that use
 them (docs/design/gpu-render.md, "Pipeline builds").
 
 ## A trial build for Anton: from CI first
