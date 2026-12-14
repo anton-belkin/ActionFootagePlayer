@@ -691,6 +691,10 @@ pub fn prepare(project: &str, preset: Option<&str>, fov: Fov, horizon_lock: Opti
             stab.recompute_undistortion(); lap("undistortion");
         }
         log::debug!("prepare: smoothed in {:.0} ms", t.elapsed().as_secs_f64() * 1000.0);
+        // As recorded, each frame copied through (Views::plain) only where the warp doesn't turn it: a 180° turn keeps
+        // the frame's size, and a turned file's frames come as decoded, unturned (IMG_0608, an iPhone's, came out upside
+        // down, Anton 2026-12-14)
+        let plain = lens == LensMode::Plain && frame.rotation == 0;
         let views = {
             // A FOV of its own (gyroflow-export --fov) in place of the levels'
             let set_fov = if let Fov::Set(f) = fov { Some(f) } else { None };
@@ -702,7 +706,7 @@ pub fn prepare(project: &str, preset: Option<&str>, fov: Fov, horizon_lock: Opti
                     let mut covered = base.minimal_fovs.clone();
                     covered.sort_by(|a, b| a.total_cmp(b));
                     log::info!("{project}: wider view at FOV {fov:.3}; the frame is covered up to FOV {:.3} (median)", covered.get(covered.len() / 2).copied().unwrap_or(0.0));
-                    Arc::new(Views { uncovered: vec![leaves_edges(&base, fps), leaves_edges(&wide, fps)], params: vec![base, wide], wide_fov: fov, levels: false, plain: lens == LensMode::Plain })
+                    Arc::new(Views { uncovered: vec![leaves_edges(&base, fps), leaves_edges(&wide, fps)], params: vec![base, wide], wide_fov: fov, levels: false, plain })
                 }
                 Some(g) => {
                     log::info!("{project}: wider view at FOV {fov:.3}");
@@ -710,7 +714,7 @@ pub fn prepare(project: &str, preset: Option<&str>, fov: Fov, horizon_lock: Opti
                     params.push(wide);
                     // Measured as it plays: with what's ahead unknown, the edge fill is ready wherever it shows
                     let frames = base.frame_count.max(1);
-                    Arc::new(Views { uncovered: vec![(frames, frames); params.len()], params, wide_fov: fov, levels: true, plain: lens == LensMode::Plain })
+                    Arc::new(Views { uncovered: vec![(frames, frames); params.len()], params, wide_fov: fov, levels: true, plain })
                 }
             }
         };
