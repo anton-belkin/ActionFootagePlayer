@@ -42,6 +42,9 @@ function mp.register_event(name, fn)
     events[name] = function(...) for _, f in ipairs(handlers[name]) do f(...) end end
 end
 function mp.register_script_message(name, fn) messages[name] = fn end
+-- (the hooks, run where a test asks)
+local hooks = {}
+function mp.add_hook(name, _, fn) hooks[name] = fn end
 function mp.add_key_binding(key, name, fn) bindings[name] = { key = key, fn = fn } end
 -- (seq: the order they're bound in; forced bindings, the latest on a key wins)
 local bind_seq = 0
@@ -1023,8 +1026,24 @@ do
     with({ export_settings = quality("balanced"), filter = "stabilized", level = "strong", view = "normal", project = "" })
     expect("balanced: its size and why", drawn("Original: the picture shows about 1510 of the clip's 2160 lines after the stabilization's crop"), true)
     expect("balanced: no card", find("photo:radius:2"), nil)
-    with({ export_settings = quality("highest") })
+    -- The denoise said only where the photo has it: the clip's denoise on, not a 360° clip's (Anton 2026-12-14)
+    with({ export_settings = quality("highest"), denoise = true })
     expect("highest: what it does", drawn("denoised from 7 frames on each side: least noise"), true)
+    with({ export_settings = quality("balanced"), denoise = true })
+    expect("balanced, denoise on: denoised said", drawn("Denoised from 7 frames on each side"), true)
+    with({ export_settings = quality("balanced"), denoise = false })
+    expect("balanced, denoise off: no denoise said", drawn("Denoised from 7 frames"), false)
+    with({ export_settings = quality("highest"), denoise = false })
+    expect("highest, denoise off: no denoise said", drawn("denoised from 7 frames"), false)
+    mp.set_property_native("user-data/view360", { available = true })
+    -- (a 360° clip opens the expert settings' 360° tab: Save photo again)
+    messages.tab("simple"); messages.simple("view", "home/photo")
+    with({ export_settings = quality("highest"), denoise = true })
+    expect("highest, a 360° clip: no denoise said", drawn("denoised from 7 frames"), false)
+    expect("a 360° clip: no framing for the photo", find("photo:frame"), nil)
+    expect("a 360° clip: says why", drawn("The photo is the 360° view as it shows"), true)
+    mp.set_property_native("user-data/view360", { available = false })
+    with({ export_settings = quality("highest") })
     -- Compatibility: Apple · Android, Windows · Most devices, for a still too
     with({ live_photo = "no", photo_system = "apple" })
     expect("compatibility: for a still too", find("photo:sys:2") ~= nil and find("photo:sys:3") ~= nil, true)

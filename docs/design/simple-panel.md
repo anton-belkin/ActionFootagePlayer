@@ -519,5 +519,47 @@ Only what the player already does, put in new places, with the prototype's Engli
 
    ![The frame picked in Advanced 360°, before and after](../img/simple-panel/redesign12-frame-before-after.jpg)
 
+- **Part 11** (Anton, 2026-12-14, looking at a 360° clip):
+   - **The flat video's frame fits the window** (Anton: "when the frame is wider than the screen, its edges aren't
+     visible, the window's size sets the height"). A frame wider than the video's area (16:9 beside the side panel,
+     any frame in a tall window) wasn't outlined at all, and the export took more at the sides than the window
+     showed. Now it's fitted to the area's width, dimmed above and below; the take keeps what's inside it (the field
+     of view that shows the frame's middle that much larger), so the export is what was outlined, and the recording
+     plays back as it was seen in that window. Flat clips' framing for a photo already fitted by whichever side limits.
+
+   ![The 16:9 frame beside the side panel, before and after](../img/simple-panel/redesign13-frame-before-after.jpg)
+
+   - **No framing for a 360° clip's photo** (Anton: "framing in photo mode works oddly, better to turn it off
+     completely"). On a 360° clip Save photo has no Frame the photo switch: one line says the photo is the 360° view
+     as it shows. The menu's Frame the photo… is greyed out there, and the key (and crop toggle message) says so and
+     does nothing. Flat clips keep their framing.
+   - **"Denoised from 7 frames" only when the photo is denoised** (Anton: "the text about removing noise from 7
+     frames next to Save should appear only if denoise is actually on"). Balanced and Highest say it only where the
+     clip's Denoise is on and the clip isn't 360°. And with the Denoise off those presets no longer denoise the photo
+     anyway (they asked for 7 frames whatever the switch said; the video export already followed the switch).
+
+   ![Save photo on a 360° clip, before and after](../img/simple-panel/redesign13-photo-before-after.jpg)
+
+   - **The window as a clip opens, and its shape** (Anton: "the window doesn't always fit the panel drawn in it; on my
+     Retina screen it came out really tiny; the window held to the video's aspect isn't what suits with the panel
+     open: make it free"). mpv sizes a new window from the video alone, and since mpv 0.38 a video pixel is a screen
+     pixel: on a Retina screen, half a point, so a 1080p clip opened at 960 × 540 points. The panel then took its 292
+     points out of that, and its content (some 760 points high) didn't fit the window's height. Now a video pixel is a
+     point (`hidpi-window-scale=yes`), and the side panel sizes the window before it comes up (`winsize.lua`): the video's
+     place at the video's aspect plus the panel, at least as tall as the panel, at most 85 % of the screen's height and
+     90 % of its width. The screen's size and scale are known once a window is on it, kept in `~~state/afp-screen` for
+     the next start; on the very first start the window is sized as soon as it's up. After that the window is the
+     user's: any shape (`keepaspect-window=no`, the video letterboxed in its place; mpv's own `keepaspect` untouched),
+     and the clips after it keep the size (`auto-window-resize` off). A geometry or autofit of the user's own is left
+     alone.
+
+   ![The window as a clip opens on a 14" Retina screen, before and after (drawn from the sizes)](../img/simple-panel/redesign14-window-before-after.jpg)
+
+   - **The title bar only near the top** (Anton: "the title bar flashes in and out on every mouse move, irritating
+     while working in the side panel"; he chose: only with the mouse near the window's top). mpv showed it on every
+     move over the video and faded it out half a second later. mpv patch 0018: in a window it shows while the mouse is
+     within the bar's height and 12 points of the top; a move below that hides it after the usual half second, once.
+     Full screen as before; dragging the window by the bar, double-clicking it and its buttons are the bar's own.
+
 Not in the player, left out until Anton decides (2026-12-11): the clip's comment; choosing the gyro or the picture
 for a clip that has both. 360° clips keep the 360 view part as before.

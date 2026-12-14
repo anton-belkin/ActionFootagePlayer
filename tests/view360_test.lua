@@ -1058,5 +1058,59 @@ do
     f.props["user-data/gyroflow/rig360"] = nil
 end
 
+-- A frame wider than the video's area (16:9 beside the side panel): fitted to the area's width, dimmed above and below,
+-- not cut at the sides (Anton 2026-12-14: "when the frame is wider than the screen, its edges aren't visible"). The take
+-- keeps what's in the frame: a narrower FOV, which plays back as it was seen in the same area, and as the export shows
+-- it in a 16:9 one
+do
+    local view = require 'view'
+    -- The FOV zoomed: the middle that much larger; the rectilinear's tan(fov/2) divided by it
+    near("zoomed: rectilinear", math.tan(math.rad(view.fov_zoomed("rectilinear", 100, 4 / 3)) / 2), math.tan(math.rad(50)) / (4 / 3), 1e-6)
+    near("zoomed: the focal", view.focal("auto", view.fov_zoomed("auto", 130, 1.5)), 1.5 * view.focal("auto", 130), 1e-6)
+    near("zoomed: there and back", view.fov_zoomed("stereographic", view.fov_zoomed("stereographic", 200, 1.25), 0.8), 200, 1e-6)
+    near("zoomed: 1 keeps it", view.fov_zoomed("auto", 100, 1), 100, 0)
+
+    -- (the clip's file read and written as the recording block above does: its mp.utils)
+    package.loaded['sidecar'] = nil
+    package.loaded['recording'] = nil
+    local dir = os.tmpname()
+    os.remove(dir)
+    os.execute("mkdir -p '" .. dir .. "'")
+    local clip = dir .. "/VID_20250416_143628_00_008.insv"
+    local f = load_view360()
+    f.props["user-data/gyroflow/rig360"] = { brand = "Insta360", model = "X5", lenses = 2, tracks = 2 }
+    f.props["path"] = clip
+    f.props["pause"] = true
+    f.props["time-pos"] = 10
+    f.load(false)
+    local function fov() return tonumber(f.props["glsl-shader-opts"].view360_fov) end
+    -- The panel open: the area 1200 × 900, 16:9 wider than it; fitted, 675 high from 112
+    f.set("video-margin-ratio-right", 0.25)
+    f.set("user-data/afp/panel_view", "reframe")
+    f.message("view360-frame", "16:9")
+    expect("wide frame: outlined", f.overlay ~= nil, true)
+    expect("wide frame: dimmed above", (f.overlay or ""):find("m 0 0 l 1200 0 1200 112 0 112", 1, true) ~= nil, true)
+    expect("wide frame: dimmed below", (f.overlay or ""):find("m 0 787 l 1200 787 1200 900 0 900", 1, true) ~= nil, true)
+    expect("wide frame: nothing dimmed at the sides", (f.overlay or ""):find("m 1200 0", 1, true), nil)
+    if os.getenv("DUMP_WIDE") then local o = io.open(os.getenv("DUMP_WIDE"), "w"); o:write(f.overlay or ""); o:close() end
+    -- A take at 100°: kept as what's in the frame
+    f.message("view360-set", "fov", "100")
+    f.bindings["record"].fn()
+    for i = 1, 50 do f.set("time-pos", 10 + i / 25) end
+    f.set("pause", true)
+    expect("wide frame: a take", f.props["user-data/view360"].recording.parts, 1)
+    f.set("time-pos", 11)
+    near("wide frame: plays back as seen", fov(), 100, 1e-2)
+    -- The panel closed: a 16:9 area, the frame its whole; the FOV the export renders, narrower
+    f.set("video-margin-ratio-right", 0)
+    f.set("time-pos", 11.04)
+    near("wide frame: the export's FOV", fov(), view.fov_zoomed("auto", 100, 4 / 3), 1e-2)
+    expect("…narrower than seen", fov() < 90, true)
+    f.event("end-file")
+    os.remove(dir .. "/VID_20250416_143628_00_008.afp.json")
+    os.execute("rmdir '" .. dir .. "'")
+    f.props["user-data/gyroflow/rig360"] = nil
+end
+
 print(("%d checks, %d failed"):format(checks, failures))
 os.exit(failures == 0 and 0 or 1)

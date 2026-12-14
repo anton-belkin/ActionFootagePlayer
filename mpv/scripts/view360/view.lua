@@ -8,6 +8,8 @@
 --   view.place(v, w)                     where the world's direction w is on the screen (x, y), nil when it isn't
 --   view.pan(v, x0, y0, x1, y1)          the yaw and pitch that bring what's at x0, y0 to x1, y1 (the little planet:
 --                                        spun and tilted)
+--   view.focal(projection, fov)          half heights a radian at the middle
+--   view.fov_zoomed(projection, fov, z)  the FOV that shows the middle z times larger
 --
 -- The projections: auto (rectilinear up to 100°, the stereographic from 160°, in between from one to the other),
 -- rectilinear, stereographic, planet (the little planet: the stereographic looking straight down; its pitch is from
@@ -183,6 +185,28 @@ function M.pan(v, x0, y0, x1, y1)
         yaw, pitch = yaw - dyaw, pitch - dpitch
     end
     return wrap(yaw), math.max(-M.PITCH_MAX, math.min(M.PITCH_MAX, pitch))
+end
+
+-- How large the middle of the picture shows: half heights a radian there, k / (1 + d) (reframe.rs focal_px)
+function M.focal(projection, fov)
+    local v = { projection = projection, fov = fov }
+    local d = M.distance(v)
+    return scale(v, d) / (1 + d)
+end
+
+-- The FOV that shows the middle zoom times larger: what a picture zoom times shorter shows at the same scale (the
+-- export's frame fitted into a narrower window, its height a part of the window's). Not kept in the range: the
+-- recording keeps what was seen
+function M.fov_zoomed(projection, fov, zoom)
+    if not zoom or math.abs(zoom - 1) < 1e-9 then return fov end
+    local want = M.focal(projection, fov) * zoom
+    -- (the focal falls as the FOV grows: the rectilinear's up to 180°, the others' up to 360°)
+    local lo, hi = 0.01, projection == "rectilinear" and 179.9 or 359.9
+    for _ = 1, 60 do
+        local mid = (lo + hi) / 2
+        if M.focal(projection, mid) > want then lo = mid else hi = mid end
+    end
+    return (lo + hi) / 2
 end
 
 -- The FOV kept within the projection's range

@@ -181,6 +181,14 @@ local CUSTOM_VIEW = { video = "export-quality", photo = "photo-quality" }
 -- Quality's row and what the chosen one does; Custom: its parts in a line and Edit › (Custom… opens its own view, as
 -- playback's does: Anton 2026-12-12). in_view: drawn at the top of that view, without the line
 -- xk: the kind of export (360's: their own sizes and what's done to them)
+-- Whether a photo is denoised from the frames around it: the clip's denoise on (Transform's switch), not a 360° clip
+local function photo_denoised(g, env)
+    if st(env, "view360").available == true then return false end
+    local on = g.still
+    if type(g.denoise) == "boolean" then on = g.denoise end
+    return on ~= false
+end
+
 local function quality_part(u, x, w, y, env, kind, xk, in_view)
     local s = u.s
     local g = st(env, "gyroflow")
@@ -213,12 +221,17 @@ local function quality_part(u, x, w, y, env, kind, xk, in_view)
         return u:caption(x, w, y, (xk == "flat" and "1080p in the recorded frame" or "The whole sphere at 2160 × 1080")
             .. ", the encoder's real-time mode. Fastest")
     end
+    -- A photo denoised from its neighbours only where the clip has its denoise on, and not a 360° clip's (Anton
+    -- 2026-12-14: "the text about 7 frames only if the denoise is actually on")
+    local dn = photo and photo_denoised(g, env)
     if q == "balanced" then
         local size, because = balanced(g, photo)
-        return u:caption(x, w, y, size .. ": " .. because .. ": the smallest size that keeps it all. "
-            .. (photo and "Denoised from 7 frames on each side" or "The full temporal denoise, the trail at the edges, Lanczos, the encoder's real-time mode"))
+        return u:caption(x, w, y, size .. ": " .. because .. ": the smallest size that keeps it all"
+            .. (not photo and ". The full temporal denoise, the trail at the edges, Lanczos, the encoder's real-time mode"
+                or dn and ". Denoised from 7 frames on each side" or ""))
     elseif q == "highest" then
-        return u:caption(x, w, y, photo and "The clip's own size, denoised from 7 frames on each side: least noise, takes a few seconds"
+        return u:caption(x, w, y, photo and (dn and "The clip's own size, denoised from 7 frames on each side: least noise, takes a few seconds"
+                                             or "The clip's own size, at its best")
             or "The clip's own size, the full temporal denoise, the trail at the edges, Lanczos, the encoder's quality mode. Slowest")
     elseif q == "quickest" then
         return u:caption(x, w, y, photo and "The clip's own size, the frame alone: nothing taken from its neighbours"
@@ -300,54 +313,60 @@ local function photo(u, x, w, y, env)
                                              { "Most devices", "script-message-to gyroflow photo-system any" }, fit = true },
                     sys == "apple" and 1 or sys == "other" and 2 or 3)
     y = u:caption(x, w, y, M.file_caption(live, sys), none and { color = AMBER } or nil)
-    -- Framing: a frame over the video (the gyroflow plugin's crop mode)
+    -- Framing: a frame over the video (the gyroflow plugin's crop mode). Not for a 360° clip: the 360 view is its
+    -- frame (Anton 2026-12-14: "framing in photo mode works oddly there, better off altogether")
     local c = type(g.crop) == "table" and g.crop or {}
-    y = u:switch(x, w, y + 8 * s, "photo:frame", "Frame the photo", c.active == true, "script-message-to gyroflow crop toggle")
-    if not c.active then
-        y = u:caption(x, w, y, "The frame on screen, as it is. On: a frame over the video, to crop and turn it")
+    if st(env, "view360").available == true then
+        y = u:caption(x, w, y + 8 * s, "The photo is the 360° view as it shows: look around and zoom to frame it")
     else
-        y = u:caption(x, w, y, c.camera and "A frame over the video. Drag, or two fingers on a trackpad: turn the camera. Wheel or pinch: zoom. "
-                                       .. "Alt+drag or turning two fingers: the horizon. Enter saves, Esc ends framing"
-            or "A frame over the video. Not stabilized: the picture itself moves and zooms. Drag to move it, wheel or pinch to zoom. "
-               .. "Enter saves, Esc ends framing")
-        local aspect = c.aspect or "original"
-        for i, row in ipairs(ASPECTS) do
-            local opts, at = {}, nil
-            for j, a in ipairs(row) do
-                opts[j] = { a[2], "script-message-to gyroflow crop-aspect " .. a[1] }
-                if a[1] == aspect then at = j end
-            end
-            y = u:segmented(x, w, y + (i == 1 and 4 or 0) * s, "photo:aspect" .. i, opts, at)
-        end
-        local cam = c.camera
-        local function set(key, v) mp.commandv("script-message-to", "gyroflow", "crop-set", key, string.format("%.5f", v)) end
-        local function value(label, text)
-            u:text(x, y + 8 * s, label, { size = 12, color = C.label })
-            u:text(x + w, y + 8 * s, text, { size = 12, color = C.dim, align = 6 })
-        end
-        if cam then
-            local zmin, zmax, margin = c.zoom_min or 0.15, c.zoom_max or 4, c.margin or 0.8
-            value("Zoom", string.format("%.0f %%", 100 / (cam.zoom * margin)))
-            y = u:slider(x, w, y + 14 * s, "photo:zoom", math.log(zmax / cam.zoom) / math.log(zmax / zmin),
-                         function(p) set("zoom", zmax * (zmin / zmax) ^ p) end, "Wider", "Closer")
-            y = y + 6 * s
-            value("Horizon", string.format("%.1f°", cam.roll))
-            y = u:slider(x, w, y + 14 * s, "photo:roll", math.max(0, math.min(1, (cam.roll + 45) / 90)),
-                         function(p) set("roll", math.floor((p * 90 - 45) * 10 + 0.5) / 10) end, "−45°", "45°")
-            -- Where the camera's turned from the stabilization's
-            local function turn(v, plus, minus)
-                if math.abs(v or 0) < 0.05 then return nil end
-                return string.format("%.1f° %s", math.abs(v), v > 0 and plus or minus)
-            end
-            local parts = {}
-            for _, tt in ipairs({ turn(cam.yaw, "right", "left"), turn(cam.pitch, "down", "up") }) do parts[#parts + 1] = tt end
-            y = u:caption(x, w, y + 4 * s, #parts > 0 and ("Turned " .. table.concat(parts, ", ")) or "Looking where the stabilization does")
+        -- Framing: a frame over the video (the gyroflow plugin's crop mode)
+        y = u:switch(x, w, y + 8 * s, "photo:frame", "Frame the photo", c.active == true, "script-message-to gyroflow crop toggle")
+        if not c.active then
+            y = u:caption(x, w, y, "The frame on screen, as it is. On: a frame over the video, to crop and turn it")
         else
-            local f = c.flat or { zoom = 0 }
-            value("Zoom", string.format("%.0f %%", 100 * 2 ^ (f.zoom or 0)))
-            y = u:slider(x, w, y + 14 * s, "photo:zoom", ((f.zoom or 0) + 1) / 4, function(p) set("zoom", p * 4 - 1) end, "Smaller", "Closer")
+            y = u:caption(x, w, y, c.camera and "A frame over the video. Drag, or two fingers on a trackpad: turn the camera. Wheel or pinch: zoom. "
+                                           .. "Alt+drag or turning two fingers: the horizon. Enter saves, Esc ends framing"
+                or "A frame over the video. Not stabilized: the picture itself moves and zooms. Drag to move it, wheel or pinch to zoom. "
+                   .. "Enter saves, Esc ends framing")
+            local aspect = c.aspect or "original"
+            for i, row in ipairs(ASPECTS) do
+                local opts, at = {}, nil
+                for j, a in ipairs(row) do
+                    opts[j] = { a[2], "script-message-to gyroflow crop-aspect " .. a[1] }
+                    if a[1] == aspect then at = j end
+                end
+                y = u:segmented(x, w, y + (i == 1 and 4 or 0) * s, "photo:aspect" .. i, opts, at)
+            end
+            local cam = c.camera
+            local function set(key, v) mp.commandv("script-message-to", "gyroflow", "crop-set", key, string.format("%.5f", v)) end
+            local function value(label, text)
+                u:text(x, y + 8 * s, label, { size = 12, color = C.label })
+                u:text(x + w, y + 8 * s, text, { size = 12, color = C.dim, align = 6 })
+            end
+            if cam then
+                local zmin, zmax, margin = c.zoom_min or 0.15, c.zoom_max or 4, c.margin or 0.8
+                value("Zoom", string.format("%.0f %%", 100 / (cam.zoom * margin)))
+                y = u:slider(x, w, y + 14 * s, "photo:zoom", math.log(zmax / cam.zoom) / math.log(zmax / zmin),
+                             function(p) set("zoom", zmax * (zmin / zmax) ^ p) end, "Wider", "Closer")
+                y = y + 6 * s
+                value("Horizon", string.format("%.1f°", cam.roll))
+                y = u:slider(x, w, y + 14 * s, "photo:roll", math.max(0, math.min(1, (cam.roll + 45) / 90)),
+                             function(p) set("roll", math.floor((p * 90 - 45) * 10 + 0.5) / 10) end, "−45°", "45°")
+                -- Where the camera's turned from the stabilization's
+                local function turn(v, plus, minus)
+                    if math.abs(v or 0) < 0.05 then return nil end
+                    return string.format("%.1f° %s", math.abs(v), v > 0 and plus or minus)
+                end
+                local parts = {}
+                for _, tt in ipairs({ turn(cam.yaw, "right", "left"), turn(cam.pitch, "down", "up") }) do parts[#parts + 1] = tt end
+                y = u:caption(x, w, y + 4 * s, #parts > 0 and ("Turned " .. table.concat(parts, ", ")) or "Looking where the stabilization does")
+            else
+                local f = c.flat or { zoom = 0 }
+                value("Zoom", string.format("%.0f %%", 100 * 2 ^ (f.zoom or 0)))
+                y = u:slider(x, w, y + 14 * s, "photo:zoom", ((f.zoom or 0) + 1) / 4, function(p) set("zoom", p * 4 - 1) end, "Smaller", "Closer")
+            end
+            y = u:button(x, w, y + 8 * s, "photo:reset", "Back to the start", "script-message-to gyroflow crop-reset")
         end
-        y = u:button(x, w, y + 8 * s, "photo:reset", "Back to the start", "script-message-to gyroflow crop-reset")
     end
     y = quality_part(u, x, w, y + 8 * s, env, "photo")
     local ws = st(env, "workspace")

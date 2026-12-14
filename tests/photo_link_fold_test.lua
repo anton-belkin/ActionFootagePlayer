@@ -1,4 +1,4 @@
--- A photo link's crop folded into its camera (mpv/scripts/gyroflow/crop.lua, M.fold): crop mode's frame (in the middle)
+-- A photo link's crop folded into its camera (mpv/scripts/gyroflow/crop.lua, M.fold), and framing refused for a 360° clip: crop mode's frame (in the middle)
 -- becomes the camera's zoom, what's left of the other side a centered cut; a crop off the middle is left alone. The
 -- live part trembled when the crop was cut out of the whole stabilized frame (2026-11-20).
 -- From the repository's folder: luajit tests/photo_link_fold_test.lua
@@ -66,6 +66,17 @@ expect("an empty crop: not folded", crop.fold(cam, { x = 0.5, y = 0.5, w = 0, h 
 -- A camera without a zoom (zoom 1)
 f = crop.fold({ yaw = 1, pitch = 2, roll = 3 }, { x = 0.1, y = 0.1, w = 0.8, h = 0.8 })
 near("no zoom: 1 times 0.8", f.camera.zoom, 0.8)
+
+-- A 360° clip: framing for a photo doesn't start (its view is the frame; Anton 2026-12-14: "works oddly, better off")
+do
+    local mp = require 'mp'
+    local said
+    rawset(mp, "get_property_native", function(k) local r = nil; if k == "user-data/view360" then r = { available = true } end; return r end)
+    rawset(mp, "osd_message", function(m) said = m end)
+    crop.set(true)
+    expect("360: framing doesn't start", crop.active() == false)
+    expect("360: says why", said ~= nil and said:find("not for 360", 1, true) ~= nil)
+end
 
 print(("photo_link_fold_test: %d checks, %d failed"):format(checks, failures))
 os.exit(failures == 0 and 0 or 1)
