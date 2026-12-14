@@ -364,6 +364,10 @@ end
 -- leave the clip as recorded, a card saying why
 gpu_refresh = function()
     if not S.gpu or not S.current_source then return end
+    -- mpv's own turn and crop follow whether the warp makes the frame: the denoise switched on with nothing else in
+    -- the warp (plain) brings it in, and the warp makes the file's turn itself; mpv turning it too left a clip turned
+    -- 180° (IMG_0608, an iPhone's) black (Anton 2026-12-14). Off again, mpv's turn is back
+    W.mpv_frame()
     if S.gpu_pending then S.gpu_pending = "again" return end
     if not filter_lens() then
         -- Off, as recorded: the video as it is
