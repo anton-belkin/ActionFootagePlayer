@@ -1,6 +1,7 @@
 -- The picture over the seek bar under the mouse (docs/design/seek-and-scrub.md, "Preview on hover"): on plain hover and while
 -- the knob is dragged, the frame at the mouse's time, from the camera's low-resolution copy beside the clip when it has
--- one (DJI .LRF, GoPro .LRV: the exact frame), else the clip's keyframe at or before it. As the file has it: no LUT,
+-- one (DJI .LRF, GoPro .LRV: the exact frame), else the clip's keyframe at or before it, turned as the clip shows (its
+-- file's turn and its Rotation, tests/scrub_turn_test.py). Colours as the file has them: no LUT,
 -- no stabilization. Made by afp-scrub (tools/scrub/afp-scrub.c), a helper that keeps the files and their decoders
 -- open, when the mouse asks: nothing is made ahead, nothing written beside the clips; the pictures made are kept in
 -- the helper's memory while the player runs. Shown with mpv's overlay-add (raw BGRA from a file).
@@ -96,11 +97,29 @@ function M.place(mx, w, h, x0, x1, top, s)
 end
 
 -- A request's line for the helper: id, file, time, mode (exact, key; open-exact, open-key: the file opened, nothing
--- made), out, w, h[, clip]
-function M.request(id, file, t, mode, out, w, h, clip)
-    local f = { tostring(id), file, string.format("%.4f", math.max(0, t)), mode, out, tostring(w), tostring(h) }
-    if clip then f[#f + 1] = clip end
+-- made), out, w, h, clip ("" none), turn (clockwise, as a player turns the picture; w and h are the turned picture's)
+function M.request(id, file, t, mode, out, w, h, clip, turn)
+    local f = { tostring(id), file, string.format("%.4f", math.max(0, t)), mode, out, tostring(w), tostring(h), clip or "",
+                tostring(M.turn(turn)) }
     return table.concat(f, "\t")
+end
+
+-- A turn in degrees made one a player makes (0, 90, 180, 270)
+function M.turn(deg)
+    deg = math.floor((tonumber(deg) or 0) + 0.5) % 360
+    return deg % 90 == 0 and deg or 0
+end
+
+-- How the picture shows: the decoded frame's aspect (width/height, as stored) and the turn a player gives it (the
+-- file's own, mpv's video-dec-params rotate, and the clip's Rotation, the gyroflow plugin's rotation): the turned
+-- picture's aspect and the turn, whatever mpv turns itself (nothing where the warp turns the frame: video-rotate no)
+function M.shown(dec, gyroflow)
+    dec = type(dec) == "table" and dec or {}
+    local turn = M.turn((tonumber(dec.rotate) or 0) + (type(gyroflow) == "table" and tonumber(gyroflow.rotation) or 0))
+    local w, h = tonumber(dec.dw) or tonumber(dec.w), tonumber(dec.dh) or tonumber(dec.h)
+    local aspect = w and h and w > 0 and h > 0 and w / h or nil
+    if aspect and (turn == 90 or turn == 270) then aspect = 1 / aspect end
+    return aspect, turn
 end
 
 -- The helper's reply: { id, ok, ms, kind, t } or { id, status (dropped, error), message }
@@ -204,11 +223,6 @@ function M.new(mp, utils, J, platform)
         clip = { path = path, src = src, why = why }
         if src then
             clip.sidecar = M.find_sidecar(src.clip, function(p) local i = utils.file_info(p); return i and i.is_file and i.size or nil end)
-            local vp = mp.get_property_native("video-params") or {}
-            local aspect = vp.aspect or ((vp.dw or 0) > 0 and (vp.dh or 0) > 0 and vp.dw / vp.dh) or nil
-            local rot = tonumber(vp.rotate) or 0
-            if aspect and (rot == 90 or rot == 270) then aspect = 1 / aspect end
-            clip.aspect = aspect
         end
         log("%s: %s", tostring(path), src and (clip.sidecar and ("sidecar " .. clip.sidecar) or "keyframes") or tostring(why))
         return clip
@@ -239,6 +253,8 @@ function M.new(mp, utils, J, platform)
         if type(t) ~= "number" then return nil end
         local c = source()
         if not c.src then return nil end
+        -- (as it shows now: the clip's Rotation may have changed since)
+        c.aspect, c.turn = M.shown(mp.get_property_native("video-dec-params"), mp.get_property_native("user-data/gyroflow"))
         local w, h = M.size(c.aspect, s)
         if asked then asked.mx, asked.x0, asked.x1, asked.top, asked.s = mx, x0, x1, top, s end
         -- The picture shown follows the mouse at once; a new one is asked for its time
@@ -265,7 +281,7 @@ function M.new(mp, utils, J, platform)
         sizes[seq] = { w, h, asked.at }
         sizes[seq - 16] = nil
         mp.set_property_native("user-data/afp-scrub/request",
-                        M.request(seq, exact and c.sidecar or c.src.clip, ct, exact and "exact" or "key", out, w, h, exact and c.src.clip or nil))
+                        M.request(seq, exact and c.sidecar or c.src.clip, ct, exact and "exact" or "key", out, w, h, exact and c.src.clip or nil, c.turn))
         return shown
     end
 
