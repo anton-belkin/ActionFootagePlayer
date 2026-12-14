@@ -217,7 +217,7 @@ function M.denoise_strong(value)
     dn_sync()
     publish()
     local note = ""
-    if v and not (S.gpu and S.gpu.denoise) then note = still.enabled() and " (where it's stabilized)" or " (with Ctrl+p on)" end
+    if v and not (S.gpu and S.gpu.denoise) and not still.enabled() then note = " (with Ctrl+p on)" end
     mp.msg.info("temporal denoise: " .. (v and "stronger" or "as usual"))
     mp.osd_message("Temporal denoise: " .. (v and "stronger, for this clip" or "as usual") .. note, 2)
 end

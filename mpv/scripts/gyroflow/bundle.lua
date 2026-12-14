@@ -228,14 +228,16 @@ end
 -- Off for this clip (Ctrl+g)
 -- The stabilization and the lens as the warp does them: stabilized with the lens corrected or as recorded, the lens
 -- alone corrected (the stabilization off, or no motion data: kind "lens"), or nothing (off and as recorded: no warp).
--- A clip the camera steadied itself, off and as recorded, goes through the warp still while the temporal denoise is
--- on ("plain": the picture as recorded, the denoise after it; docs/design/simple-panel.md)
+-- Off (or nothing to stabilize with) and as recorded, a clip goes through the warp still while the temporal denoise is
+-- on ("plain": the picture as recorded, the denoise after it, aligned by its own search on the picture;
+-- docs/design/simple-panel.md): one the camera steadied, and any other (Anton 2026-12-14: "sometimes the camera is
+-- mechanically still"), its lens profile known or not
 filter_lens = function(source)
     source = source or S.current_source
     if not source then return nil end
     if source.kind ~= "lens" and not S.stab_off then return S.lens_mode == "as-recorded" and "recorded" or "stabilized" end
-    if S.lens_mode == "corrected" then return "only" end
-    if type(source.in_camera) == "string" and source.in_camera ~= "" and still.enabled() then return "plain" end
+    if S.lens_mode == "corrected" and not source.no_lens then return "only" end
+    if still.enabled() then return "plain" end
     return nil
 end
 -- The warp is on: it makes the frame (else mpv's own turn and crop do)
@@ -247,12 +249,14 @@ end
 -- For the right-click menu (the footage-menu plugin)
 function publish()
     local state = {
-        available = S.current_source ~= nil, kind = S.current_source and S.current_source.kind or "",
+        available = S.current_source ~= nil and not S.current_source.no_lens, kind = S.current_source and S.current_source.kind or "",
         project = has_project(S.current_source) and S.current_source.project or "",
         view = S.stab_off and "off" or S.view, last_view = S.view, level = S.level,
         -- The motion data to stabilize with (a project, or the clip's own), and the lens: corrected or as recorded, and
         -- what the warp does (stabilized, recorded, only: the lens alone; "" none)
-        motion = S.current_source ~= nil and S.current_source.kind ~= "lens", lens_mode = S.lens_mode, filter = filter_lens() or "",
+        motion = S.current_source ~= nil and S.current_source.kind ~= "lens",
+        -- Not stabilized (off, or nothing to stabilize with): the denoise as recorded, the picture's own motion in it
+        plain = filter_lens() == "plain", lens_mode = S.lens_mode, filter = filter_lens() or "",
         horizon_lock = S.horizon == nil and "project" or (S.horizon and "yes" or "no"), edges = S.edge_mode, waiting = S.waiting,
         underwater = S.underwater, water = S.current_source and S.current_source.water or false,
         chromatic = S.chromatic, chromatic_available = gpu_missing() == nil, unstabilized = S.unstabilized or false,

@@ -3,6 +3,7 @@
 local mp = require 'mp'
 local utils = require 'mp.utils'
 local crop = require 'crop'
+local still = require 'still'
 
 local M = {}
 -- Set by install (main.lua's W): the state the parts share, and what this part takes from the others
@@ -99,6 +100,13 @@ local function add_filter(source, done)
     -- (Anton, 2026-11-11: such a clip is the camera's own picture, a stabilized one's often; a corrected lens is a choice)
     if source.kind == "lens" and not (type(saved) == "table" and saved.lens == "corrected") then S.lens_mode = "as-recorded" end
     S.stab_off = off
+    -- Nothing steadies the picture (the stabilization off, or nothing to stabilize with; not the camera's own): the
+    -- denoise off as it opens, unless saved for the clip so. It can be switched on: it then runs on the picture as
+    -- recorded, for a camera that stayed still (Anton 2026-12-14: "off by default, but not forbidden")
+    if not (type(saved) == "table" and type(saved.denoise) == "boolean") and (off or source.kind == "lens")
+       and not (type(source.in_camera) == "string" and source.in_camera ~= "") then
+        still.set(false)
+    end
     -- A clip the camera steadied: its own picture above water, steadied again or its lens corrected under it
     require('steadied').start(source, saved)
 
@@ -320,7 +328,9 @@ function M.lens_loaded()
         end)
     end
     local label
-    if S.current_source and S.current_source.kind == "lens" then
+    if filter_lens() == "plain" then
+        label = nil
+    elseif S.current_source and S.current_source.kind == "lens" then
         if filtering() then label = "Gyroflow: no motion data, the lens corrected" end
     elseif S.current_source and filtering() then
         label = "Gyroflow: " .. (S.stab_off and "the lens corrected, not stabilized" or "stabilized") .. KIND_LABELS[S.current_source.kind] .. (has_project(S.current_source) and "" or ", " .. S.level)

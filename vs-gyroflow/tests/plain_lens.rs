@@ -42,3 +42,39 @@ fn plain_leaves_each_pixel_where_it_was() {
     }
     eprintln!("{clip}: plain, under water {underwater}: at most {worst:.4} px from where it was");
 }
+
+// A clip with no lens profile and no motion data (a phone's, a camera Gyroflow doesn't know), played as recorded for
+// the denoise (Anton 2026-12-14: "sometimes the camera is mechanically still"): through a neutral lens, each pixel
+// where it was. A clip made by ffmpeg here; skipped without ffmpeg
+#[test]
+fn plain_without_a_lens_leaves_each_pixel_where_it_was() {
+    let dir = std::env::temp_dir().join(format!("afp-plain-nolens-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let clip = dir.join("no-lens.mp4");
+    let made = std::process::Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=1",
+        "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "ultrafast"]).arg(&clip).status();
+    if !made.is_ok_and(|s| s.success()) { eprintln!("no ffmpeg: skipped"); return; }
+    let j = serde_json::json!({ "project": clip.to_string_lossy(), "lens": "plain", "input_width": 640, "input_height": 360, "start": 0.0 });
+    let loaded = PlayerClip::load(&j).unwrap_or_else(|e| panic!("a clip with no lens, plain: {e}"));
+    let c = loaded.clip(&j);
+    assert_eq!(c.size, c.output_size, "the output's size is the input's");
+    let (w, h) = (c.size.0 as f32, c.size.1 as f32);
+    let mut worst = 0.0f32;
+    for frame in [0, c.frame_count / 2, c.frame_count.saturating_sub(2)] {
+        let tr = c.transform(frame, c.output_size);
+        let kp = &tr.kernel_params;
+        let out_c = Vector2::new(kp.output_width as f32 / 2.0, kp.output_height as f32 / 2.0);
+        let f = gyroflow_core::stabilization::projection::output_focal(kp);
+        let out_f = Vector2::new(f.0, f.1);
+        for &(u, v) in &[(0.5f32, 0.5f32), (0.05, 0.05), (0.95, 0.08), (0.3, 0.7), (0.9, 0.9), (0.02, 0.6)] {
+            let out = Vector2::new(u * w, v * h);
+            let src = Stabilization::undistort_coord(out, kp, &tr.matrices, &c.params.distortion_model, c.params.digital_lens.as_ref(), &[], &out_c, &out_f)
+                .unwrap_or_else(|| panic!("frame {frame}, ({u}, {v}): read from nowhere"));
+            let d = (src - out).norm();
+            worst = worst.max(d);
+            assert!(d < 0.1, "frame {frame}, ({u}, {v}): {out:?} read from {src:?}, {d:.3} px away");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    eprintln!("no lens, plain: at most {worst:.4} px from where it was");
+}

@@ -73,6 +73,11 @@
       "here": { "session": { "denoise": false, "denoise_strong": true, "chromatic": false } },
       "flags": ["--level", "medium", "--edges", "sphere", "--edges-blur", "2", "--chromatic", "no"],
       "settings": { "lens": "stabilized", "level": "medium", "edges": "sphere", "edges_blur": 2, "denoise": false, "temporal_denoise": "full", "denoise_strong": true,
-                    "chromatic": false, "denoise_grain": 0.25 } }
+                    "chromatic": false, "denoise_grain": 0.25 } },
+    { "name": "the stabilization off, as recorded, the denoise saved on: through the warp as recorded for it (plain; Anton 2026-12-14)",
+      "kind": "video", "view": { "view": "off", "lens": "as-recorded", "denoise": true },
+      "flags": ["--lens-plain", "--edges", "sphere", "--edges-blur", "2", "--denoise", "full", "--chromatic", "yes"],
+      "settings": { "lens": "plain", "edges": "sphere", "edges_blur": 2, "denoise": true, "temporal_denoise": "full", "denoise_strong": false,
+                    "chromatic": true, "denoise_grain": 0.25 } }
   ]
 }

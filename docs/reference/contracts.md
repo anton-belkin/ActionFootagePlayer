@@ -690,6 +690,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | `gyroflow/optical` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/orientation` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/photo_system` | `mpv/scripts/gyroflow/export.lua`, `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/gyroflow/export.lua` |
+| `gyroflow/plain` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/project` | `mpv/scripts/gyroflow/bundle.lua` | `mpv/scripts/gyroflow/export.lua` |
 | `gyroflow/project_info` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/projection` | `mpv/scripts/gyroflow/bundle.lua` | — |
@@ -833,7 +834,7 @@ A key read with nothing listed as its writer is covered by a key above or below 
 | `rotation` | number | table, export | `--rotation` |  |
 | `aspect` | string | table, export | `--aspect` | The frame's W:H as it shows |
 | `projection` | number 0–4 | table, export | `--projection` | Gyroflow's output projection, 0-4 |
-| `lens` | stabilized \| recorded \| only \| plain \| off | table, export | `--lens-recorded`, `--lens-only`, `--no-stabilize` | What the warp does: stabilized, stabilized with the lens as recorded, the lens alone, plain: the picture as recorded (only for the denoise after it); off: nothing (the table is never asked then) |
+| `lens` | stabilized \| recorded \| only \| plain \| off | table, export | `--lens-recorded`, `--lens-only`, `--lens-plain`, `--no-stabilize` | What the warp does: stabilized, stabilized with the lens as recorded, the lens alone, plain: the picture as recorded (only for the denoise after it); off: nothing (the table is never asked then) |
 | `interpolation` | bilinear \| bspline \| bicubic \| lanczos \| ewa | table, export | `--gpu-interpolation` | The GPU warp's (bicubic: bicubic9); absent, the export's by the frame rate, as the player's |
 | `engine_interpolation` | bilinear \| bicubic \| lanczos | export | `--interpolation` | The export's pipes path's warp (the quality preset's); absent, Lanczos |
 | `edges` | off \| sphere \| smooth | table, export | `--edges` |  |
@@ -894,6 +895,7 @@ A key read with nothing listed as its writer is covered by a key above or below 
 | `--no-stabilize` |  | the color conversion only, as a clip plays with the stabilization off | — |
 | `--lens-only` |  | the lens corrected (and --projection), nothing smoothed | — |
 | `--lens-recorded` |  | stabilized with the lens left as recorded (no lens correction, no projection) | — |
+| `--lens-plain` |  | the picture as recorded, nothing smoothed, for the temporal denoise after it | — |
 | `--horizon-lock` | <%> | the horizon lock's amount (0-100, 0 off) instead of the project's or preset's | — |
 | `--underwater` | <yes\|no\|auto\|project> | the lens under water or not (Gyroflow's "Lens is underwater"), or as the camera says over the clip, the default: its In water / Out of water (Osmo Action 6), … | — |
 | `--wide` |  | the gyroflow plugin's wider view (Ctrl+g) | — |
@@ -955,5 +957,5 @@ A key read with nothing listed as its writer is covered by a key above or below 
 | `--view` | <p> | a reframe's projection | — |
 | `--background` |  | start at background priority (SIGUSR1 / SIGUSR2 switch it later) | `mpv/scripts/gyroflow/export.lua`, `mpv/scripts/view360/main.lua`, `mpv/scripts/workspace/clippreviews.lua` |
 
-72 flags, from the argument match in `vs-gyroflow/src/bin/gyroflow-export/options.rs`; the full text is `gyroflow-export --help`.
+73 flags, from the argument match in `vs-gyroflow/src/bin/gyroflow-export/options.rs`; the full text is `gyroflow-export --help`.
 <!-- END GENERATED: export-flags -->

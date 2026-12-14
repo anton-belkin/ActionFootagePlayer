@@ -278,11 +278,10 @@ fn plain(path: &str, build: &str) -> serde_json::Value {
     // Nothing to stabilize with: whether the lens can be corrected on its own ("lens": the profile, "" for none)
     if out["mode"].is_null() {
         let (camera, lens) = camera_and_lens(&path).unwrap_or_default();
-        // Its size and rate, for the plugin to set the filter up as it does for a clip it stabilizes
-        if !lens.is_empty() {
-            if let Some((w, h, fps)) = video_size(&path) {
-                out["width"] = w.into(); out["height"] = h.into(); out["fps"] = fps.into();
-            }
+        // Its size and rate, for the plugin to set the warp up as it does for a clip it stabilizes: the lens alone, or
+        // as recorded for the denoise (no lens profile needed: Anton 2026-12-14)
+        if let Some((w, h, fps)) = video_size(&path) {
+            out["width"] = w.into(); out["height"] = h.into(); out["fps"] = fps.into();
         }
         // A file telemetry-parser couldn't read, of a camera told from the file (a HERO3, an old DJI drone): it
         // recorded no motion data, which says more than the parser's "Unsupported file format"
