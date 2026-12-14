@@ -78,3 +78,47 @@ fn plain_without_a_lens_leaves_each_pixel_where_it_was() {
     let _ = std::fs::remove_dir_all(&dir);
     eprintln!("no lens, plain: at most {worst:.4} px from where it was");
 }
+
+// A turned clip (a phone held upside down: its file says to show it turned 180°, IMG_0608, Anton 2026-12-14) played
+// as recorded for the denoise, exported: upright as players show the clip, through the pipes (the plain warp copied
+// each frame through as decoded, unturned, since a 180° turn keeps the frame's size) and on the GPU path where there's
+// one (AFP_GPU_FFMPEG: the warp turned the frame and the file's own turn went with it, turned twice). A clip made by
+// ffmpeg here; skipped without ffmpeg
+#[test]
+fn a_turned_clip_plain_is_exported_as_players_show_it() {
+    let dir = std::env::temp_dir().join(format!("afp-plain-turned-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let flat = dir.join("flat.mp4");
+    let clip = dir.join("turned.mp4");
+    let ffmpeg = |args: &[&str]| std::process::Command::new("ffmpeg").args(["-v", "error", "-y"]).args(args).status().is_ok_and(|s| s.success());
+    if !ffmpeg(&["-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=1", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "ultrafast", &flat.to_string_lossy()])
+        || !ffmpeg(&["-display_rotation", "180", "-i", &flat.to_string_lossy(), "-c", "copy", &clip.to_string_lossy()]) {
+        eprintln!("no ffmpeg: skipped");
+        return;
+    }
+    // A frame as players show it (turned as its file says), and as decoded (-noautorotate), 32x18 luma
+    let frame = |video: &std::path::Path, t: f64, raw: bool| -> Vec<u8> {
+        let mut c = std::process::Command::new("ffmpeg");
+        c.args(["-v", "error", "-ss", &format!("{t}")]);
+        if raw { c.arg("-noautorotate"); }
+        c.arg("-i").arg(video).args(["-frames:v", "1", "-vf", "scale=32:18,format=gray", "-f", "rawvideo", "-"]);
+        c.output().unwrap().stdout
+    };
+    let mse = |a: &[u8], b: &[u8]| a.iter().zip(b).map(|(x, y)| (*x as f64 - *y as f64).powi(2)).sum::<f64>() / a.len().max(1) as f64;
+    let (shown, decoded) = (frame(&clip, 0.5, false), frame(&clip, 0.5, true));
+    assert!(mse(&shown, &decoded) > 500.0, "the clip made isn't turned");
+    let mut paths = vec![("pipes", "off")];
+    if std::env::var_os("AFP_GPU_FFMPEG").is_some() { paths.push(("GPU path", "on")); } else { eprintln!("AFP_GPU_FFMPEG not set: the GPU path skipped"); }
+    for (name, gpu) in paths {
+        let out = dir.join(gpu);
+        let status = std::process::Command::new(env!("CARGO_BIN_EXE_gyroflow-export"))
+            .args(["--gpu", gpu, "--lens-plain", "--denoise", "off", "--prores", "--force", "--out"]).arg(&out).arg(&clip).status().unwrap();
+        assert!(status.success(), "{name}: gyroflow-export failed");
+        let video = std::fs::read_dir(&out).unwrap().map(|e| e.unwrap().path()).find(|p| p.extension().is_some_and(|x| x == "mov")).unwrap();
+        let got = frame(&video, 0.5, false);
+        let (upright, turned) = (mse(&got, &shown), mse(&got, &decoded));
+        eprintln!("{name}: against the clip as shown {upright:.1}, as decoded {turned:.1}");
+        assert!(upright * 10.0 < turned, "{name}: exported turned ({upright:.1} from the clip as players show it, {turned:.1} from it unturned)");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

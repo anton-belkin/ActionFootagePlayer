@@ -203,6 +203,23 @@ expect("…the lens asked corrected: still plain", lens(), "plain")
 messages.still()
 expect("…the denoise off again: no warp", props["user-data/gyroflow/filter"], "")
 
+-- A phone's clip the file says to show turned 180° (IMG_0608, an iPhone held upside down; Anton 2026-12-14: "on this clip,
+-- turning denoise on gives just a black screen"): as recorded, mpv turns it as the file says; switched on, the plain
+-- warp makes the file's turn itself, so mpv turns it no more (video-rotate no), as for any clip the warp makes; off
+-- again, mpv's turn is back. Ctrl+p rebuilt the warp but left mpv turning it too
+local TURNED = { width = 1280, height = 720, fps = 24.04, water = false, lens = "", rotation = 180, reason = "Unsupported file format" }
+props["video-dec-params"] = { w = 1280, h = 720, rotate = 180 }
+load(TURNED, nil, "no")
+changed("video-dec-params")
+expect("turned 180°, no warp: mpv turns it as the file says", props["file-local-options/video-rotate"], "0")
+messages.still()
+expect("…denoise on: plain", lens(), "plain")
+expect("…the warp makes the turn, mpv turns it no more", props["file-local-options/video-rotate"], "no")
+messages.still()
+expect("…denoise off: no warp", props["user-data/gyroflow/filter"], "")
+expect("…mpv turns it again", props["file-local-options/video-rotate"], "0")
+props["video-dec-params"] = nil
+
 os.execute("rm -rf '" .. dir .. "'")
 print(("%d checks, %d failed"):format(checks, failures))
 if failures > 0 then os.exit(1) end
