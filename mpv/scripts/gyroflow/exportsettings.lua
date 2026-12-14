@@ -165,7 +165,9 @@ function M.apply(st, t, kind, facts)
         if st.denoise ~= false then st.temporal_denoise = "full" end
         if st.edges == "smooth" then st.edges = "sphere" end
         st.interpolation, st.engine_interpolation = "lanczos", "lanczos"
-        if kind == "photo" then st.still_radius = M.PHOTO_RADIUS_MAX end
+        -- (a photo denoised only where the clip has its denoise on, as a video is: Anton 2026-12-14, Save photo said
+        -- "denoised from 7 frames" with the denoise off, and it was)
+        if kind == "photo" then st.still_radius = st.denoise ~= false and M.PHOTO_RADIUS_MAX or 0 end
     end
     return s
 end

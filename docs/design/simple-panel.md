@@ -519,5 +519,26 @@ Only what the player already does, put in new places, with the prototype's Engli
 
    ![The frame picked in Advanced 360°, before and after](../img/simple-panel/redesign12-frame-before-after.jpg)
 
+- **Part 11** (Anton, 2026-12-14, looking at a 360° clip):
+   - **The flat video's frame fits the window** (Anton: "when the frame is wider than the screen, its edges aren't
+     visible, the window's size sets the height"). A frame wider than the video's area (16:9 beside the side panel,
+     any frame in a tall window) wasn't outlined at all, and the export took more at the sides than the window
+     showed. Now it's fitted to the area's width, dimmed above and below; the take keeps what's inside it (the field
+     of view that shows the frame's middle that much larger), so the export is what was outlined, and the recording
+     plays back as it was seen in that window. Flat clips' framing for a photo already fitted by whichever side limits.
+
+   ![The 16:9 frame beside the side panel, before and after](../img/simple-panel/redesign13-frame-before-after.jpg)
+
+   - **No framing for a 360° clip's photo** (Anton: "framing in photo mode works oddly, better to turn it off
+     completely"). On a 360° clip Save photo has no Frame the photo switch: one line says the photo is the 360° view
+     as it shows. The menu's Frame the photo… is greyed out there, and the key (and crop toggle message) says so and
+     does nothing. Flat clips keep their framing.
+   - **"Denoised from 7 frames" only when the photo is denoised** (Anton: "the text about removing noise from 7
+     frames next to Save should appear only if denoise is actually on"). Balanced and Highest say it only where the
+     clip's Denoise is on and the clip isn't 360°. And with the Denoise off those presets no longer denoise the photo
+     anyway (they asked for 7 frames whatever the switch said; the video export already followed the switch).
+
+   ![Save photo on a 360° clip, before and after](../img/simple-panel/redesign13-photo-before-after.jpg)
+
 Not in the player, left out until Anton decides (2026-12-11): the clip's comment; choosing the gyro or the picture
 for a clip that has both. 360° clips keep the 360 view part as before.

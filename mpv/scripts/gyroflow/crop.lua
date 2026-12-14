@@ -323,6 +323,12 @@ function M.set(on)
     if on == active then return end
     -- A photo shown (the live-photo plugin): nothing to save a frame of
     if on and type(mp.get_property_native("user-data/afp/photo")) == "table" then return end
+    -- A 360° clip: its view is the frame (look around and zoom on it); framing it again worked oddly (Anton 2026-12-14)
+    local v360 = mp.get_property_native("user-data/view360")
+    if on and type(v360) == "table" and v360.available == true then
+        mp.osd_message("Frame the photo: not for 360° clips. The photo is the view as it shows", 2)
+        return
+    end
     active = on
     if on then
         if stabilizing() then

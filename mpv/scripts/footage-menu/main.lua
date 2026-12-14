@@ -80,6 +80,11 @@ local FIELDS = { { "depth", "Depth" }, { "water", "In or out of water" }, { "pre
                  { "gps", "GPS" }, { "speed", "Speed" }, { "temperature", "Sensor temperature" }, { "heartrate", "Heart rate" },
                  { "exposure", "Exposure" } }
 local SPEEDS = { 0.25, 0.5, 1, 1.5, 2, 4 }
+-- A 360° clip shown (the view360 plugin): its view is the frame, no framing for a photo
+local function is360()
+    local v = mp.get_property_native("user-data/view360")
+    return type(v) == "table" and v.available == true
+end
 local SDR_NAMES = { maker = "maker's LUT", nbcu = "NBCU" }
 local KIND_LABELS = { project = "Gyroflow project", default = "gyro" }
 -- What the keys do, for Keys…: the plugins' and the player's that the menu has
@@ -291,7 +296,8 @@ local function stabilization_menu(g, key)
                                                                    shortcut = key["script-binding gyroflow/still"] }),
         item("Stronger denoise for this clip", "script-message-to gyroflow denoise-strong toggle",
              { checked = g.denoise_strong == true, disabled = not g.still or type(g.gpu) ~= "table" }),
-        item("Frame the photo…", "script-binding gyroflow/crop", { checked = (g.crop or {}).active == true, shortcut = key["script-binding gyroflow/crop"] }),
+        item("Frame the photo…", "script-binding gyroflow/crop", { checked = (g.crop or {}).active == true, shortcut = key["script-binding gyroflow/crop"],
+                                                                   disabled = is360() }),
         SEPARATOR,
         item("Edit in Gyroflow…", "script-binding gyroflow/edit", { shortcut = key["script-binding gyroflow/edit"] }),
         item("Use as default", "script-message-to gyroflow remember"),

@@ -324,9 +324,13 @@ local function clock(s)
     return string.format("%d:%02d", math.floor(s / 60), s % 60)
 end
 
--- The export's frame (16:9, 9:16, 1:1) over the view at the same scale, as a rectangle in the video's area, or nil when
--- the area already has its shape or is narrower. The FOV spans a 16:9 picture's width at the area's height (view.lua),
--- and a flat export is that picture's middle at its frame's shape (reframe.rs): its height is the area's
+-- The export's frame (16:9, 9:16, 1:1) over the view, as a rectangle in the video's area, or nil when the area already
+-- has its shape. The FOV spans a 16:9 picture's width at the area's height (view.lua), and a flat export is that
+-- picture's middle at its frame's shape (reframe.rs): its height is the area's. A frame wider than the area (16:9 beside
+-- the side panel, any in a tall window) is fitted to the area's width, its height a part of the area's: zoom is how
+-- much larger the export shows the middle than the view at the same FOV, and the recording keeps the FOV that shows
+-- what's in the frame (Anton 2026-12-14: "when the frame is wider than the screen, its edges aren't visible, the
+-- window's size sets the height")
 local FRAME_ASPECT = { ["16:9"] = 16 / 9, ["9:16"] = 9 / 16, ["1:1"] = 1 }
 -- The side panel's views where the frame is chosen (user-data/afp/panel_view)
 local FRAME_VIEWS = { reframe = true, view360 = true }
@@ -334,8 +338,16 @@ local function frame_outline(a, frame)
     local aspect = FRAME_ASPECT[frame]
     if not a or not aspect then return nil end
     local w = aspect * a.h
-    if w >= a.w - 1 then return nil end
-    return { x = a.x + (a.w - w) / 2, y = a.y, w = w, h = a.h }
+    if math.abs(w - a.w) < 1 then return nil end
+    if w < a.w then return { x = a.x + (a.w - w) / 2, y = a.y, w = w, h = a.h, zoom = 1 } end
+    local h = a.w / aspect
+    return { x = a.x, y = a.y + (a.h - h) / 2, w = a.w, h = h, zoom = a.h / h }
+end
+
+-- How much larger the export shows the middle than the view: above 1 where its frame is fitted into the area's width
+local function frame_zoom()
+    local f = frame_outline(area(), rec.frame)
+    return f and f.zoom or 1
 end
 
 -- While a take records: the red dot and the time recorded so far, in the video's top right corner (mpv's messages are
@@ -369,9 +381,16 @@ function draw_rec()
         end
         local style = "{\\an7\\pos(0,0)\\bord0\\shad0\\1c&H%s&\\1a&H%s&\\p1}"
         local x0, x1, y0, y1 = framed.x, framed.x + framed.w, framed.y, framed.y + framed.h
-        table.insert(lines, string.format(style, "000000", "70") .. rect(a.x, a.y, x0, a.y + a.h) .. " " .. rect(x1, a.y, a.x + a.w, a.y + a.h))
         local e = math.max(1, math.floor(s + 0.5))
-        table.insert(lines, string.format(style, "FFFFFF", "40") .. rect(x0 - e, y0, x0, y1) .. " " .. rect(x1, y0, x1 + e, y1))
+        if framed.zoom == 1 then
+            -- Narrower than the area: dimmed left and right, its sides drawn
+            table.insert(lines, string.format(style, "000000", "70") .. rect(a.x, a.y, x0, a.y + a.h) .. " " .. rect(x1, a.y, a.x + a.w, a.y + a.h))
+            table.insert(lines, string.format(style, "FFFFFF", "40") .. rect(x0 - e, y0, x0, y1) .. " " .. rect(x1, y0, x1 + e, y1))
+        else
+            -- Fitted to the area's width: dimmed above and below, its top and bottom drawn
+            table.insert(lines, string.format(style, "000000", "70") .. rect(a.x, a.y, a.x + a.w, y0) .. " " .. rect(a.x, y1, a.x + a.w, a.y + a.h))
+            table.insert(lines, string.format(style, "FFFFFF", "40") .. rect(x0, y0 - e, x1, y0) .. " " .. rect(x0, y1, x1, y1 + e))
+        end
     end
     if taking then
         table.insert(lines, string.format("{\\an9\\pos(%d,%d)\\bord%.1f\\shad0\\fs%d\\1c&H3030E8&}●{\\1c&HFFFFFF&\\fs%d}  %s",
@@ -405,7 +424,8 @@ local function follow_recording(t)
     if not h then return end
     cur.yaw, cur.pitch, cur.roll = view.wrap(h.yaw), math.max(-view.PITCH_MAX, math.min(view.PITCH_MAX, h.pitch)), view.wrap(h.roll)
     cur.projection = view.FOV[h.projection] and h.projection or "auto"
-    cur.fov = view.clamp_fov(cur.projection, h.fov)
+    -- (recorded as the export shows it: the frame fitted into this area shows it as it was seen)
+    cur.fov = view.clamp_fov(cur.projection, view.fov_zoomed(cur.projection, h.fov, 1 / frame_zoom()))
     apply()
 end
 
@@ -549,7 +569,9 @@ local function add_frame(t)
     -- A jump forward of more than a second is a seek the event didn't tell
     if last and t > last.t + 1 then return stop_take("a seek") end
     local before = last and math.floor(rec:take_seconds()) or -1
-    if not rec:add(t, cur.yaw, cur.pitch, cur.roll, cur.fov, cur.projection) then return stop_take("a seek") end
+    -- (the FOV that shows what's in the frame: narrower where the frame is fitted into the area's width)
+    local fov = view.fov_zoomed(cur.projection, cur.fov, frame_zoom())
+    if not rec:add(t, cur.yaw, cur.pitch, cur.roll, fov, cur.projection) then return stop_take("a seek") end
     draw_rec()
     if math.floor(rec:take_seconds()) ~= before then publish() end
 end
