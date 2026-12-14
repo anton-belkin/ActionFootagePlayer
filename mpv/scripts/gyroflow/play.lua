@@ -98,7 +98,9 @@ local function add_filter(source, done)
     end
     -- Nothing stabilizes it (no motion data: its lens alone could be corrected): as recorded unless saved for it so
     -- (Anton, 2026-11-11: such a clip is the camera's own picture, a stabilized one's often; a corrected lens is a choice)
-    if source.kind == "lens" and not (type(saved) == "table" and saved.lens == "corrected") then S.lens_mode = "as-recorded" end
+    -- A clip with no lens profile keeps the lens as set: there's nothing to correct, its Lens row says it needs the lens
+    -- (Anton 2026-12-14); it plays as recorded all the same (filter_lens)
+    if source.kind == "lens" and not source.no_lens and not (type(saved) == "table" and saved.lens == "corrected") then S.lens_mode = "as-recorded" end
     S.stab_off = off
     -- Nothing steadies the picture (the stabilization off, or nothing to stabilize with; not the camera's own): the
     -- denoise off as it opens, unless saved for the clip so. It can be switched on: it then runs on the picture as
