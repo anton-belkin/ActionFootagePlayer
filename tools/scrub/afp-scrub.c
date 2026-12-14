@@ -11,7 +11,7 @@
 //   --cache-mb N                       pictures kept in memory (default 160 MB: ~330 pictures of 460x260)
 //
 // A request, one line, tab-separated:
-//   <id> <file> <time> <exact|key> <out.bgra> <w> <h> [<clip>]
+//   <id> <file> <time> <exact|key> <out.bgra> <w> <h> [<clip> [<turn>]]
 //   exact  the frame nearest <time> (seconds from the file's start), decoded on the CPU with frame threads: for the
 //          camera's low-resolution sidecar (DJI .LRF, GoPro .LRV). When <time> is just ahead of the frame the decoder
 //          is at (< 2 s), it decodes on without a seek (~2 ms as the mouse moves along the bar)
@@ -20,7 +20,9 @@
 //   open-exact, open-key  the file opened (and its decoder set up) for such requests, nothing decoded: the mouse is
 //          over the bar, the track's next. Answered "<id> opened <ms>"
 //   <clip> with exact: the clip the sidecar belongs to. The sidecar is used only when its duration is the clip's
-//          (within 0.1 s); otherwise the clip's keyframe is the answer (kind "key")
+//          (within 0.1 s); otherwise the clip's keyframe is the answer (kind "key"). "" none
+//   <turn> how far a player turns the picture to show it, clockwise: 0, 90, 180 or 270 (the file's own turn and the
+//          clip's Rotation, scrub.lua's; tests/scrub_turn_test.py); <w>x<h> is the picture turned
 //   The picture is scaled to <w>x<h> BGRA (premultiplied, opaque) and written to <out> (through <out>.tmp, renamed):
 //   what mpv's overlay-add reads.
 // The newest request wins: one waiting when another comes is answered "dropped", and one being decoded stops at the
@@ -66,7 +68,9 @@ static double now_ms(void)
 typedef struct {
     char id[64], file[2048], out[2048], clip[2048];
     double t;
-    int exact, open, w, h;
+    // turn: how far a player turns the picture to show it, clockwise (0, 90, 180, 270): the file's own turn and the
+    // clip's (the player's Rotation); w and h are the picture's as shown, turned
+    int exact, open, w, h, turn;
 } Request;
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
@@ -130,10 +134,10 @@ static void reply(const char *fmt, ...)
 
 static int parse_request(char *line, Request *r)
 {
-    char *f[8] = { 0 };
+    char *f[9] = { 0 };
     int n = 0;
     char *p = line;
-    while (n < 8) {
+    while (n < 9) {
         f[n++] = p;
         char *tab = strchr(p, '\t');
         if (!tab) break;
@@ -153,6 +157,8 @@ static int parse_request(char *line, Request *r)
     r->w = atoi(f[5]);
     r->h = atoi(f[6]);
     if (n >= 8) snprintf(r->clip, sizeof r->clip, "%s", f[7]);
+    r->turn = n >= 9 ? ((atoi(f[8]) % 360) + 360) % 360 : 0;
+    if (r->turn % 90) r->turn = 0;
     return r->w > 0 && r->h > 0 && r->w <= 4096 && r->h <= 4096;
 }
 
@@ -504,7 +510,7 @@ static int64_t key_pos(Src *s, double t)
 
 typedef struct Pic {
     char path[2048];
-    int exact, w, h;
+    int exact, w, h, turn;
     int64_t key;
     double t;
     uint8_t *bgra;
@@ -515,14 +521,14 @@ typedef struct Pic {
 static Pic *pics = NULL;
 static size_t pics_bytes = 0, pics_cap = 160u << 20;
 
-static Pic *pic_find(const char *path, int exact, int64_t key, int w, int h)
+static Pic *pic_find(const char *path, int exact, int64_t key, int w, int h, int turn)
 {
     for (Pic *p = pics; p; p = p->next)
-        if (p->key == key && p->exact == exact && p->w == w && p->h == h && !strcmp(p->path, path)) { p->used = now_ms(); return p; }
+        if (p->key == key && p->exact == exact && p->w == w && p->h == h && p->turn == turn && !strcmp(p->path, path)) { p->used = now_ms(); return p; }
     return NULL;
 }
 
-static void pic_add(const char *path, int exact, int64_t key, double t, int w, int h, const uint8_t *bgra)
+static void pic_add(const char *path, int exact, int64_t key, double t, int w, int h, int turn, const uint8_t *bgra)
 {
     size_t n = (size_t)w * h * 4;
     if (n > pics_cap) return;
@@ -537,7 +543,7 @@ static void pic_add(const char *path, int exact, int64_t key, double t, int w, i
     }
     Pic *p = calloc(1, sizeof *p);
     snprintf(p->path, sizeof p->path, "%s", path);
-    p->exact = exact; p->key = key; p->t = t; p->w = w; p->h = h; p->used = now_ms();
+    p->exact = exact; p->key = key; p->t = t; p->w = w; p->h = h; p->turn = turn; p->used = now_ms();
     p->bgra = malloc(n);
     memcpy(p->bgra, bgra, n);
     p->next = pics;
@@ -548,32 +554,53 @@ static void pic_add(const char *path, int exact, int64_t key, double t, int w, i
 // ---------- a picture ----------
 
 static struct SwsContext *sws = NULL;
-static uint8_t *bgra = NULL;
-static size_t bgra_n = 0;
+static uint8_t *bgra = NULL, *unturned = NULL;
+static size_t bgra_n = 0, unturned_n = 0;
 
-static int scale(AVFrame *src_frame, int w, int h)
+// The picture of `sw` x `sh` in `from` turned clockwise by `turn` into `to` (w x h: the other way round for 90, 270)
+static void turn_bgra(const uint32_t *from, int sw, int sh, uint32_t *to, int turn)
 {
-    AVFrame *sw = NULL, *src = src_frame;
+    int w = turn == 90 || turn == 270 ? sh : sw, h = turn == 90 || turn == 270 ? sw : sh;
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            int sx = turn == 90 ? y : turn == 180 ? sw - 1 - x : sw - 1 - y;
+            int sy = turn == 90 ? sh - 1 - x : turn == 180 ? sh - 1 - y : x;
+            to[(size_t)y * w + x] = from[(size_t)sy * sw + sx];
+        }
+}
+
+// The frame as a player shows it: scaled and turned (turn, clockwise) to w x h, BGRA, in `bgra`
+static int scale(AVFrame *src_frame, int w, int h, int turn)
+{
+    AVFrame *sw_frame = NULL, *src = src_frame;
     if (src_frame->hw_frames_ctx) {
-        sw = av_frame_alloc();
-        if (av_hwframe_transfer_data(sw, src_frame, 0) < 0) { av_frame_free(&sw); return -1; }
-        sw->colorspace = src_frame->colorspace;
-        sw->color_range = src_frame->color_range;
-        src = sw;
+        sw_frame = av_frame_alloc();
+        if (av_hwframe_transfer_data(sw_frame, src_frame, 0) < 0) { av_frame_free(&sw_frame); return -1; }
+        sw_frame->colorspace = src_frame->colorspace;
+        sw_frame->color_range = src_frame->color_range;
+        src = sw_frame;
     }
     size_t n = (size_t)w * h * 4;
     if (n > bgra_n) { free(bgra); bgra = malloc(n); bgra_n = n; }
-    sws = sws_getCachedContext(sws, src->width, src->height, src->format, w, h, AV_PIX_FMT_BGRA, SWS_BILINEAR, NULL, NULL, NULL);
-    if (!sws) { av_frame_free(&sw); return -1; }
+    // Scaled as decoded (the sensor's way round), then turned
+    int sw = turn == 90 || turn == 270 ? h : w, sh = turn == 90 || turn == 270 ? w : h;
+    uint8_t *to = bgra;
+    if (turn) {
+        if (n > unturned_n) { free(unturned); unturned = malloc(n); unturned_n = n; }
+        to = unturned;
+    }
+    sws = sws_getCachedContext(sws, src->width, src->height, src->format, sw, sh, AV_PIX_FMT_BGRA, SWS_BILINEAR, NULL, NULL, NULL);
+    if (!sws) { av_frame_free(&sw_frame); return -1; }
     // The file's matrix and range (BT.709 for the cameras' HD and 4K; else what it says)
     int cs = src->colorspace == AVCOL_SPC_BT2020_NCL || src->colorspace == AVCOL_SPC_BT2020_CL ? SWS_CS_BT2020
            : src->colorspace == AVCOL_SPC_BT470BG || src->colorspace == AVCOL_SPC_SMPTE170M ? SWS_CS_ITU601 : SWS_CS_ITU709;
     int full = src->color_range == AVCOL_RANGE_JPEG || src->format == AV_PIX_FMT_YUVJ420P;
     sws_setColorspaceDetails(sws, sws_getCoefficients(cs), full, sws_getCoefficients(SWS_CS_DEFAULT), 1, 0, 1 << 16, 1 << 16);
-    uint8_t *dst[4] = { bgra };
-    int ls[4] = { w * 4 };
+    uint8_t *dst[4] = { to };
+    int ls[4] = { sw * 4 };
     sws_scale(sws, (const uint8_t *const *)src->data, src->linesize, 0, src->height, dst, ls);
-    av_frame_free(&sw);
+    if (turn) turn_bgra((const uint32_t *)unturned, sw, sh, (uint32_t *)bgra, turn);
+    av_frame_free(&sw_frame);
     return 0;
 }
 
@@ -650,7 +677,7 @@ static void serve(Request *r, int gen)
     size_t n = (size_t)r->w * r->h * 4;
     if (exact) {
         int64_t want = llround(r->t / s->fdur);
-        Pic *p = pic_find(file, 1, want, r->w, r->h);
+        Pic *p = pic_find(file, 1, want, r->w, r->h, r->turn);
         if (p) {
             if (write_out(r->out, p->bgra, n) < 0) { reply("%s\terror\tcan't write", r->id); return; }
             reply("%s\tok\t%.1f\tcache\t%.3f", r->id, now_ms() - a, p->t);
@@ -660,18 +687,18 @@ static void serve(Request *r, int gen)
         int walked = 0;
         int got = decode_exact(s, r->t, gen, &f, &walked);
         if (got == 1) { reply("%s\tdropped", r->id); return; }
-        if (got < 0 || scale(f, r->w, r->h) < 0) { reply("%s\terror\tno frame", r->id); return; }
+        if (got < 0 || scale(f, r->w, r->h, r->turn) < 0) { reply("%s\terror\tno frame", r->id); return; }
         int64_t idx = frame_idx(s, f);
         double ft = idx * s->fdur;
-        pic_add(file, 1, want, ft, r->w, r->h, bgra);
+        pic_add(file, 1, want, ft, r->w, r->h, r->turn, bgra);
         // Its own number too: the times either side of it give the same picture
-        if (idx != want && !pic_find(file, 1, idx, r->w, r->h)) pic_add(file, 1, idx, ft, r->w, r->h, bgra);
+        if (idx != want && !pic_find(file, 1, idx, r->w, r->h, r->turn)) pic_add(file, 1, idx, ft, r->w, r->h, r->turn, bgra);
         if (write_out(r->out, bgra, n) < 0) { reply("%s\terror\tcan't write", r->id); return; }
         reply("%s\tok\t%.1f\t%s\t%.3f", r->id, now_ms() - a, walked ? "walk" : "exact", ft);
         return;
     }
     int64_t pos = key_pos(s, r->t);
-    Pic *p = pos >= 0 ? pic_find(file, 0, pos, r->w, r->h) : NULL;
+    Pic *p = pos >= 0 ? pic_find(file, 0, pos, r->w, r->h, r->turn) : NULL;
     if (p) {
         if (write_out(r->out, p->bgra, n) < 0) { reply("%s\terror\tcan't write", r->id); return; }
         reply("%s\tok\t%.1f\tcache\t%.3f", r->id, now_ms() - a, p->t);
@@ -679,7 +706,7 @@ static void serve(Request *r, int gen)
     }
     AVFrame *fr = av_frame_alloc();
     int64_t key = -1;
-    if (decode_key(s, r->t, fr, &key) < 0 || scale(fr, r->w, r->h) < 0) {
+    if (decode_key(s, r->t, fr, &key) < 0 || scale(fr, r->w, r->h, r->turn) < 0) {
         av_frame_free(&fr);
         reply("%s\terror\tno frame", r->id);
         return;
@@ -687,7 +714,7 @@ static void serve(Request *r, int gen)
     int64_t pts = fr->best_effort_timestamp != AV_NOPTS_VALUE ? fr->best_effort_timestamp : fr->pts;
     double ft = pts != AV_NOPTS_VALUE ? pts * av_q2d(s->fc->streams[s->vs]->time_base) - s->start : r->t;
     av_frame_free(&fr);
-    pic_add(file, 0, pos >= 0 ? pos : key, ft, r->w, r->h, bgra);
+    pic_add(file, 0, pos >= 0 ? pos : key, ft, r->w, r->h, r->turn, bgra);
     if (write_out(r->out, bgra, n) < 0) { reply("%s\terror\tcan't write", r->id); return; }
     reply("%s\tok\t%.1f\tkey\t%.3f", r->id, now_ms() - a, ft);
 }

@@ -240,6 +240,16 @@ filter_lens = function(source)
     if still.enabled() then return "plain" end
     return nil
 end
+-- What the clip opened with where the plugin itself departs from the defaults as it opens (nothing saved for it: no
+-- motion data, the lens as recorded and the denoise off; the camera steadied it, steadied.lua's): the workspace's Save
+-- compares what plays with this, not with the defaults (Anton 2026-12-14: "there's no Save button!"). keys: those to
+-- take now (steadied.lua's later ones), else all three
+local function opened_now(keys)
+    local now = { view = S.stab_off and "off" or S.view, lens = S.lens_mode, denoise = still.switched() }
+    if not keys then S.opened = now return end
+    S.opened = S.opened or {}
+    for _, k in ipairs(keys) do S.opened[k] = now[k] end
+end
 -- The warp is on: it makes the frame (else mpv's own turn and crop do)
 local function filtering()
     return S.current_source ~= nil and filter_lens() ~= nil
@@ -286,6 +296,8 @@ function publish()
         in_camera = S.current_source and S.current_source.in_camera or false,
         -- The session's bundle and the app's defaults (the workspace plugin fills and makes bundles with them)
         session = session, defaults = S.DEFAULTS,
+        -- What the clip opened with where the plugin departs from the defaults (opened_now); false before it's decided
+        opened = S.opened or false,
         -- The lens as Gyroflow takes it: { camera, lens ("in the file", a profile's name, "" unknown) }
         lens = S.current_lens or false,
         -- The settings it plays with (gpu_settings): what an export of it takes
@@ -361,6 +373,7 @@ function M.install(w)
     S.waiting = false
     W.EDGE_LABELS, W.EDGE_MODES, W.HORIZON, W.LEVELS, W.LEVEL_LABELS, W.UNDERWATER_LABELS = EDGE_LABELS, EDGE_MODES, HORIZON, LEVELS, LEVEL_LABELS, UNDERWATER_LABELS
     W.as_plays, W.clip_settings, W.defaults_bundle, W.edge_blur, W.filter_lens, W.filtering = as_plays, clip_settings, defaults_bundle, edge_blur, filter_lens, filtering
+    W.opened_now = opened_now
     W.fixed, W.has_project, W.moment_end, W.over_project, W.player_args, W.publish = fixed, has_project, moment_end, over_project, player_args, publish
     W.session, W.settings_changed, W.sticks, W.take, W.time_offset, W.view_label = session, settings_changed, sticks, take, time_offset, view_label
 end
