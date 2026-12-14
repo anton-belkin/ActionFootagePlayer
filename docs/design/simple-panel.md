@@ -108,6 +108,8 @@ recorded each pixel is read where it is, `tests/plain_lens.rs`). Exports take th
 `--lens-plain`). Not for a clip the camera steadied, a drone's or Labs DIVE: their picture is steady, the denoise on by
 the ISO and green as before. 360° clips as before.
 
+![Denoise without the stabilization, before and after: a dive clip with the Stabilization off, a phone's clip](../img/simple-panel/redesign16-denoise-without-stab-before-after.jpg)
+
 ## Hints over the video
 
 The worst case is a closed panel: the person never sees the question and the clip quietly plays wrong. So the player
