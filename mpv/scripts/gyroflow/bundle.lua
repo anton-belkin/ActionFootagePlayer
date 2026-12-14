@@ -222,7 +222,9 @@ local function player_args(source)
              rotation = S.frame.rotation ~= 0 and S.frame.rotation or nil,
              aspect = shown_aspect() ~= "original" and shown_aspect() or nil,
              projection = lens_projection(source),
-             lens = filter_lens(source) or "stabilized", version = source.version }
+             lens = filter_lens(source) or "stabilized", version = source.version,
+             -- A clip with both its own motion data and motion measured from the picture: the source's choice (sources.lua)
+             motion = source.motion_pref }
 end
 
 -- Off for this clip (Ctrl+g)
@@ -281,6 +283,10 @@ function publish()
         -- Motion measured from the picture (gyroflow-probe's "measured": how, at, lens, in_water, readout_ms, frames,
         -- measured_frames), false for any other
         optical = S.current_source and S.current_source.optical or false,
+        -- Both its own motion data and motion measured from the picture: the choice is the source's (motion-source),
+        -- motion_from what plays ("camera", "picture"); false where it has one or none
+        motion_both = S.current_source and S.current_source.both == true or false,
+        motion_from = S.current_source and S.current_source.both and (S.current_source.motion_pref == "picture" and "picture" or "camera") or false,
         -- How the camera stabilized the picture itself (the probe's stabilized_in_camera): "" off, its mode ("HyperSmooth",
         -- "EIS: RockSteady", "FlowState", ...), false where the file doesn't say. The Simple panel's lights read it
         in_camera = S.current_source and S.current_source.in_camera or false,

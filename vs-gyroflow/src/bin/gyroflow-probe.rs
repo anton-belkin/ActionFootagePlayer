@@ -253,18 +253,22 @@ fn plain(path: &str, build: &str) -> serde_json::Value {
     };
     // Motion measured from the picture beside it (afp_motion.rs): stabilized with it as with motion data of its own
     // ("motion": "optical"; the horizon can't be locked) where the clip has none the player uses. Where it has (its
-    // gyro, or a HERO12+ with HyperSmooth on), that plays, and the measured motion is left aside ("measured_aside")
+    // gyro, or a HERO12+ with HyperSmooth on), that plays, and the measured motion is left aside ("measured_aside"), with
+    // what it is ("measured", "motion" not "optical"): the clip's source can choose it instead (its input's motion
+    // "picture": Anton 2026-12-14)
     let own = !out["mode"].is_null();
+    let measured = |h: &vs_gyroflow::afp_motion::Header| serde_json::json!({ "how": h.measured.how, "at": h.measured.at, "lens": h.lens_name,
+        "in_water": h.in_water(), "readout_ms": h.readout_ms, "frames": h.measured.frames, "measured_frames": h.measured.measured_frames,
+        "readout_left_out": h.readout_left_out() });
     match vs_gyroflow::afp_motion::header_for(std::path::Path::new(&path)) {
+        Some(Ok(h)) if own => { out["measured_aside"] = true.into(); out["measured"] = measured(&h); }
         Some(_) if own => { out["measured_aside"] = true.into(); }
         Some(Ok(h)) => {
             let (w, hh, fps) = video_size(&path).unwrap_or((h.clip.width, h.clip.height, h.clip.fps));
             out["mode"] = "default".into();
             out["motion"] = "optical".into();
             out["width"] = w.into(); out["height"] = hh.into(); out["fps"] = fps.into();
-            out["measured"] = serde_json::json!({ "how": h.measured.how, "at": h.measured.at, "lens": h.lens_name, "in_water": h.in_water(),
-                                                  "readout_ms": h.readout_ms, "frames": h.measured.frames, "measured_frames": h.measured.measured_frames,
-                                                  "readout_left_out": h.readout_left_out() });
+            out["measured"] = measured(&h);
             if let Some(o) = out.as_object_mut() { o.remove("reason"); }
         }
         Some(Err(e)) => { out["measured_error"] = e.into(); }

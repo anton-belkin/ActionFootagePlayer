@@ -362,6 +362,23 @@ pub enum LensMode {
     Plain,
 }
 
+/// Which motion stabilizes a clip that has both its own (the gyro, as the probe takes it) and motion measured from the
+/// picture beside it (<stem>.afp-motion): the source's choice (its input's `motion`, Anton 2026-12-14). Auto: the
+/// camera's where it plays (afp_motion::own_motion_plays), else the measured. A clip with only one has no choice
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub enum MotionPref {
+    #[default]
+    Auto,
+    Camera,
+    Picture,
+}
+
+impl MotionPref {
+    pub fn parse(v: &str) -> Option<MotionPref> {
+        match v { "auto" => Some(MotionPref::Auto), "camera" => Some(MotionPref::Camera), "picture" => Some(MotionPref::Picture), _ => None }
+    }
+}
+
 impl LensMode {
     pub fn parse(v: &str) -> Option<LensMode> {
         match v { "stabilized" => Some(LensMode::Stabilized), "only" => Some(LensMode::Only), "recorded" => Some(LensMode::Recorded), "plain" => Some(LensMode::Plain), _ => None }
@@ -453,7 +470,7 @@ pub struct Engine {
 /// `lens_only`: the lens alone (LensMode::Only): a video with no motion data is loaded too when it has a lens profile,
 /// and its motion data isn't streamed (nothing is smoothed)
 pub fn load_manager(project: &str, preset: Option<&str>, horizon_lock: Option<f64>, underwater: Underwater, lookahead: f64, lens_only: bool, range: Option<(f64, f64)>) -> Result<(StabilizationManager, Option<serde_json::Value>, Option<Arc<motion::Motion>>), String> {
-    load_manager_as(project, preset, horizon_lock, underwater, lookahead, if lens_only { LensMode::Only } else { LensMode::Stabilized }, range)
+    load_manager_as(project, preset, horizon_lock, underwater, lookahead, if lens_only { LensMode::Only } else { LensMode::Stabilized }, MotionPref::Auto, range)
 }
 
 /// A lens that bends nothing more than it's recorded with, for a clip with no lens profile played as recorded
@@ -474,8 +491,9 @@ fn neutral_lens(stab: &StabilizationManager) -> bool {
 }
 
 /// load_manager for a lens mode: LensMode::Only and Plain load the lens alone, nothing smoothed; Plain with no lens
-/// profile a neutral one (neutral_lens)
-pub fn load_manager_as(project: &str, preset: Option<&str>, horizon_lock: Option<f64>, underwater: Underwater, lookahead: f64, lens: LensMode, range: Option<(f64, f64)>) -> Result<(StabilizationManager, Option<serde_json::Value>, Option<Arc<motion::Motion>>), String> {
+/// profile a neutral one (neutral_lens). `motion_pref`: the motion measured from the picture over the clip's own where
+/// it has both (MotionPref::Picture)
+pub fn load_manager_as(project: &str, preset: Option<&str>, horizon_lock: Option<f64>, underwater: Underwater, lookahead: f64, lens: LensMode, motion_pref: MotionPref, range: Option<(f64, f64)>) -> Result<(StabilizationManager, Option<serde_json::Value>, Option<Arc<motion::Motion>>), String> {
     let lens_only = lens == LensMode::Only || lens == LensMode::Plain;
     let stab = lens_pick::manager();
     let url = filesystem::path_to_url(project);
@@ -509,7 +527,7 @@ pub fn load_manager_as(project: &str, preset: Option<&str>, horizon_lock: Option
         // refraction come with it, after the preset: the motion was measured with them. Left aside where the clip's own
         // motion data plays (afp_motion::own_motion_plays), as the probe decides
         let measured_beside = !lens_only && afp_motion::path_for(std::path::Path::new(project)).is_file();
-        let measured = if !measured_beside { None } else if afp_motion::own_motion_plays(std::path::Path::new(project)) {
+        let measured = if !measured_beside { None } else if motion_pref != MotionPref::Picture && afp_motion::own_motion_plays(std::path::Path::new(project)) {
             log::info!("{project}: its own motion data plays; the motion measured from the picture beside it is left aside");
             None
         } else {
@@ -589,11 +607,11 @@ pub struct Prepared {
     pub wide_fov: Option<f64>,
 }
 
-pub fn prepare(project: &str, preset: Option<&str>, fov: Fov, horizon_lock: Option<f64>, underwater: Underwater, level: Level, lookahead: f64, input_size: (usize, usize), output_override: Option<(usize, usize)>, trim: Option<(f64, f64)>, alone: Option<bool>, frame: Frame, lens: LensMode, range: Option<(f64, f64)>) -> Result<Prepared, String> {
+pub fn prepare(project: &str, preset: Option<&str>, fov: Fov, horizon_lock: Option<f64>, underwater: Underwater, level: Level, lookahead: f64, input_size: (usize, usize), output_override: Option<(usize, usize)>, trim: Option<(f64, f64)>, alone: Option<bool>, frame: Frame, lens: LensMode, motion_pref: MotionPref, range: Option<(f64, f64)>) -> Result<Prepared, String> {
         let t = std::time::Instant::now();
         let lens_only = lens == LensMode::Only || lens == LensMode::Plain;
         let horizon_lock = if lens_only { Some(0.0) } else { horizon_lock };
-        let (stab, project_json, motion) = load_manager_as(project, preset, horizon_lock, underwater, lookahead, lens, range)?;
+        let (stab, project_json, motion) = load_manager_as(project, preset, horizon_lock, underwater, lookahead, lens, motion_pref, range)?;
         log::debug!("prepare: loaded in {:.0} ms", t.elapsed().as_secs_f64() * 1000.0);
         match lens {
             LensMode::Only => {
@@ -753,10 +771,10 @@ impl Engine {
     /// it renders at the frame of `input_size` then (Frame::size), unless the script asks for another size
     /// `lens`: stabilized with the lens corrected, the lens alone corrected (nothing smoothed, no horizon lock: Gyroflow's
     /// own static zoom to what the corrected frame covers), or stabilized with the lens as recorded (LensMode)
-    pub fn load(project: &str, preset: Option<&str>, fov: Fov, horizon_lock: Option<f64>, underwater: Underwater, level: Level, lookahead: f64, input_size: (usize, usize), num_planes: usize, subsampling: (usize, usize), output_override: Option<(usize, usize)>, kind: SampleKind, max_value: f32, is_yuv: bool, interpolation: Interpolation, workers: usize, trim: Option<(f64, f64)>, alone: Option<bool>, frame: Frame, lens: LensMode) -> Result<Engine, String> {
+    pub fn load(project: &str, preset: Option<&str>, fov: Fov, horizon_lock: Option<f64>, underwater: Underwater, level: Level, lookahead: f64, input_size: (usize, usize), num_planes: usize, subsampling: (usize, usize), output_override: Option<(usize, usize)>, kind: SampleKind, max_value: f32, is_yuv: bool, interpolation: Interpolation, workers: usize, trim: Option<(f64, f64)>, alone: Option<bool>, frame: Frame, lens: LensMode, motion_pref: MotionPref) -> Result<Engine, String> {
         let t = std::time::Instant::now();
         let Prepared { stab, views, view, view_index, level_geometry, motion, render_size, project_size, output_size, frame, frame_offset_us, uncovered_frames, wide_fov } =
-            prepare(project, preset, fov, horizon_lock, underwater, level, lookahead, input_size, output_override, trim, alone, frame, lens, None)?;
+            prepare(project, preset, fov, horizon_lock, underwater, level, lookahead, input_size, output_override, trim, alone, frame, lens, motion_pref, None)?;
         // Each frame is uploaded, rendered and read back in blocking calls, so a few workers keep the GPU
         // busy: one uploads while another renders. Each has its own GPU context.
         let plane_size = |(w, h): (usize, usize), p: usize| if p == 0 { (w, h) } else { (w >> subsampling.0, h >> subsampling.1) };

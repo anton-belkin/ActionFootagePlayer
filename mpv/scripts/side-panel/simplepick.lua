@@ -229,18 +229,22 @@ function M.new(env)
         y = u:caption(x, w, y, f.lens and "Optical flow: the camera's turns measured in the video itself. Once per clip, kept beside it"
                                     or "Waits for the lens")
         y = u:heading(x, w, y + 4 * s, "Motion data for this clip")
-        local gyro_used = f.gyro and not f.measured
-        y = row(u, x, w, y, "pick:motion:gyro", "The camera's gyro", gyro_used, function() end,
-                { pill = gyro_used and "In use" or (not f.gyro and "Not in this file" or nil), green = gyro_used, disabled = true, strike = not f.gyro })
-        y = row(u, x, w, y, "pick:motion:optical", "From the picture", f.measured, function() end,
-                { pill = f.measured and "In use" or "Not measured yet", green = f.measured, disabled = true })
-        y = u:caption(x, w, y + 2 * s, f.gyro and "A clip with gyro plays with it; one measured from the picture plays with that"
+        -- Both in the clip: either, the choice kept for the clip (motion-source, Anton 2026-12-14); one: the one it has
+        local both = f.both == true
+        local gyro_used = (f.gyro or both) and not f.measured
+        local function choose(v) return function() mp.commandv("script-message-to", "gyroflow", "motion-source", v) end end
+        y = row(u, x, w, y, "pick:motion:gyro", "The camera's gyro", gyro_used, choose("camera"),
+                { pill = gyro_used and "In use" or (not (f.gyro or both) and "Not in this file" or nil), green = gyro_used,
+                  disabled = not both, strike = not (f.gyro or both) })
+        y = row(u, x, w, y, "pick:motion:optical", "From the picture", f.measured, choose("picture"),
+                { pill = f.measured and "In use" or (both and "Measured" or "Not measured yet"), green = f.measured, disabled = not both })
+        y = u:caption(x, w, y + 2 * s, both and "Both are in this clip: the one picked is kept for it, its moments and exports too"
+                                            or f.gyro and "Measured from the picture too, either can be picked: the gyro has the horizon in it"
                                             or "Measured, it's used: there's nothing else in this file")
         y = u:heading(x, w, y + 6 * s, "Gyroflow")
         y = u:button(x, w, y, "pick:gyroflow", "Make a Gyroflow project…", "script-binding gyroflow/edit")
         y = u:caption(x, w, y, "A Gyroflow project beside the clip is used instead of the camera's own data")
-        -- The same bar as the other pickers; nothing to pick yet (the gyroflow plugin can't play a clip's gyro once it's
-        -- measured from the picture), so Apply waits
+        -- The same bar as the other pickers; a pick is taken at once (kept for the clip), so Apply has nothing to wait for
         return bar(u, x, w, y, "inmotion")
     end
 

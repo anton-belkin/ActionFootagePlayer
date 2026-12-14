@@ -145,12 +145,33 @@ local function find_source(path, done)
         -- rotation: how the file says it's shown (its display matrix, clockwise), which the plugin turns it by.
         -- optical: its motion measured from the picture (<stem>.afp-motion beside it, gyroflow-probe's "measured"), with
         -- no horizon in it to lock. in_camera: how the camera stabilized it itself (GoPro HERO12+ HyperSmooth), stabilized
-        -- further on top of it
+        -- further on top of it. both: its own motion data plays and one measured from the picture is beside it; the
+        -- source chooses (its input's motion, Anton 2026-12-14: "camera" or "picture"; none: the camera's), motion_pref
+        -- "picture" when the measured plays (the warp's request and the exports take it: bundle.lua player_args)
+        local both = info.measured_aside == true and type(info.measured) == "table" and info.motion ~= "optical"
+        local picture = both and M.motion_choice(path) == "picture"
         done({ project = path, kind = info.mode, width = info.width, height = info.height, fps = info.fps, preset = preset, water = info.water,
-               rotation = tonumber(info.rotation) or 0, optical = info.motion == "optical" and (type(info.measured) == "table" and info.measured or {}) or nil,
+               rotation = tonumber(info.rotation) or 0,
+               optical = (info.motion == "optical" or picture) and (type(info.measured) == "table" and info.measured or {}) or nil,
+               both = both or nil, motion_pref = picture and "picture" or nil,
                in_camera = type(info.stabilized_in_camera) == "string" and info.stabilized_in_camera or nil })
     end)
 end
+
+-- The motion the source chose (camera, picture), else nil: the one just picked (motion-source), taken by the next load
+-- of the clip while it's being kept in the source's file, else the source's input as the workspace plugin has it
+local chosen = nil
+function M.motion_choice(path)
+    if chosen and chosen.path == path then
+        local v = chosen.value
+        chosen = nil
+        return v
+    end
+    local ws = mp.get_property_native("user-data/workspace")
+    local i = type(ws) == "table" and ws.path == mp.get_property("path") and type(ws.input) == "table" and ws.input or {}
+    return (i.motion == "camera" or i.motion == "picture") and i.motion or nil
+end
+function M.choose_motion(path, value) chosen = { path = path, value = value } end
 
 local KIND_LABELS = { project = "", default = " (default preset)", lens = " (the lens alone)" }
 

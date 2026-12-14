@@ -50,6 +50,14 @@ local FOLLOWS = { { "travel", "Way", "The way you move (GPS)" },
                   { "world", "World", "Where the camera first looked, held by GPS" } }
 local PROJ360 = { { "auto", "Auto" }, { "rectilinear", "Rectilinear" }, { "stereographic", "Stereographic" }, { "planet", "Little planet" } }
 
+-- The motion a clip with both plays with: the camera's gyro or measured from the picture (gyroflow's motion-source),
+-- one switch wherever it's shown (Input data, Advanced stabilization, the Motion picker)
+function M.motion_switch(u, x, w, y, f, id)
+    return u:segmented(x, w, y, id, { { "Camera's gyro", "script-message-to gyroflow motion-source camera" },
+                                       { "From the picture", "script-message-to gyroflow motion-source picture" } },
+                       f.measured and 2 or 1)
+end
+
 function M.new(env)
     -- tour_hl: what the tour outlines (tour.lua): "master", "row:<aspect>", "rows", "quality", "keep"
     -- stack: the views shown, Home at the bottom ("home", "clip")
@@ -131,6 +139,9 @@ function M.new(env)
             -- the camera steadied it and the player undoes that: its turn is there to be used (HERO12+ HyperSmooth)
             turn = g.motion == true and not optical and not g.unstabilized,
             measured = optical,
+            -- both its own motion data and one measured from the picture: the source chooses (motion-source), from what
+            -- plays, "camera" or "picture"
+            both = g.motion_both == true,
             iso = type(t.iso) == "table" and t.iso or nil,
             telemetry = t.available == true,
             master = mp.get_property_native("user-data/gyroflow/compare") ~= true,
@@ -409,6 +420,11 @@ function M.new(env)
         -- The motion
         if f.is360 then
             -- (above, with the lens)
+        elseif f.both then
+            -- Both in the clip: the choice right here (Anton 2026-12-14), the same as Advanced stabilization's
+            y = input_line(u, ix, iw, y, "motion", "✓", "Motion: " .. (f.measured and "measured from the picture" or "the camera's gyro"),
+                           { "Change", to("inmotion") })
+            y = M.motion_switch(u, ix + 18 * s, iw - 18 * s, y, f, "simple:motion")
         elseif f.measured then
             y = input_line(u, ix, iw, y, "motion", "✓", "Motion: measured from the picture", { "Change", to("inmotion") })
         elseif f.gyro then

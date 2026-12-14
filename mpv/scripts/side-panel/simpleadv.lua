@@ -67,6 +67,16 @@ local function stab(u, x, w, y, env)
         y = u:caption(x + 18 * s, w - 18 * s, y - 2 * s, (g.view == "wide" and "No zoom: the edges show at times. " or "")
                       .. (LEVEL_NOTES[g.level] or ""))
     end
+    -- The motion it's stabilized with: a switch where the clip has both (the same as Input data's, kept for the clip;
+    -- Anton 2026-12-14), else the one it has, said
+    if g.motion_both == true then
+        y = u:heading(x, w, y + 8 * s, "Motion data")
+        y = require('simpleview').motion_switch(u, x, w, y, { measured = g.motion_from == "picture" }, "adv:motion")
+        y = u:caption(x, w, y - 2 * s, g.motion_from == "picture" and "Measured from the picture: no horizon in it to lock"
+                                      or "The camera's gyro: the horizon can be locked")
+    elseif g.motion then
+        y = kv(u, x, w, y + 6 * s, "Motion data", type(g.optical) == "table" and "measured from the picture" or "the camera's gyro")
+    end
     y = u:heading(x, w, y + 8 * s, "Gyroflow")
     y = u:button(x, w, y, "adv:edit", g.motion and "Make a Gyroflow project…" or "Stabilize in Gyroflow…", "script-binding gyroflow/edit")
     y = u:caption(x, w, y, "Past the frame's edge: Quality › Custom… › Edge fill")

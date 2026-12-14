@@ -85,6 +85,8 @@
     { "key": "rotation", "group": "input", "kind": "number", "recipe": true, "exported": true, "cli": ["--rotation"], "gpu": "rotation" },
     { "key": "underwater", "group": "input", "kind": "enum", "values": ["yes", "no", "auto", "project"], "conf": "underwater", "conf_default": "auto", "not_in_conf": ["project"],
       "recipe": true, "exported": true, "cli": ["--underwater"], "gpu": "underwater" },
+    { "key": "motion", "group": "input", "kind": "enum", "values": ["camera", "picture"],
+      "recipe": true, "exported": true, "cli": ["--motion"], "gpu": "motion" },
 
     { "key": "edges", "group": "opts", "kind": "enum", "values": ["off", "sphere", "smooth"], "conf": "edges", "conf_default": "sphere",
       "recipe": true, "exported": true, "cli": ["--edges"], "gpu": "edges" },
@@ -104,6 +106,8 @@
     { "key": "wide", "kind": "bool", "table": true, "export": true, "cli": ["--wide"], "example": true, "about": "The wider view (Ctrl+g)" },
     { "key": "horizon_lock", "kind": "number", "min": 0, "max": 100, "table": true, "export": true, "cli": ["--horizon-lock"], "example": 100, "about": "Absent: the project's or preset's" },
     { "key": "underwater", "kind": "enum", "values": ["yes", "no", "auto", "project"], "table": true, "export": true, "cli": ["--underwater"], "example": "yes" },
+    { "key": "motion", "kind": "enum", "values": ["auto", "camera", "picture"], "table": true, "export": true, "cli": ["--motion"], "example": "picture",
+      "about": "What stabilizes a clip with both its own motion data and motion measured from the picture beside it (<stem>.afp-motion): the camera's, the picture's; absent or auto, the camera's (the source's input motion)" },
     { "key": "trim_start", "kind": "number", "table": true, "not": "the export's part is the job's (--from, --to, --alone, --whole)", "example": 1.5 },
     { "key": "trim_end", "kind": "number", "table": true, "not": "the job's, as trim_start", "example": 4.5 },
     { "key": "alone", "kind": "bool", "table": true, "not": "the job's, as trim_start", "example": true },

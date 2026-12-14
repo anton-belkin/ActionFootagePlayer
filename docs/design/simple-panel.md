@@ -33,7 +33,8 @@ this clip, what it needs for that, and ask only the one question cameras don't a
    - Lens: *Find the lens automatically* → *Estimate the lens from the picture* · *Pick from the list…*. A lens that
      changes as it goes (HyperSmooth AutoBoost, RockSteady+): "not supported yet" and what to set next dive.
    - Motion: *Estimate the motion from the picture* (no gyro: HERO4, RockSteady, unknown cameras) or *Measure
-     HyperSmooth's turn* (HERO7, #346). Both wait for the lens.
+     HyperSmooth's turn* (HERO7, #346). Both wait for the lens. A clip with both its gyro and motion measured from
+     the picture: a switch, *Camera's gyro · From the picture* (see "The motion it's stabilized with" below).
 4. **Four rows with a light**, one open at a time: **Colour, Lens correction, Stabilization, Denoise.** A chevron
    after each name says it opens.
 5. **Quality:** Fastest · Fast · Balanced · Best (no Auto); "Step down?" when frames drop.
@@ -387,8 +388,8 @@ Only what the player already does, put in new places, with the prototype's Engli
      clips (`dji_telemetry remember`), and the clip's subtitles (moved here from colour).
    - Custom quality: its own rows; "Allow chromatic aberration removal" with what it does now; the Quality row's
      button reads **Custom…** (it opens a view).
-   - Motion data has the Cancel · Apply bar too; Apply waits: the gyroflow plugin can't switch a clip between its
-     gyro and the motion measured from the picture (the clip with gyro plays with it).
+   - Motion data has the Cancel · Apply bar too; a clip with both kinds of motion picks one there at once (kept for
+     the clip: see "The motion it's stabilized with").
    - Out of the panel (the features stay): Auto save, Sideways jerks (Ctrl+j). A moment's "Settings of its own"
      moved to This clip, under the moment that plays.
    - 360° clips: in part 6.
@@ -582,5 +583,22 @@ Only what the player already does, put in new places, with the prototype's Engli
 
   ![Save photo while framing, before and after](../img/simple-panel/redesign15-framing-denoise-before-after.jpg)
 
-Not in the player, left out until Anton decides (2026-12-11): the clip's comment; choosing the gyro or the picture
-for a clip that has both. 360° clips keep the 360 view part as before.
+- **Part 13: the motion it's stabilized with** (Anton 2026-12-14: "a choice of the data used for stabilization:
+  motion from the picture or the camera's data; where there is a choice, the switch in the Advanced stabilization
+  sub-panel too"). A clip with both its own motion data (gyro, a HERO12+'s HyperSmooth turn) and motion measured from
+  the picture beside it (`<stem>.afp-motion`) is stabilized with the camera's unless its source chose the picture:
+  the source's input `motion` (`camera` / `picture`, in `<clip>.afp.json`'s `source`, for all its moments), kept at
+  once as the water answer is (`input-keep`). One switch, *Camera's gyro · From the picture*, in three places that
+  send the same message (`script-message-to gyroflow motion-source …`): Input data's Motion line, Advanced
+  stabilization (with the Motion data heading; a clip with one kind says which there, as a line), and the Motion data
+  picker (its rows pickable then). The expert Transform tab has it as a Motion row. The clip is played again with the
+  one picked; measured motion has no horizon in it, so the horizon lock is greyed out as for a clip with only that.
+  The denoise aligns its frames by the warp's motion, so it follows. Exports take it: the settings' `motion`
+  (`--motion`), from the playing clip's settings or a saved view's (`settings.lua of_view`), the Library's recipes
+  from the source's keys. Measuring the motion of a clip that has gyro (Ctrl+m, the picker's button) is no longer
+  refused: once measured it plays with it, the gyro kept to go back to. The probe says both (`measured_aside` with
+  `measured`). A clip the camera steadied without its turn in the file (HERO7–11) has nothing to choose: its gyro
+  alone doesn't stabilize it, the measured turn does.
+
+Not in the player, left out until Anton decides (2026-12-11): the clip's comment. 360° clips keep the 360 view part
+as before.

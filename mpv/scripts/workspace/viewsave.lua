@@ -195,6 +195,8 @@ local function input_pack(from)
         if pack[k] == nil then pack[k] = uw_defaults[k] end
         if pack[k] == nil then pack[k] = d end
     end
+    -- The motion chosen, where it was (input-keep: no default of its own)
+    pack.motion = (from or {}).motion
     return pack
 end
 input_status = function()
@@ -238,7 +240,12 @@ end
 -- One key of the input kept in the source's own file at once (input-keep <key> <value>): the Simple panel's answers
 -- (under water or not), which are decisions, not a try. The rest of the input stays as it was, saved or not
 function M.input_keep(key, value)
-    if INPUT_DEFAULTS[key] == nil or key == "rotation" or key == "uw_strength" or not input_place() then return end
+    -- (motion: camera or picture, what a clip with both its own motion data and a measured one plays with; never a
+    -- default written in, so a source that didn't choose renders as it did)
+    if key == "motion" then
+        if value ~= "camera" and value ~= "picture" then return end
+    elseif INPUT_DEFAULTS[key] == nil or key == "rotation" or key == "uw_strength" then return end
+    if not input_place() then return end
     if key == "uw" or key == "uw_highlights" then value = value == "yes" or value == "true" end
     local ok, err = sidecar.update(state.clip, function(d)
         d.source = type(d.source) == "table" and d.source or {}
