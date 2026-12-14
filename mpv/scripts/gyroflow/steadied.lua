@@ -67,6 +67,7 @@ function M.recheck(refresh)
         S.lens_mode, auto.set.lens_mode, changed = r.lens_mode, r.lens_mode, true
     end
     if changed then
+        W.opened_now({ "view", "lens" })
         -- (a clip without motion data isn't stabilized again either way: only its lens is said)
         mp.msg.info("steadied in the camera, " .. (wet(auto.source) and "under water" or "above water") .. ": "
                     .. (auto.source.kind == "lens" and "" or "stabilization " .. (S.stab_off and "off" or "on") .. ", ")

@@ -151,6 +151,7 @@ expect("steadied in the camera: plain, denoised, as before", lens(), "plain")
 -- Stabilized: as before, the denoise on by default and in the warp
 load(MOTION, nil, "no")
 expect("stabilized", lens(), "stabilized")
+expect("…opened as the defaults: the denoise on", type(props["user-data/gyroflow/opened"]) == "table" and props["user-data/gyroflow/opened"].denoise, true)
 expect("…the denoise in the warp", gpu_denoise(), true)
 expect("…said as the clip's", props["user-data/gyroflow/denoise"], true)
 -- Its stabilization switched off while it plays: the denoise stays as switched, through the warp as recorded
@@ -197,6 +198,18 @@ messages.still()
 expect("…switched on: plain", lens(), "plain")
 expect("…the denoise in it", gpu_denoise(), true)
 expect("…its size", parse(requests[#requests]).input_width, 1920)
+-- What it opened with, for the workspace's Save (its denoise off, not the defaults'): kept as it's switched
+expect("…opened with the denoise off", type(props["user-data/gyroflow/opened"]) == "table" and props["user-data/gyroflow/opened"].denoise, false)
+-- The Stabilization switch: it switches, with nothing to stabilize with (Anton 2026-12-14: "can't switch it off"), the
+-- warp as it was, and no card that looks like an error
+local before_cards = #cards
+messages.view("off")
+expect("…the stabilization switched off", props["user-data/gyroflow/view"], "off")
+expect("…the warp as it was (plain, denoised)", lens(), "plain")
+messages.view("on")
+expect("…switched on again (the view it was in)", props["user-data/gyroflow/view"] ~= "off", true)
+expect("…no card for it", #cards, before_cards)
+expect("…what it opened with as it was", props["user-data/gyroflow/opened"].denoise, false)
 -- its lens can't be corrected: still as recorded
 messages["lens-mode"]("corrected")
 expect("…the lens asked corrected: still plain", lens(), "plain")

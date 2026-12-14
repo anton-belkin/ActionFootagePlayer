@@ -44,7 +44,18 @@ local function defaults_view()
     if type(d) ~= "table" then return nil end
     return (transform.complete(d, transform.session(mp.get_property_native)))
 end
-local function baseline() return state.saved or defaults_view() end
+-- Nothing saved: the defaults as the clip opened with them (the gyroflow plugin's `opened`: where it departs from them
+-- as a clip opens, as the denoise off without motion data), so opening it isn't a change
+local function baseline()
+    if state.saved then return state.saved end
+    local d = defaults_view()
+    local opened = mp.get_property_native("user-data/gyroflow/opened")
+    if d and type(opened) == "table" then for k, v in pairs(opened) do d[k] = v end end
+    return d
+end
+-- A clip the gyroflow plugin plays (its kind; a photo has none): its transform can change, whether or not it has
+-- anything to stabilize or correct it with (a phone's clip: its denoise and stabilization switch, Anton 2026-12-14)
+local function plays_transform(g) return type(g) == "table" and type(g.kind) == "string" and g.kind ~= "" end
 
 -- What shows over the picture, saved with the clip beside its transform (`show` in its file): color, the log
 -- conversion (log clips only: the dlogm plugin's color off); telemetry and telemetry_fields, the overlay and its lines
@@ -91,7 +102,7 @@ local function changes()
     if not state.loaded then return false end
     local g = mp.get_property_native("user-data/gyroflow") or {}
     local b = baseline()
-    if b and type(g) == "table" and g.available and transform.status(b, current_view(), g.kind == "project") == "changed" then return true end
+    if b and plays_transform(g) and transform.status(b, current_view(), g.kind == "project") == "changed" then return true end
     return input_status() == "changed" or show_changed()
 end
 M.changes = changes
@@ -285,7 +296,7 @@ function M.changes_save()
     if not changes() then return end
     local g = mp.get_property_native("user-data/gyroflow") or {}
     local b = baseline()
-    if type(g) == "table" and g.available and (not state.saved or transform.status(b, current_view(), g.kind == "project") == "changed") then
+    if plays_transform(g) and (not state.saved or transform.status(b, current_view(), g.kind == "project") == "changed") then
         if not state.view_target then return mp.osd_message("Not saved: this file isn't a source", 2) end
         local v = current_view()
         if not write_bundle(v, false) then return end

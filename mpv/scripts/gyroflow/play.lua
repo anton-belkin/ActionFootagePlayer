@@ -111,6 +111,7 @@ local function add_filter(source, done)
     end
     -- A clip the camera steadied: its own picture above water, steadied again or its lens corrected under it
     require('steadied').start(source, saved)
+    W.opened_now()
 
     -- render_args (afp-stream, tools/stream): what it would play with, written down instead of played
     if o.render_args ~= "" then
@@ -205,6 +206,7 @@ end
 local function setup(done)
     S.current_source, S.stab_off, S.spherical, S.rig360, S.unstabilized = nil, false, false, false, nil
     S.render_dump = nil
+    S.opened = nil
     if S.gpu then gpu_set_shader(S.gpu.shader, nil) end
     S.gpu = nil
     dn_sync()

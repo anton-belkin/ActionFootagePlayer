@@ -650,7 +650,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | `dlogm/uw_ok` | `mpv/scripts/dlogm/main.lua` | `mpv/scripts/dlogm/uwcolor.lua` |
 | `footage_menu` | — | `mpv/scripts/side-panel/main.lua` |
 | `footage_menu/loaded` | `mpv/scripts/footage-menu/main.lua` | — |
-| `gyroflow` | — | `mpv/scripts/gyroflow/export.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/tour.lua`, `mpv/scripts/workspace/common.lua` and 3 more |
+| `gyroflow` | — | `mpv/scripts/gyroflow/export.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/scrub.lua`, `mpv/scripts/side-panel/tour.lua` and 4 more |
 | `gyroflow/ask_when_slow` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/aspect` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/available` | `mpv/scripts/gyroflow/bundle.lua` | — |
@@ -690,6 +690,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | `gyroflow/motion` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/motion_both` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/motion_from` | `mpv/scripts/gyroflow/bundle.lua` | — |
+| `gyroflow/opened` | `mpv/scripts/gyroflow/bundle.lua` | `mpv/scripts/workspace/viewsave.lua` |
 | `gyroflow/optical` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/orientation` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/photo_system` | `mpv/scripts/gyroflow/export.lua`, `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/gyroflow/export.lua` |

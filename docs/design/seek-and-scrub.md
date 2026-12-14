@@ -333,7 +333,9 @@ link plays a stretch of its original: the original's sidecar, at the original's 
   stops at its next frame). `open-*`: the files opened as the mouse reaches the bar, before it's over the track.
 - **`side-panel/scrub.lua`**: the sidecar's names (`sidecar_names()`, the Library's `low_res_names()`: both held to
   `tests/scrub_sidecar_cases.txt`), what a file's picture comes from (a moment's link: its original at the original's
-  time; `.insv` and spheres: none), the size (130 pt high, the video's aspect, rotation counted) and place (centred
+  time; `.insv` and spheres: none), the size (130 pt high, the video's aspect, rotation counted), the turn (the file's
+  own, mpv's video-dec-params rotate, and the clip's Rotation: the helper turns the picture, so a phone clip held
+  upside down or upright shows as it plays, with the warp or without, 2026-12-14) and place (centred
   on the mouse, above the time bubble, kept in the window), the helper (started when the mouse reaches the bar, on
   the agent's IPC socket or one of its own; started again three times at most), `overlay-add` id 37 with the BGRA
   file, which is removed once the next picture is up. The bar draws a frame round it. `user-data/afp-scrub/shown`
