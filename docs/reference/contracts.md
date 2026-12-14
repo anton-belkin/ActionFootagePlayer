@@ -695,12 +695,12 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | `gyroflow/projection` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/quality_step` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/resolution` | `mpv/scripts/gyroflow/bundle.lua` | — |
-| `gyroflow/rig360` | `mpv/scripts/gyroflow/bundle.lua` | `mpv/scripts/view360/main.lua` |
+| `gyroflow/rig360` | `mpv/scripts/gyroflow/bundle.lua` | `mpv/scripts/side-panel/winsize.lua`, `mpv/scripts/view360/main.lua` |
 | `gyroflow/rotation` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/session` | `mpv/scripts/gyroflow/bundle.lua` | `mpv/scripts/workspace/transform.lua` |
 | `gyroflow/settings` | `mpv/scripts/gyroflow/bundle.lua` | `mpv/scripts/gyroflow/export.lua` |
 | `gyroflow/source_aspect` | `mpv/scripts/gyroflow/bundle.lua` | — |
-| `gyroflow/spherical` | `mpv/scripts/gyroflow/bundle.lua` | `mpv/scripts/view360/main.lua` |
+| `gyroflow/spherical` | `mpv/scripts/gyroflow/bundle.lua` | `mpv/scripts/side-panel/winsize.lua`, `mpv/scripts/view360/main.lua` |
 | `gyroflow/still` | `mpv/scripts/gyroflow/still.lua` | `mpv/scripts/gyroflow/export.lua`, `mpv/scripts/gyroflow/main.lua` |
 | `gyroflow/temporal_denoise` | `mpv/scripts/gyroflow/bundle.lua` | `mpv/scripts/workspace/renders.lua` |
 | `gyroflow/translation` | `mpv/scripts/gyroflow/bundle.lua` | — |

@@ -1890,6 +1890,9 @@ local function width(s)
     return (is_open() and rail_w() + PANEL or rail_w()) * s
 end
 
+-- The window sized as a clip opens: the video's place and the panel beside it (winsize.lua)
+require('winsize').install(mp, function() return width(1) end)
+
 -- macOS shows the window's title bar over the video's top when the mouse moves there: the panel starts below it
 local TITLE_BAR = 28
 

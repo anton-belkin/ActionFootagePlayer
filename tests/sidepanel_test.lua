@@ -42,6 +42,9 @@ function mp.register_event(name, fn)
     events[name] = function(...) for _, f in ipairs(handlers[name]) do f(...) end end
 end
 function mp.register_script_message(name, fn) messages[name] = fn end
+-- (the hooks, run where a test asks)
+local hooks = {}
+function mp.add_hook(name, _, fn) hooks[name] = fn end
 function mp.add_key_binding(key, name, fn) bindings[name] = { key = key, fn = fn } end
 -- (seq: the order they're bound in; forced bindings, the latest on a key wins)
 local bind_seq = 0

@@ -540,5 +540,20 @@ Only what the player already does, put in new places, with the prototype's Engli
 
    ![Save photo on a 360° clip, before and after](../img/simple-panel/redesign13-photo-before-after.jpg)
 
+   - **The window as a clip opens, and its shape** (Anton: "the window doesn't always fit the panel drawn in it; on my
+     Retina screen it came out really tiny; the window held to the video's aspect isn't what suits with the panel
+     open: make it free"). mpv sizes a new window from the video alone, and since mpv 0.38 a video pixel is a screen
+     pixel: on a Retina screen, half a point, so a 1080p clip opened at 960 × 540 points. The panel then took its 292
+     points out of that, and its content (some 760 points high) didn't fit the window's height. Now a video pixel is a
+     point (`hidpi-window-scale=yes`), and the side panel sizes the window before it comes up (`winsize.lua`): the video's
+     place at the video's aspect plus the panel, at least as tall as the panel, at most 85 % of the screen's height and
+     90 % of its width. The screen's size and scale are known once a window is on it, kept in `~~state/afp-screen` for
+     the next start; on the very first start the window is sized as soon as it's up. After that the window is the
+     user's: any shape (`keepaspect-window=no`, the video letterboxed in its place; mpv's own `keepaspect` untouched),
+     and the clips after it keep the size (`auto-window-resize` off). A geometry or autofit of the user's own is left
+     alone.
+
+   ![The window as a clip opens on a 14" Retina screen, before and after (drawn from the sizes)](../img/simple-panel/redesign14-window-before-after.jpg)
+
 Not in the player, left out until Anton decides (2026-12-11): the clip's comment; choosing the gyro or the picture
 for a clip that has both. 360° clips keep the 360 view part as before.
