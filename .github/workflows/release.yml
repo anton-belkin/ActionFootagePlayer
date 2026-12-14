@@ -122,13 +122,15 @@ jobs:
         if: env.FULL == 'true'
         run: GYROFLOW_EXPORT=vs-gyroflow/target/release/gyroflow-export luajit tests/link_test.lua
 
-      # For the plugins job (main and releases); a pull request's app stays in dist/ on the Mac
+      # For the plugins job (main and releases), and a pull request's trial app (Anton, 2026-12-14: "Yes, for 3 days"):
+      # the next PR run on the Mac overwrites dist/, so the app is kept here, 3 days for a PR, the repository's default
+      # otherwise (an empty retention-days is the default)
       - uses: actions/upload-artifact@v4
-        if: github.event_name != 'pull_request'
         with:
           name: release-macos
           path: dist/
           if-no-files-found: error
+          retention-days: ${{ github.event_name == 'pull_request' && '3' || '' }}
 
   # The Library and the catalog, which the macos job builds but doesn't test: afp-catalog's tests (with its
   # safeguards and the many-computers random run, in release: slow otherwise), the Library's Rust tests, and its page

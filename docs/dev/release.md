@@ -39,9 +39,9 @@ What each job builds:
 | `publish` | ubuntu-latest | Tags only: the GitHub release. |
 | `website` | (the website branch's workflow) | Tags only: the site redeployed with `latest.json`. |
 
-Pull requests run the same builds as checks. Their files are kept as the run's artifacts (`release-macos`,
-`release-windows-x86_64`, `release-windows-arm64`, `release-linux-x86_64`, `release-plugins`, `nas-helper`). Fetch one
-with `gh run download <run id> -n <artifact>`.
+Pull requests run the macOS build and the tests as checks; their `release-macos` is kept 3 days. Main's and the
+releases' files are kept as the run's artifacts (`release-macos`, `release-windows-x86_64`, `release-windows-arm64`,
+`release-linux-x86_64`, `release-plugins`, `nas-helper`). Fetch one with `gh run download <run id> -n <artifact>`.
 
 ## The macOS release: tools/make_release.sh
 
@@ -95,8 +95,9 @@ them (docs/design/gpu-render.md, "Pipeline builds").
 ## A trial build for Anton: from CI first
 
 Builds come from CI, not from this Mac (Anton, 2026-11-26: the Mac's memory is the bottleneck; the internet is fast).
-When CI has built the commit (every push to main; a PR's own run doesn't upload the app, so run the workflow for the
-branch by hand: `gh workflow run release.yml --ref <branch>`, which runs on GitHub's runners):
+When CI has built the commit (every push to main, and every PR's own run on Anton's Mac, whose `release-macos` is kept
+3 days; for a branch with no PR, or a PR run older than that, run the workflow by hand: `gh workflow run release.yml
+--ref <branch>`, which runs on GitHub's runners, when they have a macOS one free):
 
 ```
 gh run download <run id> -n release-macos -D <scratch folder>      # ~1.5 GB, seconds here
