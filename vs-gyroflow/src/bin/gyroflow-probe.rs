@@ -254,8 +254,8 @@ fn plain(path: &str, build: &str) -> serde_json::Value {
     // Motion measured from the picture beside it (afp_motion.rs): stabilized with it as with motion data of its own
     // ("motion": "optical"; the horizon can't be locked) where the clip has none the player uses. Where it has (its
     // gyro, or a HERO12+ with HyperSmooth on), that plays, and the measured motion is left aside ("measured_aside"), with
-    // what it is ("measured", "motion" not "optical"): the clip's source can choose it instead (its input's motion
-    // "picture": Anton 2026-12-14)
+    // what it is ("measured", "motion" not "optical"): the clip's source can choose it instead (its input's motion set
+    // to picture, Anton 2026-12-14)
     let own = !out["mode"].is_null();
     let measured = |h: &vs_gyroflow::afp_motion::Header| serde_json::json!({ "how": h.measured.how, "at": h.measured.at, "lens": h.lens_name,
         "in_water": h.in_water(), "readout_ms": h.readout_ms, "frames": h.measured.frames, "measured_frames": h.measured.measured_frames,
