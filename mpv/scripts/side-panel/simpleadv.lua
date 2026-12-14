@@ -72,8 +72,7 @@ local function stab(u, x, w, y, env)
     if g.motion_both == true then
         y = u:heading(x, w, y + 8 * s, "Motion data")
         y = require('simpleview').motion_switch(u, x, w, y, { measured = g.motion_from == "picture" }, "adv:motion")
-        y = u:caption(x, w, y - 2 * s, g.motion_from == "picture" and "Measured from the picture: no horizon in it to lock"
-                                      or "The camera's gyro: the horizon can be locked")
+        y = u:caption(x, w, y - 2 * s, "Kept for this clip, its moments and exports")
     elseif g.motion then
         y = kv(u, x, w, y + 6 * s, "Motion data", type(g.optical) == "table" and "measured from the picture" or "the camera's gyro")
     end

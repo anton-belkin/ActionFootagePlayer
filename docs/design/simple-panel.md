@@ -600,5 +600,7 @@ Only what the player already does, put in new places, with the prototype's Engli
   `measured`). A clip the camera steadied without its turn in the file (HERO7–11) has nothing to choose: its gyro
   alone doesn't stabilize it, the measured turn does.
 
+  ![The motion data choice, before and after: Input data, then Advanced stabilization (the gyro, the picture)](../img/simple-panel/redesign17-motion-choice-before-after.jpg)
+
 Not in the player, left out until Anton decides (2026-12-11): the clip's comment. 360° clips keep the 360 view part
 as before.
