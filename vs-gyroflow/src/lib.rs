@@ -662,6 +662,13 @@ pub fn prepare(project: &str, preset: Option<&str>, fov: Fov, horizon_lock: Opti
         if let Some((w, h)) = render_size {
             stab.set_output_size(w, h);
         }
+        // As recorded, turned a quarter (a phone held upright, IMG_0609): Gyroflow scales its output to the unturned
+        // frame's width, the picture shown at its height / width (0.56: "shrinks about 2x", Anton 2026-12-14); its FOV
+        // that much narrower keeps each pixel's own size (tests/plain_lens.rs)
+        if lens == LensMode::Plain && frame.turned() && matches!(fov, Fov::Project | Fov::Wide) {
+            let (iw, ih) = input_size;
+            if iw > 0 && ih > 0 { stab.set_fov(ih.min(iw) as f64 / ih.max(iw) as f64); }
+        }
         let fps = stab.params.read().fps;
         // A clip without a project: the levels' zoom, none of Gyroflow's (levels.rs), and their smoothing
         let level_geometry = motion.as_ref().map(|_| {

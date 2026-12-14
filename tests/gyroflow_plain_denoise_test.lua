@@ -231,6 +231,17 @@ expect("…the warp makes the turn, mpv turns it no more", props["file-local-opt
 messages.still()
 expect("…denoise off: no warp", props["user-data/gyroflow/filter"], "")
 expect("…mpv turns it again", props["file-local-options/video-rotate"], "0")
+-- Held upright either way (IMG_0609: the file says 90°): the same, mpv turns it no more while the warp makes the turn
+for _, turn in ipairs({ 90, 270 }) do
+    props["video-dec-params"] = { w = 1280, h = 720, rotate = turn }
+    load({ width = 1280, height = 720, fps = 24.08, water = false, lens = "", rotation = turn, reason = "Unsupported file format" }, nil, "no")
+    changed("video-dec-params")
+    expect("turned " .. turn .. ", no warp: mpv turns it", props["file-local-options/video-rotate"], "0")
+    messages.still()
+    expect("…denoise on: the warp turns it, mpv no more", props["file-local-options/video-rotate"], "no")
+    messages.still()
+    expect("…denoise off: mpv turns it again", props["file-local-options/video-rotate"], "0")
+end
 props["video-dec-params"] = nil
 
 os.execute("rm -rf '" .. dir .. "'")
