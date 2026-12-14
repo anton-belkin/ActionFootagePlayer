@@ -312,9 +312,15 @@ function M.lens_loaded()
                 local typ = type(info.type) == "string" and info.type or type(info.recorded) == "string" and info.recorded or nil
                 -- Where it comes from, the clip's mode as the player's own lens database keeps it, and the lenses to
                 -- choose for that mode (lens_pick::candidates)
+                -- A camera named by its file's tags (an iPhone's: camera_meta.rs): which of its cameras recorded it,
+                -- "front camera", "telephoto camera, 77 mm"; and why there's no ready lens, in a sentence
+                local meta = type(info.meta) == "table" and info.meta or {}
+                local phone = type(meta.lens) == "string" and (meta.lens == "telephoto" and tonumber(meta.focal_35mm)
+                              and string.format("telephoto camera, %d mm", math.floor(tonumber(meta.focal_35mm) + 0.5)) or meta.lens .. " camera") or nil
                 S.current_lens = { camera = info.camera or "", lens = info.lens or "", mode = tonumber(info.mode),
                                  type_label = typ and (label_of[typ] or typ) or nil, from = info.from or "", mode_key = info.mode_key,
-                                 candidates = type(info.candidates) == "table" and info.candidates or {} }
+                                 candidates = type(info.candidates) == "table" and info.candidates or {},
+                                 phone = phone, missing = type(info.missing) == "string" and info.missing or nil }
                 publish()
             end
         end)

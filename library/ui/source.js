@@ -48,8 +48,15 @@ function lensName(it) {
   if (l.lens) return String(l.lens).replace(/_/g, " ");
   const t = l.type || l.recorded || l.default;
   const lb = t ? (((l.types || []).find((x) => x.id === t) || {}).label || t) : "";
-  const inside = [lb, l.mode != null ? "mode " + l.mode : ""].filter(Boolean).join(", ");
+  const inside = [lb, l.mode != null ? "mode " + l.mode : "", lb ? "" : phoneLens(l.meta)].filter(Boolean).join(", ");
   return "No ready lens" + (inside ? " (" + inside + ")" : "");
+}
+// The Lens row of a clip's info: its lens and where it comes from, or why there's none, as the probe says it
+// (lens_info.missing: "Gyroflow's lens database has nothing for the iPhone 5s")
+function lensRowText(it, probe) {
+  const l = lensOf(it), from = lensFrom(it);
+  if (from === "" && l && l.missing) return "None: " + l.missing;
+  return (lensName(it) || (probe ? "" : "Reading…")) + (from && from !== "file" && from !== "project" ? " · " + LENS_FROM[from].toLowerCase() : "");
 }
 // The underwater colour can play: a plain SDR clip (neither log nor HDR, no curve set by hand), as the dlogm plugin's uw_ok
 function uwOk(it) { const s = srcOf(it); return !!it.probed && !it.colorGroup && (!s.curve || s.curve === "auto"); }

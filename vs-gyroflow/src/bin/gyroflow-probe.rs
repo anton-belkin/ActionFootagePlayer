@@ -51,6 +51,10 @@
 // and where the user's list would keep it ("camera", "type", "type_label", "size", "new_type"), "saved" when it does
 // already, or "error" when it can't (probe::project_lens_answer).
 //
+// --lens and --library's "lens_info" also have "meta": what the file's tags say of its camera and lens where Gyroflow
+// doesn't read the camera ({make, model, software, lens_model, lens, focal_35mm, readout_ms, from}: camera_meta.rs, an
+// iPhone's), null otherwise, and "missing": why there's no ready lens, in a sentence (lens_pick::missing).
+//
 // --lens also has "from" (where the lens comes from: "file", "own" the player's own database, "list" the curated
 // list, "database" Gyroflow's made for exactly the clip, "" no ready lens), "mode_key" (the clip's mode as the player's
 // own database keeps lenses) and "candidates": the lenses of its camera to choose from, nearest first ({"id", "label",
@@ -216,9 +220,10 @@ fn main() {
         // GoPro (HERO3) named by its firmware, 5 = a lens only when one is made for exactly the clip's mode (lens_pick.rs),
         // 6 = the lens as the player takes it ("lens_info", below), 7 = GoPro HERO12+ with HyperSmooth on stabilized (in_camera.rs),
         // 8 = the clip's own motion data over its .afp-motion ("measured_aside"), 9 = "builtin" lenses and
-        // measured.readout_left_out, 10 = lens_info.print (a render's recipe takes the lens: renders.rs)
+        // measured.readout_left_out, 10 = lens_info.print (a render's recipe takes the lens: renders.rs), 11 = cameras
+        // named by their tags (an iPhone's: camera_meta.rs), lens_info.meta and .missing, a phone's lens from Gyroflow's database
         // (the Library asks again for older answers: raise it with what's new here)
-        out["geotag"] = 10.into();
+        out["geotag"] = 11.into();
         // The lens as the player takes it (probe::lens_info: the profile and where it comes from, the mode a lens is kept
         // for, the camera's lens types, the Gyroflow project's lens), for the Library's Source Settings and its filters
         // without reading the clip again; the lenses to choose from (candidates) are the mode's, asked when chosen

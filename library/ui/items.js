@@ -118,14 +118,23 @@ function recorded(name, created) {
   if (m) return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
   return created ? new Date(created * 1000) : null;
 }
-function prettyCamera(c) {
+// A camera's maker and model from the probe's name for it: Gyroflow's run-together names spaced ("OsmoAction6": "Osmo
+// Action 6"); one its file's tags name (`asIs`: lens_info.meta, an iPhone's) as they are ("iPhone 14 Pro", "SM-S918B")
+function prettyCamera(c, asIs) {
   if (!c) return null;
   const s = String(c).trim();
   const i = s.indexOf(" ");
   const brand = i > 0 ? s.slice(0, i) : s;
   let model = i > 0 ? s.slice(i + 1) : "";
-  model = model.replace(/([a-z])([A-Z0-9])/g, "$1 $2").replace(/([A-Za-z])(\d)/g, "$1 $2").trim();
+  if (!asIs) model = model.replace(/([a-z])([A-Z0-9])/g, "$1 $2").replace(/([A-Za-z])(\d)/g, "$1 $2");
+  model = model.trim();
   return { brand, model: model || brand };
+}
+// Which of a phone's cameras recorded the clip, as its file says (gyroflow-probe's lens_info.meta.lens, camera_meta.rs):
+// "front camera", "telephoto camera, 77 mm"; null when it doesn't say
+function phoneLens(meta) {
+  if (!meta || !meta.lens) return null;
+  return meta.lens === "telephoto" && meta.focal_35mm ? "telephoto camera, " + Math.round(meta.focal_35mm) + " mm" : meta.lens + " camera";
 }
 const COLORS = { dlogm: ["Log", "D-Log M"], dlog: ["Log", "D-Log"], dlog2: ["Log", "D-Log 2"], hlg: ["HDR", "HLG"], pq: ["HDR", "PQ"],
   normal: [null, "Normal"], "d-cinelike": [null, "D-Cinelike"], other: [null, "Other"] };
@@ -133,10 +142,13 @@ const TF_DEFAULT = "As the defaults";
 
 function deriveSource(it, probe) {
   it.probed = !!probe;
-  const cam = prettyCamera(probe && probe.camera);
+  // (named by its file's tags where Gyroflow doesn't read the camera: lens_info.meta, an iPhone's)
+  const meta = probe && probe.lens_info && probe.lens_info.meta && typeof probe.lens_info.meta === "object" ? probe.lens_info.meta : null;
+  const cam = prettyCamera(probe && probe.camera, !!meta);
   it.brand = cam ? cam.brand : null;
   it.model = cam ? cam.model : null;
   it.cam = cam ? (cam.brand + " " + cam.model) : "";
+  it.camLens = phoneLens(meta);
   const col = probe && probe.color ? (COLORS[probe.color] || [null, probe.color]) : null;
   it.colorGroup = col ? col[0] : null;
   it.color = col ? col[1] : null;
@@ -208,7 +220,7 @@ function deriveItems(view, only) {
       it.thumbPath = (it.draft ? it.thumb : null) || it.preview || it.thumb || it.path || null;
       it.conflict = Array.isArray(it.own_conflict) && it.own_conflict.length > 1;
       it.locs = (it.copies || []).map((c) => c.loc);
-      it.sub = [it.cam || (probe ? "Unknown camera" : "Reading…"), it.color, tfText(it)].filter(Boolean).join(" · ");
+      it.sub = [it.cam || (probe ? "Unknown camera" : "Reading…"), it.camLens, it.color, tfText(it)].filter(Boolean).join(" · ");
     } else if (it.kind === "moment") {
       const l = it.link || {};
       const original = it.original || (l.clip ? root + "/" + l.clip : null);

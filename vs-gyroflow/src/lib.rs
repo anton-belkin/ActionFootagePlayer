@@ -60,6 +60,7 @@ pub mod tools;
 pub mod lens_db;
 pub mod lens_find;
 pub mod measure;
+pub mod camera_meta;
 pub use levels::Level;
 pub use water::Underwater;
 use gyroflow_core::gpu::{ BufferDescription, BufferSource, Buffers };

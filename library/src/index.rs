@@ -717,7 +717,7 @@ fn renders_of(ctx: &crate::renders::Ctx, kind: crate::renders::Kind, rel: &str, 
 // ---------- what each clip is: gyroflow-probe --library, in the background ----------
 
 /// The probe's answers this Library wants (gyroflow-probe --library's "geotag"): older ones are asked again
-pub const GEOTAG: u64 = 10;
+pub const GEOTAG: u64 = 11;
 
 #[derive(Default)]
 pub struct Probes {
@@ -1559,7 +1559,7 @@ mod dump {
 /// clip's older answer stayed cached). The answer's fields are read from vs-gyroflow's sources (no link to it: the
 /// Library runs the probe as a process): the keys gyroflow-probe.rs sets on it and writes in its plain answer, the
 /// probe's own answer (probe.rs probe_inner), and the fields of what's serialized into it (markers::Movie,
-/// geotag::Clock and Fix, probe::LensInfo, lens_pick::LensType). When they change, raise GEOTAG here and the probe's
+/// geotag::Clock and Fix, probe::LensInfo, lens_pick::LensType, camera_meta::CameraMeta). When they change, raise GEOTAG here and the probe's
 /// "geotag" (gyroflow-probe.rs) with a line on what the new number means there, then change this test's line
 #[cfg(test)]
 mod probe_version {
@@ -1638,11 +1638,11 @@ mod probe_version {
         answer.extend(keys(block(&probe, "\nfn probe_inner(")));
         answer.sort();
         answer.dedup();
-        let kept = format!("answer: {} / movie: {} / clock: {} / gps: {} / lens_info: {} / lens type: {}", answer.join(" "),
+        let kept = format!("answer: {} / movie: {} / clock: {} / gps: {} / lens_info: {} / lens type: {} / camera meta: {}", answer.join(" "),
                            fields(&source("markers.rs"), "Movie"), fields(&source("geotag.rs"), "Clock"), fields(&source("geotag.rs"), "Fix"),
-                           fields(&probe, "LensInfo"), fields(&source("lens_pick.rs"), "LensType"));
+                           fields(&probe, "LensInfo"), fields(&source("lens_pick.rs"), "LensType"), fields(&source("camera_meta.rs"), "CameraMeta"));
         assert_eq!((GEOTAG, kept.as_str()),
-                   (10, "answer: at brand camera clock color error fps frames geotag gps height how in_water lens lens_info lenses marks measured measured_aside measured_error measured_frames mode model motion movie readout_left_out readout_ms reason rig360 rotation spherical stabilized_in_camera times tracks water width / movie: duration created width height turn / clock: utc basis zone_min why / gps: lat lon alt t / lens_info: camera lens types type recorded default mode curated_file curated_error project from mode_key print candidates / lens type: id label profile sizes note file_first"),
+                   (11, "answer: at brand camera clock color error fps frames geotag gps height how in_water lens lens_info lenses marks measured measured_aside measured_error measured_frames mode model motion movie readout_left_out readout_ms reason rig360 rotation spherical stabilized_in_camera times tracks water width / movie: duration created width height turn / clock: utc basis zone_min why / gps: lat lon alt t / lens_info: camera lens types type recorded default mode curated_file curated_error project from mode_key print candidates meta missing / lens type: id label profile sizes note file_first / camera meta: make model software lens_model lens focal_35mm readout_ms from"),
                    "what gyroflow-probe --library answers changed, or GEOTAG did: they change together (see this test's comment)");
     }
 

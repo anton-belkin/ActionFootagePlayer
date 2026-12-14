@@ -308,14 +308,17 @@ JSON line.
   `width`, `height`, `motion` (`optical` with `measured` for an `.afp-motion`), `lens`, `camera`, `color`, `water`,
   `stabilized_in_camera`, `rotation`, `spherical`, `rig360`.
 - `--lens <video>` (side panel's Source tab; the Library's lens info): `camera`, `lens`, `from`, `types`, `type`,
-  `recorded`, `default`, `mode`, `mode_key`, `candidates`, `curated_file`, `project`.
+  `recorded`, `default`, `mode`, `mode_key`, `candidates`, `curated_file`, `project`, `meta` (what the file's tags say
+  of a camera Gyroflow doesn't read, an iPhone's: `{make, model, software, lens_model, lens, focal_35mm, readout_ms,
+  from}`, `vs-gyroflow/src/camera_meta.rs`; `lens` is which of a phone's cameras, `wide`, `ultra wide`, `telephoto`,
+  `front`), `missing` (why there's no ready lens, in a sentence: `lens_pick::missing`).
 - `--save-lens`, `--assign-lens <video> <id>`, `--forget-lens` (the Library): change the user's list or the player's
   lens database; `{error}` and exit 1 on failure.
 - `--headings`, `--reframe`, `--rig` (view360 and the gyroflow plugin's 360 mode).
 - `--library <video>` (the Library's index, `library/src/index.rs`, one clip at a time in the background): all of the
   plain answer, plus `camera`, `movie {duration, created, width, height, turn}`, `marks {camera, times}`,
   `clock {utc, basis, zone_min, why}`, `gps {lat, lon, alt, t}`, and `geotag` (its version). The Library keeps answers
-  per file by size and time; an answer with `geotag` below `index.rs` `GEOTAG` (now 10) is asked again. Change both
+  per file by size and time; an answer with `geotag` below `index.rs` `GEOTAG` (now 11) is asked again. Change both
   together: the test `geotag_goes_with_what_the_probe_answers` checks it. `AFL_PROBE` overrides where the tool is.
 
 ## gyroflow-optical (from the Library)
@@ -747,7 +750,7 @@ A key read with nothing listed as its writer is covered by a key above or below 
 | `AFP_CHROMATIC_GLSL` | `vs-gyroflow/src/bin/gyroflow-export/post.rs` | — |
 | `AFP_COLLABORATION` | `tools/nas-helper/compose.yaml`, `tools/nas-helper/helper.py`, `tools/nas-helper/nas_settings.py` | — |
 | `AFP_COMPUTER_NAME` | `tools/nas-helper/helper.py`, `tools/nas-helper/nas_settings.py` | — |
-| `AFP_CURATED_LENSES` | `library/src/index.rs`, `vs-gyroflow/src/lens_pick.rs` | `tests/afp_motion_ipc.py`, `tests/lens_dialog_ipc.py` |
+| `AFP_CURATED_LENSES` | `library/src/index.rs`, `vs-gyroflow/src/lens_pick.rs` | `tests/afp_motion_ipc.py`, `tests/lens_dialog_ipc.py`, `vs-gyroflow/tests/camera_meta.rs` |
 | `AFP_DENOISE` | `tools/nas-helper/helper.py`, `tools/nas-helper/nas_settings.py`, `tools/stream/afp_stream.py` | `tests/stream_looks_test.py` |
 | `AFP_DJI_LUT` | `vs-gyroflow/src/youtube.rs` | — |
 | `AFP_EMPTY_THREADS` | `vs-gyroflow/src/bin/afp-cut.rs` | — |

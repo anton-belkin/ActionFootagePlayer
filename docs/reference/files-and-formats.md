@@ -539,7 +539,7 @@ All can be deleted; they are rebuilt.
 | Library | `~/Library/Caches/<Library app id>/`: `thumbs/`, `views/<hash>-<view>.json`, `lists/`, `maps/`, `probes.json`, `places.json` | — | `library/src/browsing.rs`, `playing.rs`, `settings.rs`, `albums.rs`, `geo.rs` |
 | GPU path prefetch | `$TMPDIR/vs-gyroflow-prefetch-*.bin` | — | `prefetch.rs` |
 
-The Library's probe answers are kept only while `index.rs` `GEOTAG` (9) is the same; raise it when what the probe
+The Library's probe answers are kept only while `index.rs` `GEOTAG` (11) is the same; raise it when what the probe
 answers changes (#227). The Library page's `localStorage` keeps only this window's choices (`afl.*` keys: tab, side
 panel, layout, hide rejected, the Share look, …).
 

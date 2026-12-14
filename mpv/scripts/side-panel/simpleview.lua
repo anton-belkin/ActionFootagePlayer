@@ -387,8 +387,15 @@ function M.new(env)
                          run("script-message-to", "workspace", "folder-set", "underwater", "forget"))
             end
         end
-        -- The lens
+        -- The camera, as Gyroflow or the file's tags name it, and which of a phone's cameras recorded it
         local g = raw.g
+        if not f.is360 and type(g.lens) == "table" then
+            local cam = (g.lens.camera or ""):gsub("^%s+", "")
+            y = input_line(u, ix, iw, y, "camera", cam ~= "" and "dim" or "–", cam ~= "" and ("Camera: " .. cam) or "Camera: not named in the file")
+            -- (a phone's own camera on a line of its own: "telephoto camera, 77 mm" didn't fit beside the name)
+            if cam ~= "" and g.lens.phone then y = u:caption(ix + 18 * s, iw - 18 * s, y - 4 * s, g.lens.phone) end
+        end
+        -- The lens
         if f.is360 then
             -- A 360 camera's own: its lenses, stitched here; its motion in each frame
             local rig = type(g.rig360) == "table" and g.rig360 or {}
@@ -404,6 +411,9 @@ function M.new(env)
             y = input_line(u, ix, iw, y, "lens", "✓", "Lens: " .. (name ~= "" and name or "known"), { "Change", to("inlens") })
         else
             y = input_line(u, ix, iw, y, "lens", bad.lens and "!" or "–", "Lens: not known")
+            -- Why, plainly: what Gyroflow's database has of the camera (lens_pick::missing)
+            local why = type(g.lens) == "table" and g.lens.missing or nil
+            if why and why ~= "" then y = u:caption(ix + 18 * s, iw - 18 * s, y - 4 * s, why) end
             y = u:button(ix + 18 * s, iw - 18 * s, y, "simple:lens", "Find the lens…", to("inlens"), { primary = true })
         end
         -- The motion

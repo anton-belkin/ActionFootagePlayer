@@ -276,6 +276,8 @@ docs/design/library-management.md §9 and docs/design/catalog-safeguards.md have
   `probesVersion` and the items' identity: frozen before the probes came, the panel stayed empty.
 - **Timeline keeps its model** (`TL.model`, keyed by `sig`). A switch that changes what's shown (Hide rejected) must be
   in the key. Its tile size is in two places: `TL` in `timeline.js` and `.card.tl` in `style.css`.
+- **A camera named from the file's own tags is shown as written** (`prettyCamera(c, true)` when `lens_info.meta` is
+  there): respacing run-together names ("HERO12Black") would turn "iPhone 14 Pro" into "i Phone 14 Pro".
 - **Buttons with their own listeners:** `culling.js` uses `data-c`, `atstart.js` `data-s`, not `data-a`.
 - **`shot.js` and the other shot scripts make a fresh Chrome profile per run.** State a shot needs must come from its
   own script lines, not from an earlier shot.
