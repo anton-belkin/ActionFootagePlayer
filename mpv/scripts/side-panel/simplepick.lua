@@ -209,9 +209,16 @@ function M.new(env)
             local what = how == "promote" and "-" or how and tostring(use[how]) or nil
             local on = tried and tried.what == what and tried.how == how or (not tried and r.in_use)
             local fit = r.in_use and "In use" or VERDICT[r.verdict]
-            y = row(u, x, w, y, "pick:lens:" .. i, tostring(r.name or ""):gsub("_", " "), on and true or false,
+            -- A name in parts ("Estimated · iPhone 14 Pro, wide camera"): the rest under it, whole, with the clip a lens
+            -- tried on another clip of the mode was tried on (first in the list; Anton 2026-12-15)
+            local name = tostring(r.name or ""):gsub("_", " ")
+            local note = tostring(r.source or ""):match("^tried on ") and r.source or nil
+            local head, rest = name:match("^(.-) · (.+)$")
+            if head then name, note = head, note and (rest .. " · " .. note) or rest end
+            y = row(u, x, w, y, "pick:lens:" .. i, name, on and true or false,
                     function() if how then try("inlens", { how = how, what = what }) end end,
-                    { pill = fit, green = r.in_use or r.verdict == "good" or r.verdict == "single", disabled = not how or (r.clip and how ~= "promote") })
+                    { pill = fit, green = r.in_use or r.verdict == "good" or r.verdict == "single", disabled = not how or (r.clip and how ~= "promote"),
+                      note = note })
         end
         if #list == 0 then y = u:caption(x, w, y, "No profile of this camera to pick: Estimate lens makes one from the clip") end
         y = preview_caption(u, x, w, y, "inlens", "Pick a profile to preview it on the video. Apply uses it for every clip of this camera mode")
@@ -226,6 +233,9 @@ function M.new(env)
         if tried and tried.how ~= "promote" then
             link("pick:lens-clip", "Keep it for this clip only", function() pv = nil; env.back() end)
         elseif not tried and d.clip_lens then
+            -- Its lens tried on it alone, saved for every clip of its mode (the expert dialog's "Use for the mode")
+            y = u:button(x, w, y + 6 * s, "pick:lens-save-mode", "Save for this mode", function()
+                mp.commandv("script-message-to", "gyroflow", "lens-use", "promote", "-") end, { primary = true })
             link("pick:lens-forget", "Forget the lens tried on this clip", function() mp.commandv("script-message-to", "gyroflow", "lens-forget", "clip") end)
         elseif not tried and now.from == "own" then
             link("pick:lens-forget", "Forget the lens chosen for this mode", function() mp.commandv("script-message-to", "gyroflow", "lens-forget", "mode") end)
