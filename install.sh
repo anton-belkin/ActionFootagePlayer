@@ -264,6 +264,9 @@ put mpv/scripts/gyroflow/play.lua "$GYROFLOW/play.lua" 644
 put mpv/scripts/gyroflow/controls.lua "$GYROFLOW/controls.lua" 644
 put mpv/scripts/gyroflow/gyroflowapp.lua "$GYROFLOW/gyroflowapp.lua" 644
 put mpv/scripts/gyroflow/steadied.lua "$GYROFLOW/steadied.lua" 644
+put mpv/scripts/gyroflow/phones.lua "$GYROFLOW/phones.lua" 644
+put mpv/scripts/gyroflow/cameras.lua "$GYROFLOW/cameras.lua" 644
+put mpv/scripts/gyroflow/clipcamera.lua "$GYROFLOW/clipcamera.lua" 644
 put mpv/scripts/gyroflow/steps.lua "$GYROFLOW/steps.lua" 644
 put mpv/scripts/gyroflow/gpu_hold.glsl "$GYROFLOW/gpu_hold.glsl" 644
 # The VapourSynth path's, from an install before it was taken out

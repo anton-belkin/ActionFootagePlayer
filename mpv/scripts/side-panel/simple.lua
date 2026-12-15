@@ -9,13 +9,15 @@
 --   water        what the file itself says: "flat" (under water behind a flat port), "air", "mixed" (goes in and out);
 --                nil where it says nothing
 --   can_auto     the file could say (Osmo Action 6's depth sensor, even in a housing where it feels no water)
---   answer       the clip's own answer, "yes" or "no"; folder: the folder's answer
+--   answer       the clip's own answer, "yes" or "no"; folder: the folder's answer; camera_answer: the one kept for
+--                the camera on this computer (the gyroflow plugin's cameras.lua)
 --   plays_flat   unanswered, whether it plays as under water now (nil: as under water, the design's default)
 --   dive         GoPro Labs DIVE: the camera corrected the lens and steadied for water
 --   gimbal       a drone: steadied by its gimbal
 --   lens         a lens profile is known
 --   zoom_varies  the lens changes as it goes (HyperSmooth AutoBoost, RockSteady+): not supported yet
---   in_camera    how the camera steadied it ("HyperSmooth", "EIS: RockSteady", ...); "" or nil: it didn't
+--   in_camera    how the camera steadied it ("HyperSmooth", "EIS: RockSteady", "iPhone's own", ...); "" or nil: it didn't
+--   phone_dn     an iPhone's own denoise (phones.lua): "strong", "normal" (an old one: it needs it), "none" (it did it)
 --   gyro         the camera recorded its motion
 --   turn         the camera recorded how its stabilization turned the picture (GoPro HERO8 and later)
 --   measured     the motion was measured from the picture (.afp-motion)
@@ -55,11 +57,12 @@ end
 local function file_knows(f) return f.water == "flat" or f.water == "air" or f.water == "mixed" end
 -- Auto is offered only where the file itself could say
 function M.auto_offered(f) return file_knows(f) or f.can_auto == true end
--- The answer that counts: the clip's own, else what the file knows, else the folder's; nil: nobody said
+-- The answer that counts: the clip's own, else what the file knows, else the folder's, else the camera's; nil: nobody
+-- said
 function M.answer(f)
     if f.answer then return f.answer end
     if file_knows(f) then return f.water == "air" and "no" or "yes" end
-    return f.folder
+    return f.folder or f.camera_answer
 end
 -- Still to be asked: nobody said, and no project decides it
 function M.ask_water(f) return not f.project and M.answer(f) == nil end
@@ -123,7 +126,10 @@ function M.need(f, a)
         if not f.telemetry then return { need = false, why = "None in this file" } end
         return { need = true }
     end
-    -- denoise: an ISO over the camera's threshold, seen while playing
+    -- denoise: an old iPhone always needs it, a newer one cleaned it itself (Anton 2026-12-15); else an ISO over the
+    -- camera's threshold, seen while playing
+    if f.phone_dn == "strong" or f.phone_dn == "normal" then return { need = true } end
+    if f.phone_dn == "none" then return { need = false, why = "The phone denoised it" } end
     if not f.iso then return { need = false, why = "ISO not in the file" } end
     if not f.iso_threshold or f.iso.max < f.iso_threshold then
         return { need = false, why = "ISO up to " .. f.iso.max .. " · bright enough" }

@@ -14,6 +14,7 @@ this file follows it; where this file and the code disagree, fix this file. Word
 |---|---|---|
 | [The clip's own file](#the-clips-own-file-clipafpjson) | `<clip>.afp.json` beside the clip | player (sidecar.lua), Library (tags.rs, geo.rs) |
 | [The folder's answers](#the-folders-answers-afp-folderjson) | `.afp-folder.json` beside the clips | player (workspace/folderfile.lua) |
+| [A camera's answers](#a-cameras-answers-afp-camerasjson) | `~~state/afp-cameras.json` (this computer) | player (gyroflow/cameras.lua) |
 | [Project.afproject](#projectafproject) | the project's folder | Library (project.rs `update_doc`), player (projectfile.lua) |
 | [.afplocation pointer](#afplocation-pointers) | top of each location | Library (catalog `write_pointers`) |
 | [This computer's project record](#this-computers-project-record) | `<data>/ActionFootage/projects/<id>.json` | Library |
@@ -124,6 +125,28 @@ no answer is left in it.
 |---|---|---|
 | Lua | `workspace/folderfile.lua` `read` (opening.lua at load, into `user-data/workspace/folder`); `gyroflow/bundle.lua` `clip_settings` | `folderfile.lua` `set` (`folder-set` message) |
 | Rust (vs-gyroflow) | `water.rs` `folder_refraction`: `refraction_for` (finding the lens, measuring the motion) and `apply`'s Auto (gyroflow-export: the Library's renders, the NAS stream, any export left on Auto). Not in a render's recipe yet: a changed answer doesn't make the Library render again | — |
+
+## A camera's answers (`afp-cameras.json`)
+
+What the person answered for every clip of one camera, on this computer (Anton 2026-12-15: "I never shoot the iPhone
+under water: once said, don't ask again"): for now whether its clips are shot under water behind a flat port. In mpv's
+state folder (`~~state/`, beside `afp-simple-hints.json`), not with the footage: it's the person's, about a camera,
+not about clips. An entry with no answer left is removed.
+
+```json
+{ "format": "afp-cameras", "cameras": { "Apple iPhone 14 Pro": { "underwater": "no" } } }
+```
+
+| Key | Meaning |
+|---|---|
+| `format` | `afp-cameras`; a file without it isn't read |
+| `cameras` | by the camera's name as the player shows it (gyroflow-probe's `camera`: telemetry-parser's, else the file's tags, camera_meta.rs) |
+| `cameras.<name>.underwater` | `yes` or `no`, as `.afp-folder.json`'s. Counts only for a clip that doesn't answer it itself, whose folder doesn't, and whose camera doesn't record the water; it beats the player's default (an action camera unanswered plays as under water) |
+
+| | Reads | Writes |
+|---|---|---|
+| Lua | `gyroflow/cameras.lua` `read` through `clipcamera.lua` `answers`: `bundle.lua` `clip_settings` as the clip opens where the plain probe answer names the camera (a clip without motion data: every stock iPhone clip), else `clipcamera.lua` `lens_known` once the lens answer does; published as `user-data/gyroflow/camera_answers`, read there by the side panel and `dlogm/uwcolor.lua` | `cameras.lua` `set` (`camera-set` message to gyroflow: the hint's and the panel's question's *Never under water with this camera*, Input data's and Under water?'s *Same for every clip of this camera* / *Forget for this camera*) |
+| Rust | — not read: gyroflow-export takes `underwater` from the player's settings (the clip playing, a saved view); a Library render of a clip with nothing saved doesn't know it (#420) | — |
 
 ## Project.afproject
 

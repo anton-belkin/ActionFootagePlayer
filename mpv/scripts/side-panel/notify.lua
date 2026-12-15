@@ -9,7 +9,8 @@
 --                           (stays until it's clicked or Esc), info (a short note, `seconds`), hide (the card goes)
 --                     quiet: a note the panel shows anyway (a key's toggle): none while the panel is open
 --                     hint: a question or a suggestion that stays until it's answered: buttons { { id, label,
---                           primary, link } } (a link: small, at the left), check { label, on } (a box ticked by a
+--                           primary, link, below } } (a link: small, at the left; below: on a line of its own under
+--                           the buttons), check { label, on } (a box ticked by a
 --                           click), × at the top right. An answer (a button, or "close" for ×) hides it and goes back
 --                           with the box's state: to on_answer(button, checked) in this script (the Simple panel's
 --                           hints), else as `script-message-to <reply> notify-answer {id, button, checked}`
@@ -125,7 +126,11 @@ local function measure(c, w, s)
     local max = c.kind == "error" and 5 or c.kind == "hint" and 7 or 2
     while #lines > max do table.remove(lines) end
     local h = 40 + 16 * #lines
-    if c.kind == "hint" then return (h + (c.check and 26 or 0) + 40) * s, lines end
+    if c.kind == "hint" then
+        local below = false
+        for _, b in ipairs(c.buttons or {}) do if b.link and b.below then below = true end end
+        return (h + (c.check and 26 or 0) + 40 + (below and 22 or 0)) * s, lines
+    end
     if c.kind == "working" or c.kind == "done" then h = h + 12 end
     if c.kind == "error" then h = h + 18 end
     if #lines == 0 and c.kind == "info" then h = 38 end
@@ -162,18 +167,19 @@ local function draw_hint(u, c, x, y, w)
               function() c.check.on = not c.check.on end)
         yy = yy + 26 * s
     end
-    -- The buttons from the right, the links from the left
+    -- The buttons from the right, the links from the left (those below on a line of their own, under them)
     local by = yy + 2 * s
-    local bx, lx = x + w - 14 * s, tx
+    local bx, lx, lx2 = x + w - 14 * s, tx, tx
     u.hover = hover
     for _, b in ipairs(c.buttons or {}) do
         local bid = "hint-b:" .. c.id .. ":" .. tostring(b.id)
         local function go() answer_hint(c, b.id) end
         if b.link then
             local lw = ui.text_width(b.label, 11.5, s)
-            u:text(lx, by + 14 * s, b.label, { size = 11.5, color = hover == bid and C.text or C.dim })
-            u:hit(lx - 3 * s, by, lw + 6 * s, 28 * s, bid, go)
-            lx = lx + lw + 14 * s
+            local at, ly = b.below and lx2 or lx, b.below and by + 26 * s or by
+            u:text(at, ly + 14 * s, b.label, { size = 11.5, color = hover == bid and C.text or C.dim })
+            u:hit(at - 3 * s, ly, lw + 6 * s, 28 * s, bid, go)
+            if b.below then lx2 = lx2 + lw + 14 * s else lx = lx + lw + 14 * s end
         else
             local bw = math.max(56 * s, ui.text_width(b.label, 12, s, b.primary) + 24 * s)
             bx = bx - bw

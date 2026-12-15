@@ -1,4 +1,5 @@
--- A clip the camera steadied itself (GoPro HyperSmooth, DJI RockSteady, ...: sources.lua's in_camera) as it starts
+-- A clip the camera steadied itself (GoPro HyperSmooth, DJI RockSteady, ...: sources.lua's in_camera; an iPhone from the
+-- 4S on: phones.lua, clipcamera.lua) as it starts
 -- (docs/design/simple-panel.md, "Stabilization" and "Lens correction"):
 --   above water: the camera's own picture. Its stabilization is right there, so it isn't steadied again, and the lens
 --     stays as recorded (bundle.lua's filter_lens takes it through the warp still, "plain", where the temporal
@@ -27,12 +28,13 @@ local function wet(source)
 end
 M.wet = wet
 
--- What it should play with now: { stab_off, lens_mode } for what's not saved for it
+-- What it should play with now: { stab_off, lens_mode } for what's not saved for it. Without motion data (kind "lens")
+-- the switch says it too: off above water, the Simple panel's "not needed" (on, it would say it lacks the motion)
 local function wanted(a)
     local w = wet(a.source)
     local r = {}
+    if not a.saved.view then r.stab_off = not w end
     if a.source.kind ~= "lens" then
-        if not a.saved.view then r.stab_off = not w end
         if not a.saved.lens then r.lens_mode = w and a.lens or "as-recorded" end
     elseif not a.saved.lens then
         r.lens_mode = w and "corrected" or "as-recorded"
@@ -40,10 +42,17 @@ local function wanted(a)
     return r
 end
 
--- The clip's source chosen (add_filter, after take and the lens's rule): what it starts with
+-- How the camera steadied it: the probe's (an action camera's mode), else an iPhone's own (clipcamera.lua's S.phone,
+-- phones.lua: from the 4S on), nil: it didn't
+local function steadied_by(source)
+    if type(source.in_camera) == "string" and source.in_camera ~= "" then return source.in_camera end
+    return S.phone and S.phone.how or nil
+end
+
+-- The clip's source chosen (add_filter, after take, the lens's rule and clipcamera's start): what it starts with
 function M.start(source, saved)
     auto = nil
-    if not source or type(source.in_camera) ~= "string" or source.in_camera == "" then return end
+    if not source or not steadied_by(source) then return end
     if source.kind == "project" or source.optical then return end
     auto = { source = source, saved = type(saved) == "table" and saved or {}, lens = S.lens_mode, set = {}, hand = {} }
     local r = wanted(auto)
@@ -68,9 +77,9 @@ function M.recheck(refresh)
     end
     if changed then
         W.opened_now({ "view", "lens" })
-        -- (a clip without motion data isn't stabilized again either way: only its lens is said)
+        -- (a clip without motion data isn't stabilized again either way: its switch says whether it'd be)
         mp.msg.info("steadied in the camera, " .. (wet(auto.source) and "under water" or "above water") .. ": "
-                    .. (auto.source.kind == "lens" and "" or "stabilization " .. (S.stab_off and "off" or "on") .. ", ")
+                    .. "stabilization " .. (S.stab_off and "off" or "on") .. ", "
                     .. "the lens " .. S.lens_mode)
         if refresh then
             W.settings_changed()
@@ -78,6 +87,19 @@ function M.recheck(refresh)
             W.publish()
         end
     end
+    return changed
+end
+
+-- An iPhone's camera known (clipcamera's lens_known): an older one's front camera didn't steady it (phones.lua), so
+-- what this set as it opened for a back camera's is taken back, where nobody changed it since. true when it changed
+function M.phone_known()
+    if not auto or S.current_source ~= auto.source or steadied_by(auto.source) then return false end
+    local changed = false
+    if auto.set.stab_off ~= nil and S.stab_off == auto.set.stab_off and S.stab_off then
+        S.stab_off, changed = false, true
+        W.opened_now({ "view" })
+    end
+    auto = nil
     return changed
 end
 

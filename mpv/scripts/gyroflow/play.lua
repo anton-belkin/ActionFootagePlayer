@@ -109,6 +109,8 @@ local function add_filter(source, done)
        and not (type(source.in_camera) == "string" and source.in_camera ~= "") then
         still.set(false)
     end
+    -- The camera: an old iPhone's denoise on (and Stronger), a new one's off, unless saved for the clip (clipcamera.lua)
+    require('clipcamera').start(source, saved)
     -- A clip the camera steadied: its own picture above water, steadied again or its lens corrected under it
     require('steadied').start(source, saved)
     W.opened_now()
@@ -338,7 +340,8 @@ function M.lens_loaded()
                                  candidates = type(info.candidates) == "table" and info.candidates or {},
                                  phone = phone, missing = type(info.missing) == "string" and info.missing or nil,
                                  focal_only = info.focal_only == true }
-                publish()
+                -- (published there: the camera named now, what follows from it where it wasn't known as it opened)
+                require('clipcamera').lens_known(S.current_lens, type(meta.lens) == "string" and meta.lens or nil)
             end
         end)
     end

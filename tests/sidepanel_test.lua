@@ -653,6 +653,10 @@ expect("adv: the block, open, without its link", find("simple:row:stab") ~= nil 
 expect("adv: only the block's own settings, not the Transform part", find("view") == nil and find("level") == nil and find("view-auto") == nil
        and find("translation") == nil and find("lens") == nil, true)
 expect("adv: Make a Gyroflow project…", find("adv:edit") ~= nil, true)
+-- The motion from the picture, whatever the clip has (Anton 2026-12-15): here, Gyroflow still the last step
+expect("adv: Estimate motion from the picture", find("adv:measure") ~= nil, true)
+expect("adv: …before Gyroflow", find("adv:measure") and find("adv:edit") and find("adv:measure").y0 < find("adv:edit").y0, true)
+expect("adv: …a way on to Input data", find("adv:to-motion") ~= nil, true)
 -- Done at its end (Anton 2026-12-13: every sub-panel with nothing else finishing it): back home, as ‹ does
 expect("adv: Done at its end", find("simple:done") ~= nil, true)
 click("simple:done")
@@ -1101,6 +1105,61 @@ expect("hints: Details opens Simple", find("simple:master") ~= nil, true)
 expect("hints: …with Input data open", find("simple:lens") ~= nil, true)
 messages.tab("playlist")
 expect("hints: ignored for this clip", hint(), nil)
+-- An iPhone (Anton 2026-12-15): it steadied the video itself, the row says so as for an action camera's ("not needed",
+-- the ring); asked where it was shot, "Never under water with this camera" keeps No for the camera, and its clips aren't asked again
+local IPHONE = { available = false, motion = false, kind = "lens", view = "off", lens_mode = "as-recorded", filter = "",
+    underwater = "auto", water = false, in_camera = false, denoise = false, optical = false, unstabilized = false,
+    camera = "Apple iPhone 14 Pro", camera_answers = {}, lens = { camera = "Apple iPhone 14 Pro", focal_only = true },
+    phone = { model = "iPhone 14 Pro", steadied = true, how = "iPhone's own", denoise = "none" } }
+local function iphone(extra) local g = {}; for k, v in pairs(IPHONE) do g[k] = v end; for k, v in pairs(extra or {}) do g[k] = v end
+    mp.set_property_native("user-data/gyroflow", g) end
+props.path = "/footage/IMG_0001.MOV"
+mp.set_property_native("user-data/workspace", { path = "/footage/IMG_0001.MOV", input = {}, folder = {} })
+iphone()
+events["file-loaded"]()
+now = 104
+refresh()
+expect("hints: an iPhone asked where it was shot", hint() and hint().title, "Under water, behind a flat port?")
+messages.tab("simple")
+messages.simple("view", "home")
+refresh()
+expect("iPhone unanswered: the panel asks too, with Never for the camera", find("simple:camera-no") ~= nil, true)
+click("simple:camera-no")
+expect("…kept for the camera from there", last_ran(), "script-message-to gyroflow camera-set underwater no")
+messages.tab("playlist")
+refresh()
+for i = #ran, 1, -1 do ran[i] = nil end
+answer("camera-no", true)
+expect("hints: Never under water with this camera: kept for the camera", ran_has("script-message-to gyroflow camera-set underwater no"), true)
+iphone({ camera_answers = { underwater = "no" }, underwater = "no" })
+refresh()
+expect("hints: …not asked again", hint() == nil or hint().title ~= "Under water, behind a flat port?", true)
+events["file-loaded"]()
+now = 106
+refresh()
+expect("hints: …nor for its next clip", hint() == nil or hint().title ~= "Under water, behind a flat port?", true)
+messages.tab("simple")
+messages.simple("view", "home")
+refresh()
+-- (the row's line cut to its width; the model says it whole)
+local model = require 'simple'
+expect("iPhone: Stabilization not needed, steadied in the phone", drawn_any("Not needed · Steadied in the ca"), true)
+local iphone_f = { in_camera = "iPhone's own", camera_answer = "no", lens = true, on = { stab = false, dn = false }, phone_dn = "none" }
+expect("iPhone: …the ring, said whole", model.light(iphone_f, "stab").lamp .. " " .. model.light(iphone_f, "stab").text,
+       "nn Not needed · Steadied in the camera (iPhone's own)")
+expect("iPhone: Denoise not needed, the phone did it", model.light(iphone_f, "dn").text, "Not needed · The phone denoised it")
+expect("iPhone: …said in the row", drawn_any("Not needed · The phone denois"), true)
+expect("iPhone: no water question in the panel: the camera answered", find("simple:water"), nil)
+-- An old one: the denoise needed (on: "Denoised")
+iphone({ camera_answers = { underwater = "no" }, underwater = "no", denoise = true, denoise_strong = true,
+         phone = { model = "iPhone 4", steadied = false, denoise = "strong" } })
+refresh()
+-- (on, with nothing steadying it: it warns the camera must stay still, as for any clip without the stabilization)
+expect("iPhone 4: Denoise on", drawn_any("On · camera must stay still"), true)
+expect("iPhone 4: …needed, as the model says", model.need({ phone_dn = "strong" }, "dn").need, true)
+expect("iPhone 4: …not steadied: the stabilization needed", model.need({ camera_answer = "no" }, "stab").need, true)
+messages.tab("playlist")
+props.path = "/footage/DJI_0001.MP4"
 -- A camera that records the water: no question while its telemetry hasn't said; asked once it says out of water
 mp.set_property_native("user-data/workspace", { path = "/footage/DJI_0001.MP4", input = {}, folder = {} })
 mp.set_property_native("user-data/gyroflow", { available = true, motion = true, kind = "default", view = "normal", lens_mode = "corrected",

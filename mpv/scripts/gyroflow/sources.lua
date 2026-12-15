@@ -130,7 +130,9 @@ local function find_source(path, done)
             mp.msg.verbose("no motion data (" .. (info.reason or "") .. "), lens " .. (no_lens and "none" or info.lens))
             return done({ project = path, kind = "lens", width = info.width, height = info.height, fps = info.fps, water = info.water,
                           rotation = tonumber(info.rotation) or 0, lens = not no_lens and info.lens or nil, no_lens = no_lens or nil,
-                          in_camera = type(info.stabilized_in_camera) == "string" and info.stabilized_in_camera or nil })
+                          in_camera = type(info.stabilized_in_camera) == "string" and info.stabilized_in_camera or nil,
+                          -- the camera, as the file's tags name it ("Apple iPhone 5s": clipcamera.lua)
+                          camera = type(info.camera) == "string" and info.camera ~= "" and info.camera or nil })
         end
         if not info or not info.mode then
             mp.msg.verbose("not stabilizing: " .. (info and info.reason or "probe failed"))
