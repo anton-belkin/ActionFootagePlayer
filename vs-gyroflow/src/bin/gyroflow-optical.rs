@@ -307,6 +307,8 @@ fn main() {
                 } else {
                     match vs_gyroflow::lens_find::lens_to_use(&p, how, what) {
                         Ok((profile, name, how, from)) => {
+                            // (the Library writes it into the clip's own file: tried on it, noted for its mode)
+                            vs_gyroflow::lens_find::noted_for_mode(&p, &profile, &name, &how);
                             let mut prof: Value = profile.get_json().ok().and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
                             if prof["calibrator_version"].as_str().unwrap_or_default().is_empty() { prof["calibrator_version"] = json!(format!("Action Footage Player, {how}")); }
                             json!({ "name": name, "how": how, "from": from, "profile": prof })

@@ -551,6 +551,10 @@ Read/written by `workspace/batch.lua` (and `renders.lua` `render_moments`) and `
   of the phone's camera that recorded it (`"crops"`: `{"ultra wide": 1.18, "telephoto": 1.27}`; an iPhone's video
   stabilization, measured in #417). To add a camera whose picture is straight, give it such a type in the user's list.
 - **The player's own lens database:** `lenses/` beside it (`lens_db.rs` `user_dir`): Gyroflow lens JSON files.
+- **Lenses tried on clips:** `lenses/tried/` (`lens_db.rs` `note_tried`): a lens tried on a clip alone (the player's
+  `--try-lens`, the Library's `--lens-for`), one file a mode and lens (`<mode>-<profile_hash>.json`), with the mode's
+  `afp` block plus `clip` and `date`. Never the mode's lens: the pickers offer them first on the mode's other clips
+  (`lens_pick::candidates`, id `tried:<file>`). Not in the stamp below (they change what's offered, not what plays).
 - Both are stamped (`user_file_stamp`) into the probe's cache key, so a change re-probes.
 
 ## Per-computer caches

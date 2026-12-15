@@ -119,7 +119,8 @@ impl LocalLens {
     /// As the player shows it: "HERO4 Black Medium 2.7K 29.97, estimated from footage"
     pub fn label(&self) -> String {
         let name = self.shown.replace('_', " ").split_whitespace().collect::<Vec<_>>().join(" ");
-        if self.how.is_empty() { name } else { format!("{name}, {}", self.how) }
+        // (an estimate named so, "Estimated · iPhone 14 Pro, wide camera": not ", estimated from footage" again)
+        if self.how.is_empty() || (name.starts_with("Estimated") && self.how.starts_with("estimated")) { name } else { format!("{name}, {}", self.how) }
     }
 }
 
@@ -132,7 +133,9 @@ pub fn user_dir() -> Option<PathBuf> {
 /// The user's folder as it is now: what tells its versions apart ("" without one)
 pub fn user_stamp() -> String {
     let Some(dir) = user_dir() else { return String::new() };
+    // (its profiles: not the lenses tried on clips, in tried/, which change what's offered, not what plays)
     let mut items: Vec<String> = std::fs::read_dir(&dir).into_iter().flatten().flatten()
+        .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
         .filter_map(|e| { let m = e.metadata().ok()?; Some(format!("{}:{}:{:?}", e.file_name().to_string_lossy(), m.len(), m.modified().ok())) })
         .collect();
     items.sort();
@@ -229,6 +232,82 @@ fn forget_in(dir: &std::path::Path, key: &ModeKey) -> Result<usize, String> {
     Ok(n)
 }
 
+// ---- Lenses tried on clips ----
+//
+// A lens tried on a clip alone (`lens-try`: the clip's own file) is noted here too, for its mode, so the lens pickers
+// offer it first on the mode's other clips even when it wasn't saved for the mode (Anton 2026-12-15). In `tried/`
+// beside the user's profiles, one file a mode and lens (the same lens tried again: its file written again, the clip and
+// date the latest), with the "afp" block a profile of the mode has and the clip it was tried on ("clip"). Not read as
+// the mode's lens: the folder only offers.
+
+/// A lens tried on a clip of a mode
+pub struct TriedLens { pub lens: LocalLens, pub clip: String, pub date: u64 }
+
+impl TriedLens {
+    /// The clip's file name ("IMG_6482.MOV")
+    pub fn clip_name(&self) -> String {
+        std::path::Path::new(&self.clip).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| self.clip.clone())
+    }
+}
+
+/// What tells two lenses apart: their calibration (the camera matrix, the distortion, its model), at the size made
+pub fn profile_hash(p: &LensProfile) -> String {
+    use std::hash::{ Hash, Hasher };
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    let r = |x: f64| (x * 1e4).round() as i64;
+    for row in &p.fisheye_params.camera_matrix { for x in row { r(*x).hash(&mut h); } }
+    for x in &p.fisheye_params.distortion_coeffs { r(*x).hash(&mut h); }
+    p.distortion_model.hash(&mut h);
+    (p.calib_dimension.w, p.calib_dimension.h).hash(&mut h);
+    format!("{:016x}", h.finish())
+}
+
+fn tried_dir() -> Option<PathBuf> { Some(user_dir()?.join("tried")) }
+
+/// `profile`, named `name`, tried on `clip` of the mode `key`: noted. The file written
+pub fn note_tried(key: &ModeKey, profile: &LensProfile, name: &str, how: &str, clip: &str) -> Result<PathBuf, String> {
+    note_tried_in(&tried_dir().ok_or("no folder for the app's data")?, key, profile, name, how, clip, now())
+}
+
+fn now() -> u64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or_default() }
+
+fn note_tried_in(dir: &std::path::Path, key: &ModeKey, profile: &LensProfile, name: &str, how: &str, clip: &str, date: u64) -> Result<PathBuf, String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let mut v: serde_json::Value = serde_json::from_str(&profile.get_json().map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    if v["calibrator_version"].as_str().unwrap_or_default().is_empty() { v["calibrator_version"] = format!("Action Footage Player, {how}").into(); }
+    v["name"] = name.into();
+    let mut afp = serde_json::to_value(key).map_err(|e| e.to_string())?;
+    afp["how"] = how.into();
+    afp["clip"] = clip.into();
+    afp["date"] = date.into();
+    v["afp"] = afp;
+    let file = dir.join(file_name_for(key).replace(".json", &format!("-{}.json", profile_hash(profile))));
+    let tmp = file.with_extension("json.tmp");
+    std::fs::write(&tmp, serde_json::to_string_pretty(&v).unwrap_or_default()).and_then(|_| std::fs::rename(&tmp, &file))
+        .map_err(|e| format!("{}: {e}", file.display()))?;
+    Ok(file)
+}
+
+/// The lenses tried on clips of the mode `key`, the latest first
+pub fn tried(key: &ModeKey) -> Vec<TriedLens> {
+    tried_dir().map(|d| tried_in(&d, key)).unwrap_or_default()
+}
+
+fn tried_in(dir: &std::path::Path, key: &ModeKey) -> Vec<TriedLens> {
+    let mut out: Vec<TriedLens> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e == "json"))
+        .filter_map(|f| {
+            let text = std::fs::read_to_string(&f).ok()?;
+            let lens = LocalLens::parse(&f.file_name()?.to_string_lossy(), &text, true).ok()?;
+            if !lens.key.fits(key) { return None; }
+            let v: serde_json::Value = serde_json::from_str(&text).ok()?;
+            let clip = v.pointer("/afp/clip").and_then(|c| c.as_str()).unwrap_or_default().to_string();
+            Some(TriedLens { lens, clip, date: v.pointer("/afp/date").and_then(|d| d.as_u64()).unwrap_or_default() })
+        }).collect();
+    out.sort_by(|a, b| b.date.cmp(&a.date).then_with(|| a.lens.name.cmp(&b.lens.name)));
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -289,6 +368,32 @@ mod tests {
         assert!(any.fits(&clip("any", "2704x1520", 29.97)), "a profile for any mode");
         let hd = ModeKey { fps: 23.976, ..p.clone() };
         assert!(hd.fits(&clip("medium", "2704x1520", 23.98)));
+    }
+
+    // Anton 2026-12-15: a lens tried on one clip is offered first on the mode's others; the same lens tried again is
+    // one, its latest clip; another mode doesn't see it; not the mode's lens (find) for all that
+    #[test]
+    fn tried_lenses_are_kept_by_mode_latest_first() {
+        let lenses = std::env::temp_dir().join(format!("afp-lens-tried-{}", std::process::id())).join("lenses");
+        let dir = lenses.join("tried");
+        let _ = std::fs::remove_dir_all(&lenses);
+        let key = ModeKey { camera: "Apple iPhone 14 Pro".into(), mode: "wide".into(), eis: "".into(), size: "3840x2160".into(), fps: 30.0 };
+        let a = LocalLens::parse(BUILT_IN[5].0, BUILT_IN[5].1, false).unwrap().profile;
+        let b = LocalLens::parse(BUILT_IN[2].0, BUILT_IN[2].1, false).unwrap().profile;
+        assert!(tried_in(&dir, &key).is_empty());
+        note_tried_in(&dir, &key, &a, "Estimated · iPhone 14 Pro, wide camera", "estimated from footage", "/clips/IMG_1.MOV", 100).unwrap();
+        note_tried_in(&dir, &key, &b, "Lens B", "chosen", "/clips/IMG_2.MOV", 200).unwrap();
+        note_tried_in(&dir, &key, &a, "Estimated · iPhone 14 Pro, wide camera", "estimated from footage", "/clips/IMG_3.MOV", 300).unwrap();
+        let t = tried_in(&dir, &key);
+        assert_eq!(t.len(), 2, "the same lens tried twice is one");
+        assert_eq!((t[0].lens.shown.as_str(), t[0].clip_name().as_str(), t[0].date), ("Estimated · iPhone 14 Pro, wide camera", "IMG_3.MOV", 300));
+        assert_eq!((t[1].lens.shown.as_str(), t[1].clip_name().as_str()), ("Lens B", "IMG_2.MOV"));
+        assert_eq!(profile_hash(&t[0].lens.profile), profile_hash(&a));
+        assert_ne!(profile_hash(&a), profile_hash(&b));
+        let ultra = ModeKey { mode: "ultrawide".into(), ..key.clone() };
+        assert!(tried_in(&dir, &ultra).is_empty(), "another camera of the phone doesn't see them");
+        assert!(read_all(Some(&lenses)).iter().all(|l| !l.own), "not read as the mode's lens");
+        let _ = std::fs::remove_dir_all(lenses.parent().unwrap());
     }
 
     #[test]
