@@ -223,9 +223,10 @@ fn main() {
         // measured.readout_left_out, 10 = lens_info.print (a render's recipe takes the lens: renders.rs), 11 = cameras
         // named by their tags (an iPhone's: camera_meta.rs), lens_info.meta and .missing, a phone's lens from Gyroflow's database,
         // 12 = a camera whose picture is already straight (every iPhone: curated_lenses.json's "Apple iPhone*") takes a
-        // focal length only, the file's times the stabilization's crop
+        // focal length only, the file's times the stabilization's crop, 13 = that crop by the phone's camera (main 1.21,
+        // ultra wide 1.18, telephoto 1.27: #417)
         // (the Library asks again for older answers: raise it with what's new here)
-        out["geotag"] = 12.into();
+        out["geotag"] = 13.into();
         // The lens as the player takes it (probe::lens_info: the profile and where it comes from, the mode a lens is kept
         // for, the camera's lens types, the Gyroflow project's lens), for the Library's Source Settings and its filters
         // without reading the clip again; the lenses to choose from (candidates) are the mode's, asked when chosen

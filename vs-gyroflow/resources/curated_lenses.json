@@ -88,9 +88,13 @@
           "label": "Straightened in the phone",
           "profile": {
             "from_file": true,
-            "crop": 1.27
+            "crop": 1.21,
+            "crops": {
+              "ultra wide": 1.18,
+              "telephoto": 1.27
+            }
           },
-          "note": "Every iPhone (a model's own entry would come first). The phone straightens its video itself, so a focal length is all the stabilization needs: the file's own 35 mm focal length (com.apple.quicktime.camera.focal_length.35mm_equivalent: 24 for the 14 Pro's main camera, 77 for its 3x), times 1.27, the crop of the phone's own stabilization in the stock Camera app. Measured against Gyroflow's calibrated iPhone 14 Pro profiles (2026-12-15): main camera 29-32 mm against 24 in the file, 3x 94-102 mm against 77, their distortion close to a pinhole's. A clip whose file has no focal length (older iPhones, the 14 Pro's 1080p) gets no lens from it. Video shot with stabilization off (third-party apps) is about 1.27 times wider than this: choose its lens in the lens picker"
+          "note": "Every iPhone (a model's own entry would come first). The phone straightens its video itself, so a focal length is all the stabilization needs: the file's own 35 mm focal length (com.apple.quicktime.camera.focal_length.35mm_equivalent: 24 for the 14 Pro's main camera, 14 for its ultra wide, 77 for its 3x), times the crop of the phone's own stabilization in the stock Camera app, by the camera that recorded it (camera_meta.rs). Main camera 1.21 and ultra wide 1.18: measured on Anton's iPhone 14 Pro clips (4 handheld walking clips, 4K, stabilization on; a pinhole lens estimated from the picture, gyroflow-optical --estimate-lens --linear, PR #417, 2026-12-15): main 29.1 mm median over 8 stretches (27.3-32.1), ultra wide 16.6 and 16.5 mm. Telephoto 1.27: not measured (no clip), inferred from Gyroflow's calibrated iPhone 14 Pro 3x profiles (94-102 mm against 77 in the file); the main camera's profiles there say 1.21-1.33, in line with the measurement. Front camera: not measured, the main camera's 1.21. A clip whose file has no focal length (older iPhones, the 14 Pro's 1080p) gets no lens from it. Video shot with stabilization off (third-party apps) is about 1.2 times wider: choose its lens in the lens picker, or estimate it as linear"
         }
       ]
     }

@@ -52,16 +52,16 @@ fn an_iphone_14_pro_main_camera_takes_the_files_focal_length_times_the_crop() {
     let m = info.meta.clone().unwrap();
     assert_eq!((m.lens_model.as_str(), m.focal_35mm, m.lens.as_deref()), ("iPhone 14 Pro back camera 6.86mm f/1.78", Some(24.0), Some("wide")));
     // The phone straightens its video itself: the curated list's type for every iPhone, a focal length only, the file's
-    // 24 mm times the stabilization's crop (1.27)
+    // 24 mm times its main camera's stabilization crop (1.21, measured: PR #417)
     assert_eq!((info.from.as_str(), info.focal_only), ("list", true), "{info:?}");
-    assert!(info.lens.contains("24 mm from the file × 1.27 = 30.5 mm"), "{}", info.lens);
+    assert!(info.lens.contains("24 mm from the file × 1.21 = 29 mm"), "{}", info.lens);
     assert!(info.missing.is_empty());
     // Its mode stays its own camera's: a lens kept for its main camera isn't its telephoto's
     assert!(info.mode_key.starts_with("Apple iPhone 14 Pro · wide · 3840x2160"), "{}", info.mode_key);
-    // The lens is a pinhole's with that focal length: 30.48 mm on 3840x2160 is 3105 px
+    // The lens is a pinhole's with that focal length: 29.04 mm on 3840x2160 is 2958 px
     let pick = lens_pick::for_clip(&path.to_string_lossy(), &lens_pick::Clip { camera: m.name(), lens_mode: "wide".into(), width: 3840, height: 2160, fps: 30.0, meta: Some(m.clone()), ..Default::default() }, false).unwrap();
     let fx = pick.profile.fisheye_params.camera_matrix[0][0];
-    assert!((fx - 30.48 * (3840f64.hypot(2160.0)) / 43.2666).abs() < 1.0, "{fx}");
+    assert!((fx - 29.04 * (3840f64.hypot(2160.0)) / 43.2666).abs() < 1.0, "{fx}");
     assert!(pick.profile.fisheye_params.distortion_coeffs.iter().all(|c| *c == 0.0));
     // Gyroflow's database profiles of its main camera stay to choose from
     let choices = lens_pick::candidates(&path.to_string_lossy(), &lens_pick::Clip { camera: m.name(), lens_mode: "wide".into(), width: 3840, height: 2160, fps: 30.0, meta: Some(m.clone()), ..Default::default() }, 20);

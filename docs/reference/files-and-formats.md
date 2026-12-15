@@ -524,8 +524,9 @@ Read/written by `workspace/batch.lua` (and `renders.lua` `render_moments`) and `
   Read by `lens_pick.rs` `user_file`; the Library's `index.rs` `curated_lenses_file`. A camera key ending in `*` is
   every camera its name starts with (`"Apple iPhone*"`), a camera's own key first (`camera_entry`). A focal-only
   profile (`{"focal_35mm": 24}` or `{"hfov": 82}`) is for a picture the camera already made straight; with
-  `"from_file": true` it takes the clip's own 35 mm focal length (`camera_meta.rs`) times `"crop"` (an iPhone's video
-  stabilization: 1.27). To add a camera whose picture is straight, give it such a type in the user's list.
+  `"from_file": true` it takes the clip's own 35 mm focal length (`camera_meta.rs`) times `"crop"`, or times the crop
+  of the phone's camera that recorded it (`"crops"`: `{"ultra wide": 1.18, "telephoto": 1.27}`; an iPhone's video
+  stabilization, measured in #417). To add a camera whose picture is straight, give it such a type in the user's list.
 - **The player's own lens database:** `lenses/` beside it (`lens_db.rs` `user_dir`): Gyroflow lens JSON files.
 - Both are stamped (`user_file_stamp`) into the probe's cache key, so a change re-probes.
 
@@ -543,7 +544,7 @@ All can be deleted; they are rebuilt.
 | Library | `~/Library/Caches/<Library app id>/`: `thumbs/`, `views/<hash>-<view>.json`, `lists/`, `maps/`, `probes.json`, `places.json` | — | `library/src/browsing.rs`, `playing.rs`, `settings.rs`, `albums.rs`, `geo.rs` |
 | GPU path prefetch | `$TMPDIR/vs-gyroflow-prefetch-*.bin` | — | `prefetch.rs` |
 
-The Library's probe answers are kept only while `index.rs` `GEOTAG` (12) is the same; raise it when what the probe
+The Library's probe answers are kept only while `index.rs` `GEOTAG` (13) is the same; raise it when what the probe
 answers changes (#227). The Library page's `localStorage` keeps only this window's choices (`afl.*` keys: tab, side
 panel, layout, hide rejected, the Share look, …).
 

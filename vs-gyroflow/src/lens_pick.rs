@@ -251,13 +251,15 @@ pub enum Profile {
     ///
     /// `from_file`: the clip's own 35 mm focal length where its file says it (camera_meta.rs: an iPhone's
     /// focal_length.35mm_equivalent), times `crop`, how much narrower the video is than that (the phone's stabilization
-    /// crops it: 1.27 for an iPhone's, measured against Gyroflow's calibrated profiles); `focal_35mm` or `hfov` then only
-    /// where the file doesn't say, none: no lens from it
+    /// crops it), or the crop of the phone's camera that recorded it (`crops`, by camera_meta's lens: "wide",
+    /// "ultra wide", "telephoto", "front"); `focal_35mm` or `hfov` then only where the file doesn't say, none: no lens
+    /// from it
     Focal {
         #[serde(default)] focal_35mm: Option<f64>,
         #[serde(default)] hfov: Option<f64>,
         #[serde(default)] from_file: bool,
         #[serde(default)] crop: Option<f64>,
+        #[serde(default)] crops: HashMap<String, f64>,
     },
 }
 
@@ -266,6 +268,7 @@ impl Profile {
     pub fn describe(&self) -> String {
         match self {
             Profile::Named(s) => s.clone(),
+            Profile::Focal { from_file: true, crops, .. } if !crops.is_empty() => "focal length only, the file's × its camera's stabilization crop".into(),
             Profile::Focal { from_file: true, crop, .. } => format!("focal length only, the file's{}",
                 crop.filter(|c| *c != 1.0).map(|c| format!(" × {c} (stabilization crop)")).unwrap_or_default()),
             Profile::Focal { focal_35mm: Some(f), .. } => format!("focal length only, {f} mm (35 mm equivalent)"),
@@ -626,11 +629,13 @@ fn focal_profile(focal_35mm: Option<f64>, hfov: Option<f64>, w: usize, h: usize)
 }
 
 /// The lens profile a curated type's profile is, for a video of this size, with the name it's shown by
-/// (`file_focal`: the clip's own 35 mm focal length, where its file says it: for a Focal type `from_file`)
-fn load_profile(p: &Profile, dir: Option<&std::path::Path>, w: usize, h: usize, file_focal: Option<f64>) -> Result<(LensProfile, String, bool), String> {
+/// (`file`: the clip's own 35 mm focal length, where its file says it, and which of a phone's cameras recorded it: for a
+/// Focal type `from_file`)
+fn load_profile(p: &Profile, dir: Option<&std::path::Path>, w: usize, h: usize, file: Option<(f64, Option<&str>)>) -> Result<(LensProfile, String, bool), String> {
     match p {
-        Profile::Focal { from_file: true, crop, .. } if file_focal.is_some_and(|f| f > 0.0) => {
-            let (f, c) = (file_focal.unwrap_or_default(), crop.filter(|c| *c > 0.0).unwrap_or(1.0));
+        Profile::Focal { from_file: true, crop, crops, .. } if file.is_some_and(|(f, _)| f > 0.0) => {
+            let (f, lens) = file.unwrap_or_default();
+            let c = lens.and_then(|l| crops.get(l)).copied().or(*crop).filter(|c| *c > 0.0).unwrap_or(1.0);
             let mm = (f * c * 10.0).round() / 10.0;
             let name = if c == 1.0 { format!("focal length only, {f} mm from the file (35 mm equivalent)") }
                        else { format!("focal length only, {f} mm from the file × {c} = {mm} mm (35 mm equivalent, stabilization crop)") };
@@ -695,10 +700,11 @@ pub fn for_mode(path: &str, clip: &Clip, in_file: bool) -> Option<Pick> {
             let focal_only = matches!(p, Profile::Focal { .. });
             let meta = clip.meta.as_ref();
             let file_focal = meta.and_then(|m| m.focal_35mm);
+            let file = file_focal.map(|f| (f, meta.and_then(|m| m.lens.as_deref())));
             // (a phone's type that takes the file's focal length, for a clip whose file doesn't say it: no lens from it)
             let nothing = matches!(p, Profile::Focal { from_file: true, focal_35mm: None, hfov: None, .. }) && file_focal.is_none();
             if !nothing {
-                match load_profile(p, t.dir.as_deref(), clip.width, clip.height, file_focal) {
+                match load_profile(p, t.dir.as_deref(), clip.width, clip.height, file) {
                     Ok((mut profile, name, official)) => {
                         // The file's own readout, where it has one (an iPhone 5s's)
                         if focal_only { if let Some(r) = meta.and_then(|m| m.readout_ms) { profile.frame_readout_time = Some(r); } }
@@ -1259,9 +1265,9 @@ mod tests {
         assert_eq!((a6.default.as_deref(), a6.types.len()), (Some("flat"), 3));
         let wide = &a6.types[0];
         assert_eq!(wide.label, "Wide (mine)");
-        assert_eq!(wide.profile_for(3840, 2160), Some(&Profile::Focal { focal_35mm: Some(16.0), hfov: None, from_file: false, crop: None }));
+        assert_eq!(wide.profile_for(3840, 2160), Some(&Profile::Focal { focal_35mm: Some(16.0), hfov: None, from_file: false, crop: None, crops: HashMap::new() }));
         assert_eq!(wide.profile_for(2880, 3840), Some(&Profile::Named("mine.json".into())));
-        assert_eq!(wide.profile_for(1440, 1080), Some(&Profile::Focal { focal_35mm: None, hfov: Some(90.0), from_file: false, crop: None }));
+        assert_eq!(wide.profile_for(1440, 1080), Some(&Profile::Focal { focal_35mm: None, hfov: Some(90.0), from_file: false, crop: None, crops: HashMap::new() }));
         assert_eq!(wide.profile_for(1080, 1080), None);
         // 16 mm on the diagonal of 4K 16:9: 4406 px / 43.27 mm * 16 mm
         let (lp, name, _) = load_profile(wide.profile_for(3840, 2160).unwrap(), wide.dir.as_deref(), 3840, 2160, None).unwrap();
@@ -1272,10 +1278,10 @@ mod tests {
         assert!(LensProfile::default().load_from_data(&lp.get_json().unwrap()).is_ok());
         let (lp, name, _) = load_profile(wide.profile_for(2880, 3840).unwrap(), wide.dir.as_deref(), 2880, 3840, None).unwrap();
         assert_eq!((lp.calib_dimension.w, name.as_str()), (3840, "mine.json"));
-        let (lp, _, _) = load_profile(&Profile::Focal { focal_35mm: None, hfov: Some(90.0), from_file: false, crop: None }, None, 1440, 1080, None).unwrap();
+        let (lp, _, _) = load_profile(&Profile::Focal { focal_35mm: None, hfov: Some(90.0), from_file: false, crop: None, crops: HashMap::new() }, None, 1440, 1080, None).unwrap();
         assert!((lp.fisheye_params.camera_matrix[0][0] - 720.0).abs() < 0.01);
         assert!(load_profile(&Profile::Named("nope.json".into()), Some(&dir), 100, 100, None).is_err());
-        assert!(load_profile(&Profile::Focal { focal_35mm: None, hfov: None, from_file: false, crop: None }, None, 100, 100, None).is_err());
+        assert!(load_profile(&Profile::Focal { focal_35mm: None, hfov: None, from_file: false, crop: None, crops: HashMap::new() }, None, 100, 100, None).is_err());
         assert!(parse_list("{ \"cameras\": { \"x\": { \"types\": 5 } } }", None).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1288,7 +1294,9 @@ mod tests {
         let built = l(base.clone());
         let iphone = camera_entry(&built, "Apple iPhone 14 Pro").expect("every iPhone");
         assert_eq!(iphone.default.as_deref(), Some("straight"));
-        assert_eq!(iphone.types[0].profile, Some(Profile::Focal { focal_35mm: None, hfov: None, from_file: true, crop: Some(1.27) }));
+        let Some(Profile::Focal { from_file: true, crop: Some(main), crops, .. }) = &iphone.types[0].profile else { panic!("{:?}", iphone.types[0].profile) };
+        // Measured on the 14 Pro's own clips (#417): main 1.21, ultra wide 1.18; the telephoto's from Gyroflow's profiles
+        assert_eq!((*main, crops.get("ultra wide").copied(), crops.get("telephoto").copied()), (1.21, Some(1.18), Some(1.27)));
         assert!(camera_entry(&built, "Apple iPad Pro").is_none() && camera_entry(&built, "").is_none());
         assert!(camera_entry(&built, "DJI Mini4 Pro").is_some_and(|c| c.default.as_deref() == Some("main")));
         // A model's own entry before the pattern; the longest pattern before a shorter one
@@ -1301,14 +1309,19 @@ mod tests {
         assert_eq!(camera_entry(&mine, "Apple iPhone 15 Pro Max").unwrap().default.as_deref(), Some("f"));
         assert_eq!(camera_entry(&mine, "Apple iPhone 14").unwrap().default.as_deref(), Some("straight"));
         // The file's focal length times the crop; without it the type's own focal length, else nothing
-        let f15 = Profile::Focal { focal_35mm: Some(26.0), hfov: None, from_file: true, crop: Some(1.2) };
-        let (lp, name, _) = load_profile(&f15, None, 1920, 1080, Some(24.0)).unwrap();
+        let f15 = Profile::Focal { focal_35mm: Some(26.0), hfov: None, from_file: true, crop: Some(1.2),
+                                   crops: HashMap::from([("ultra wide".to_string(), 1.5)]) };
+        let (lp, name, _) = load_profile(&f15, None, 1920, 1080, Some((24.0, Some("wide")))).unwrap();
         assert!((lp.fisheye_params.camera_matrix[0][0] - 28.8 * 1920f64.hypot(1080.0) / 43.2666).abs() < 0.01);
         assert!(name.contains("24 mm from the file × 1.2 = 28.8 mm"), "{name}");
+        // The camera's own crop where the list has one
+        let (lp, name, _) = load_profile(&f15, None, 1920, 1080, Some((14.0, Some("ultra wide")))).unwrap();
+        assert!((lp.fisheye_params.camera_matrix[0][0] - 21.0 * 1920f64.hypot(1080.0) / 43.2666).abs() < 0.01);
+        assert!(name.contains("14 mm from the file × 1.5 = 21 mm"), "{name}");
         let (lp, _, _) = load_profile(&f15, None, 1920, 1080, None).unwrap();
         assert!((lp.fisheye_params.camera_matrix[0][0] - 26.0 * 1920f64.hypot(1080.0) / 43.2666).abs() < 0.01);
-        assert!(load_profile(&Profile::Focal { focal_35mm: None, hfov: None, from_file: true, crop: None }, None, 1920, 1080, None).is_err());
-        assert_eq!(Profile::Focal { focal_35mm: None, hfov: None, from_file: true, crop: Some(1.27) }.describe(),
+        assert!(load_profile(&Profile::Focal { focal_35mm: None, hfov: None, from_file: true, crop: None, crops: HashMap::new() }, None, 1920, 1080, None).is_err());
+        assert_eq!(Profile::Focal { focal_35mm: None, hfov: None, from_file: true, crop: Some(1.27), crops: HashMap::new() }.describe(),
                    "focal length only, the file's × 1.27 (stabilization crop)");
     }
 
