@@ -624,10 +624,10 @@ local function subtitles_block(u, x, w, y, heading, no_key)
 end
 
 -- The Lens drop-down (the gyroflow plugin's `lens`, docs/design/lens-as-recorded.md): over a Gyroflow project the
--- project's own first; As recorded, the camera's own lens (the default); Linear and the fisheyes; under water, last,
--- the lens as recorded with the water's distortion (`wet`: the clip plays under water). Under water the water can't be
--- taken out of the lens yet: As recorded isn't offered, and plays as Linear (the warp's LensMode::resolved). Returns
--- its rows, the kind playing, and the kind saved (nil: none)
+-- project's own first; As recorded, the camera's own lens (the default; under water with the water's distortion
+-- removed, the warp's LensMode::resolved); Linear and the fisheyes; under water, last, the lens as recorded with the
+-- water's distortion (`wet`: the clip plays under water). Returns its rows, the kind playing, and the kind saved (nil:
+-- none)
 local function lens_rows(g, project, saved, wet)
     local rows = {}
     if project then
@@ -635,7 +635,10 @@ local function lens_rows(g, project, saved, wet)
         rows[1] = { kind = "project", label = "As in the project", note = (info.projection or "rectilinear"):lower(),
                     cmd = "script-message-to gyroflow lens project" }
     end
-    if not wet then
+    -- The camera's own lens in air; under water with the water's distortion taken out (Anton, 2026-12-15)
+    if wet then
+        rows[#rows + 1] = { kind = "recorded", label = "As recorded · water distortion removed", cmd = "script-message-to gyroflow lens recorded" }
+    else
         rows[#rows + 1] = { kind = "recorded", label = "As recorded", note = "the camera's lens", cmd = "script-message-to gyroflow lens recorded" }
     end
     for _, p in ipairs(PROJECTIONS) do
@@ -648,7 +651,7 @@ local function lens_rows(g, project, saved, wet)
     -- list's choice, shown greyed)
     local function kind(lens, projection)
         if lens == "as-recorded" then return wet and "as-recorded" or "recorded" end
-        if projection == "recorded" then return wet and "linear" or "recorded" end
+        if projection == "recorded" then return "recorded" end
         if projection == "project" or projection == nil then return project and "project" or "linear" end
         return projection
     end

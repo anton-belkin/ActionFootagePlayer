@@ -133,6 +133,11 @@
 #ifndef LENS_BLEND
 #define LENS_BLEND 0
 #endif
+// Under water, the water's distortion taken out (the fork's KernelParamsFlags::WATER_OUT): the blend's output leg is
+// the lens in air, the source read through the flat port as always
+#ifndef WATER_OUT
+#define WATER_OUT 0
+#endif
 
 // The table: frame i's block of BLOCK texels at (i % COLS) * BLOCK, row i / COLS. Texels 0 to PARAM_TEXELS - 1 the
 // frame's parameters, then KNOTS quaternions (x, y, z, w) of the row rotations, the knots evenly over the rows
@@ -525,11 +530,14 @@ float proj_theta(float r)
 // color; each color's own index is applied after, in rotate_and_distort
 bool refracts() { return lens.z != 1.0 && lens.z > 0.0; }
 float to_water(float th) { return refracts() ? asin(clamp(sin(min(th, 1.5707963)) / lens.z, -1.0, 1.0)) : th; }
+// The output leg's refraction: none with the water taken out (WATER_OUT), where the lens's own angle is the water's
+bool out_refracts() { return WATER_OUT == 0 && refracts(); }
+float out_to_water(float th) { return out_refracts() ? to_water(th) : th; }
 
 float blend_residual(float theta, vec2 u, float t, float a)
 {
     float th = theta;
-    if (refracts()) th = asin(clamp(sin(th) * lens.z, -1.0, 1.0));
+    if (out_refracts()) th = asin(clamp(sin(th) * lens.z, -1.0, 1.0));
     float s = sin(th), c = cos(th);
     vec2 p = distort_point(u.x * s, u.y * s, c);
     return (1.0 - a) * length(p) + a * proj_radius(theta) - t;
@@ -554,15 +562,16 @@ bool blend_ray(vec2 out_pos, vec2 out_c, vec2 out_f, float fov, float a, out vec
     vec2 src = undistort_point(n);
     bool has_src = src.x > -99998.0;
     if (!has_src && !(lens.w > 0.0)) return false;
-    float hi = to_water(has_src ? length(src) : lens.w);
+    float hi = out_to_water(has_src ? length(src) : lens.w);
     bool edge = !has_src;
     if (a > 0.0) hi = min(hi, proj_theta(t / a));
     if (a <= 0.0) {
         if (!has_src) return false;
-        // Exactly the source lens's own ray, with the refraction rotate_and_distort applies undone
+        // Exactly the source lens's own ray, with the refraction rotate_and_distort applies undone (with the water taken
+        // out, the lens's own angle is the water's: past Snell's window rotate_and_distort finds no picture)
         ray = src;
         float th = length(src);
-        if (refracts() && th > 1e-12) ray = src * (to_water(th) / th);
+        if (out_refracts() && th > 1e-12) ray = src * (to_water(th) / th);
         return true;
     }
     float l = min(lo, hi), h = max(lo, hi);
@@ -1663,10 +1672,10 @@ vec2 plane_point(vec3 d, float zoom)
     vec2 n = u * proj_radius(theta);
 #if LENS_BLEND
     // A lens correction below 100 %: where output_ray's blend puts the ray, (1 - a) of the way to where the source lens
-    // images it (under water, refracted first)
+    // images it (under water, refracted first; not with the water taken out, WATER_OUT)
     float a = lens.y;
     if (a < 0.999) {
-        float th = refracts() ? asin(clamp(sin(theta) * lens.z, -1.0, 1.0)) : theta;
+        float th = out_refracts() ? asin(clamp(sin(theta) * lens.z, -1.0, 1.0)) : theta;
         vec2 src = distort_point(u.x * sin(th), u.y * sin(th), cos(th));
         if (src.x > -9999.0 && src.y > -9999.0) n = a > 0.0 ? (1.0 - a) * src + a * n : src;
     }

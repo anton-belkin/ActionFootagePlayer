@@ -500,12 +500,12 @@ pub fn lens_blend(clip: &Clip) -> bool {
 pub fn defines(clip: &Clip, opts: &Options, table: &Table) -> String {
     let bg = clip.params.background;
     format!(
-        "#define SRC_W {}\n#define SRC_H {}\n#define OUT_W {}\n#define OUT_H {}\n#define FPS gyroflow_fps\n#define COLS {}\n#define BLOCK {}\n#define KNOTS {}\n#define FULL_ROWS {}\n#define PROJ {}\n#define INTERP {}\n#define SHRINK {}\n#define BACKGROUND vec4({:.6}, {:.6}, {:.6}, 1.0)\n#define HAS_DIGITAL {}\n#define TIME_OFFSET gyroflow_time_offset\n#define CHROMATIC {}\n#define CHROMATIC_FAST {}\n#define EDGE_FILL {}\n#define EDGE_BLUR {:.5}\n#define SPHERE_FILL {}\n#define LENS_BLEND {}",
+        "#define SRC_W {}\n#define SRC_H {}\n#define OUT_W {}\n#define OUT_H {}\n#define FPS gyroflow_fps\n#define COLS {}\n#define BLOCK {}\n#define KNOTS {}\n#define FULL_ROWS {}\n#define PROJ {}\n#define INTERP {}\n#define SHRINK {}\n#define BACKGROUND vec4({:.6}, {:.6}, {:.6}, 1.0)\n#define HAS_DIGITAL {}\n#define TIME_OFFSET gyroflow_time_offset\n#define CHROMATIC {}\n#define CHROMATIC_FAST {}\n#define EDGE_FILL {}\n#define EDGE_BLUR {:.5}\n#define SPHERE_FILL {}\n#define LENS_BLEND {}\n#define WATER_OUT {}",
         clip.size.0, clip.size.1, clip.output_size.0, clip.output_size.1, table.cols, table.block,
         table.per_frame.max(2), (opts.knots == 0) as i32, clip.params.output_projection.max(0), opts.interp, opts.shrink as i32,
         bg[0] / 255.0, bg[1] / 255.0, bg[2] / 255.0, clip.params.digital_lens.is_some() as i32,
         (opts.chromatic && opts.mode != Mode::Planes) as i32, opts.chromatic_fast as i32, opts.edge_fill.is_some() as i32, opts.edge_fill.unwrap_or(0.0),
-        (opts.sphere && opts.edge_fill.is_some() && opts.mode == Mode::Grid) as i32, lens_blend(clip) as i32) + &if opts.mode == Mode::Exact { String::new() } else { format!("\n#define GRID_STEP {}\n#define GRID_LINEAR {}", opts.grid_step, opts.grid_linear as i32) }
+        (opts.sphere && opts.edge_fill.is_some() && opts.mode == Mode::Grid) as i32, lens_blend(clip) as i32, clip.params.water_out as i32) + &if opts.mode == Mode::Exact { String::new() } else { format!("\n#define GRID_STEP {}\n#define GRID_LINEAR {}", opts.grid_step, opts.grid_linear as i32) }
 }
 
 /// warp.glsl with \n line ends, whatever the checkout gave it: Git for Windows (core.autocrlf, also on GitHub's
@@ -1296,6 +1296,73 @@ layout(set = 0, binding = 9) uniform sampler fill_s;
             let w = |p: &ComputeParams| { let m: Matrix3<f64> = nalgebra::convert(crate::sphere::View::at(p, ts).rotation()); UnitQuaternion::from_rotation_matrix(&Rotation3::from_matrix_unchecked(m)) };
             let err = (w(&clip.params) * c).angle_to(&w(&turned.params)).to_degrees();
             assert!(err < 0.001, "frame {f}: the world's {err}°");
+        }
+    }
+
+    // Under water with the water's distortion taken out (gyroflow-core's water_out, warp.glsl's WATER_OUT;
+    // docs/design/lens-as-recorded.md): a synthetic clip, an equidistant lens and a still camera with a refraction of
+    // 1.33, the lens as recorded (0 %) and halfway, with the water in and out. The shader's source coordinate against
+    // Stabilization::undistort_coord at every pixel. No clip needed: it runs wherever there's a GPU
+    #[test]
+    fn the_shader_takes_the_water_out_as_gyroflow_does() {
+        use std::collections::BTreeMap;
+        let g = gpu();
+        let (size, f) = ((1920usize, 1080usize), 1100.0f64);
+        let stab = gyroflow_core::StabilizationManager::default();
+        stab.init_from_video_data(10_000.0, 30.0, 300, size);
+        stab.set_output_size(size.0, size.1);
+        stab.load_lens_profile(&serde_json::json!({
+            "name": "test", "calibrated_by": "test", "camera_brand": "test", "camera_model": "test",
+            "calib_dimension": { "w": size.0, "h": size.1 }, "orig_dimension": { "w": size.0, "h": size.1 },
+            "fps": 30.0, "calibrator_version": "---",
+            "fisheye_params": { "camera_matrix": [[f, 0.0, 960.0], [0.0, f, 540.0], [0.0, 0.0, 1.0]], "distortion_coeffs": [1e-6, 0.0, 0.0, 0.0] }
+        }).to_string()).unwrap();
+        {
+            let mut gyro = stab.gyro.write();
+            gyro.duration_ms = 10_000.0;
+            let still: BTreeMap<i64, nalgebra::UnitQuaternion<f64>> = (0..=10_000).map(|ms| (ms * 1000, nalgebra::UnitQuaternion::identity())).collect();
+            gyro.quaternions = std::sync::Arc::new(still.clone());
+            gyro.smoothed_quaternions = std::sync::Arc::new(still);
+        }
+        stab.set_light_refraction_coefficient(1.33);
+        let base = Options { mode: Mode::Exact, grid_step: 16, grid_linear: false, chroma_bilinear: false, chromatic: false, chromatic_fast: false, edge_fill: None, sphere: false, time_offset: 0.0, denoise: false, knots: 33, interp: 2, shrink: false, range: None };
+        for (amount, water_out) in [(0.0, false), (0.0, true), (0.5, true)] {
+            stab.set_lens_correction_amount(amount);
+            stab.set_water_out(water_out);
+            stab.recompute_blocking();
+            let clip = Clip { params: ComputeParams::from_manager(&stab), size, output_size: size, fps: 30.0, frame_count: 300, frame_offset_us: 0 };
+            assert!(lens_blend(&clip));
+            for (label, opts) in [("exact", base), ("grid 16", Options { mode: Mode::Grid, ..base })] {
+                let table = Table::build(&clip, &opts).unwrap();
+                let (grid, fs) = match opts.mode {
+                    Mode::Exact => (None, glsl(&clip, &opts, &table, "exact", true)),
+                    _ => (Some(glsl(&clip, &opts, &table, "grid", true)), glsl(&clip, &opts, &table, "sample", true)),
+                };
+                assert_eq!(fs.contains(&format!("#define WATER_OUT {}", water_out as i32)) || grid.as_deref().is_some_and(|g| g.contains(&format!("#define WATER_OUT {}", water_out as i32))), true);
+                let uv = render_uv(&g, grid.as_deref(), &fs, &table, size, size, 5.0, None);
+                let tr = clip.transform(150, size);
+                let kp = &tr.kernel_params;
+                let out_c = Vector2::new(kp.output_width as f32 / 2.0, kp.output_height as f32 / 2.0);
+                let fo = gyroflow_core::stabilization::projection::output_focal(kp);
+                let out_f = Vector2::new(fo.0, fo.1);
+                let (mut worst, mut n, mut mismatched) = (0f32, 0usize, 0usize);
+                for y in 0..size.1 {
+                    for x in 0..size.0 {
+                        let s = uv[y * size.0 + x];
+                        let c = Stabilization::undistort_coord(Vector2::new(x as f32, y as f32), kp, &tr.matrices, &clip.params.distortion_model, None, &[], &out_c, &out_f);
+                        let inside = |p: Vector2<f32>| p.x >= 0.0 && p.y >= 0.0 && p.x <= size.0 as f32 - 1.0 && p.y <= size.1 as f32 - 1.0;
+                        if let Some(c) = c.filter(|c| inside(*c)) {
+                            if s[0] < -1000.0 { mismatched += 1; continue; }
+                            worst = worst.max((Vector2::new(s[0], s[1]) - c).norm());
+                            n += 1;
+                        }
+                    }
+                }
+                eprintln!("amount {amount}, water out {water_out}, {label}: {n} pixels, worst {worst:.4} px, {mismatched} the shader left out");
+                assert!(n > size.0 * size.1 / 4, "amount {amount}, water out {water_out}, {label}: too few pixels compared ({n})");
+                assert!(worst < 0.1, "amount {amount}, water out {water_out}, {label}: the shader is {worst} px off Gyroflow");
+                assert!(mismatched < size.0, "amount {amount}, water out {water_out}, {label}: {mismatched} pixels the shader left out");
+            }
         }
     }
 

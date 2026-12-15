@@ -32,9 +32,9 @@ folder next to it. A log video with nothing to stabilize it with is color-conver
                    kept, or a clip with a lens profile and no motion data
   --lens-recorded  stabilized with the lens left as recorded (no lens correction, no projection)
   --lens-recorded-air  stabilized, through the camera's own lens in air (the player's Lens: As recorded); under
-                   water the lens corrected for now
-  --lens-only-air  the same with nothing smoothed: the picture as recorded above water, the lens alone corrected
-                   under water for now
+                   water with the water's distortion taken out
+  --lens-only-air  the same with nothing smoothed: the picture as recorded above water, the lens alone in air (the
+                   water's distortion taken out) under water
   --motion <auto|camera|picture>  what stabilizes a clip with both its own motion data and motion measured from
                    the picture beside it (.afp-motion): the camera's, the picture's, or as the player picks (auto)
   --lens-plain     the picture as recorded, nothing smoothed, for the temporal denoise after it: the stabilization

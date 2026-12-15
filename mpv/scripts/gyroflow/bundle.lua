@@ -248,8 +248,8 @@ end
 -- docs/design/simple-panel.md): one the camera steadied, and any other (Anton 2026-12-14: "sometimes the camera is
 -- mechanically still"), its lens profile known or not
 -- The lens "As recorded" (projection recorded, corrected: the Lens list's first row) is the camera's own lens in air:
--- recorded_air and only_air, which the warp plays as recorded above water, and as Linear under water until the water
--- can be taken out (vs-gyroflow LensMode::resolved). With nothing to stabilize, only where the lens may be under water:
+-- recorded_air and only_air, which the warp plays as recorded above water, and under water as recorded with the water's
+-- distortion taken out (vs-gyroflow LensMode::resolved). With nothing to stabilize, only where the lens may be under water:
 -- above it nothing is done to the frame (nil, or plain for the denoise)
 -- The Lens & frame switch off (lens off) is the block's default, As recorded, whatever the list has chosen
 local function air_lens() return S.lens_mode == "off" or (S.lens_mode == "corrected" and S.frame.projection == "recorded") end

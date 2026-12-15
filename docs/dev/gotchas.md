@@ -251,7 +251,9 @@ docs/design/library-management.md §9 and docs/design/catalog-safeguards.md have
     incremental folders (`incremental/vs_gyroflow-*`) and the crate named in the referencing symbols
     (`telemetry_parser` here: its `.fingerprint/telemetry-parser-*` and `deps/libtelemetry_parser-*`). Then rerun
     the failed job. The other dependencies stay built, so the rerun takes minutes (2026-12-15: both deleted, run
-    49589222521 attempt 3 green).
+    49589222521 attempt 3 green; #428 the same day).
+  - Avoid it: let a running `macos` job finish before pushing to the PR again. Clearing the folder is for the managing
+    session or Anton, not a PR's own session.
 - **`tools/build_mpv.sh` refuses a changed mpv clone.** Change patches in `tools/mpv-patches/`, not in
   `build/mpv-afp/src/mpv`.
 - **ffmpeg's configure breaks on spaces in paths.** `FFPL_DIR` must have none (the default under `~/Library/Caches`
