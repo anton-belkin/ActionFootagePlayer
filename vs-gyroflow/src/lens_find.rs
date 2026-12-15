@@ -33,6 +33,9 @@ pub struct Tried {
     /// "0", "1"... in the order tried; "estimate"
     pub n: String,
     pub name: String,
+    /// More of it, for an estimate: what it started from, its focal length ("" for one tried)
+    #[serde(default)]
+    pub about: String,
     /// "good", "single", "loose", "poor" (lens_from_video::Verdict); an estimate not judged on another part of the
     /// clip: "unchecked"
     pub verdict: String,
@@ -172,13 +175,17 @@ fn verdict_name(v: Verdict) -> &'static str {
 }
 
 /// The known lenses of the clip's camera, the one the player takes now first; not a GoPro's Max Lens Mod for a clip
-/// recorded without it (GX010020, Linear: Find tried only HERO12 Max Lens Mod fisheyes)
+/// recorded without it (GX010020, Linear: Find tried only HERO12 Max Lens Mod fisheyes); a phone's, only its model's
+/// and the camera of it that recorded the clip (IMG_6482, wide: an estimate started from the iPhone 14 Pro's 3x) — the
+/// one the player takes now (a focal length only, from the curated list) stays first
 fn candidates_for(v: &Video) -> Vec<Candidate> {
     let loaded = crate::lens_pick::for_clip(&v.path, &v.clip, false).map(|p| p.profile);
+    let phone = v.clip.meta.as_ref().filter(|m| m.is_phone() && !m.model.trim().is_empty());
     lfv::candidates(crate::lens_pick::database(), (&v.camera.0, &v.camera.1, ""), v.size, v.fps, loaded.as_ref(), 1.0)
         .into_iter().filter(|c| {
             let p = c.profile.as_ref();
             !other_lens_mod(&v.camera.0, &v.camera.1, &v.clip.lens_mode, &[&c.name, p.map_or("", |p| &p.lens_model), p.map_or("", |p| &p.camera_setting)])
+                && (c.is_loaded || phone.is_none_or(|m| p.is_some_and(|p| crate::lens_pick::phone_profile_of(m, p))))
         }).collect()
 }
 
@@ -225,7 +232,7 @@ pub fn find(path: &Path, quick: bool, progress: &(dyn Fn(f64) + Sync), stop: &(d
         let m = r.matching();
         let good = m.verdict == Verdict::Good;
         k.tried.push(Tried {
-            n: i.to_string(), name: c.label(), verdict: verdict_name(m.verdict).into(), fits: good || m.verdict == Verdict::Single,
+            n: i.to_string(), name: c.label(), about: String::new(), verdict: verdict_name(m.verdict).into(), fits: good || m.verdict == Verdict::Single,
             refraction: r.refraction(), medium_sure: r.medium_sure, readout_ms: m.readout_ms, readout_measured: m.readout_measured,
             moved: m.moved, limit: m.limit,
             profile: profile_of(c, &v, m.readout_ms).and_then(|p| p.get_json().ok()).and_then(|j| serde_json::from_str(&j).ok()),
@@ -291,8 +298,9 @@ pub fn estimate(path: &Path, linear: bool, progress: &(dyn Fn(f64) + Sync), stop
     k.doubts = lfv::doubts(&e).into_iter().map(String::from).collect();
     k.estimate = Some(Tried {
         n: "estimate".into(),
-        name: if linear { format!("Estimated as linear from this clip: {:.1} mm (35 mm equivalent)", lfv::focal_35mm(&e.lens, v.size)) }
-              else { format!("Estimated from this clip (started from {})", start.label()) },
+        name: estimated_name(&v, linear.then(|| lfv::focal_35mm(&e.lens, v.size))),
+        about: if linear { format!("Estimated as linear from {}: {:.1} mm (35 mm equivalent)", file_name(&v.path), lfv::focal_35mm(&e.lens, v.size)) }
+               else { format!("Estimated from {} (started from {})", file_name(&v.path), start.label()) },
         verdict: verdict.into(),
         fits: verdict == "good" || verdict == "single", refraction, medium_sure: false, readout_ms: Some(e.readout_ms), readout_measured: true,
         moved: m.map(|m| m.moved).unwrap_or_default(), limit: m.map(|m| m.limit).unwrap_or_default(),
@@ -301,6 +309,39 @@ pub fn estimate(path: &Path, linear: bool, progress: &(dyn Fn(f64) + Sync), stop
     write_kept(path, &k);
     progress(1.0);
     Ok(k)
+}
+
+/// A clip's file name
+fn file_name(path: &str) -> String {
+    Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.to_string())
+}
+
+/// The camera a lens is estimated on, in words: a phone's model and which of its cameras ("iPhone 14 Pro, wide
+/// camera"), else the camera and its lens mode ("GoPro HERO4 Black, Medium")
+fn camera_words(clip: &Clip) -> String {
+    if let Some(m) = clip.meta.as_ref().filter(|m| m.is_phone() && !m.model.trim().is_empty()) {
+        return match m.lens.as_deref() {
+            Some("telephoto") if m.focal_35mm.is_some() => format!("{}, telephoto camera ({:.0} mm)", m.model.trim(), m.focal_35mm.unwrap_or_default()),
+            Some(kind) => format!("{}, {kind} camera", m.model.trim()),
+            None => m.model.trim().to_string(),
+        };
+    }
+    let camera = clip.camera.trim();
+    let mode = clip.lens_mode.trim();
+    match (camera.is_empty(), mode.is_empty()) {
+        (true, _) => "this camera".into(),
+        (false, true) => camera.into(),
+        (false, false) => format!("{camera}, {mode}"),
+    }
+}
+
+/// An estimate's name, by the camera it was made on (Anton 2026-12-15: so it means something picked on another clip):
+/// "Estimated · iPhone 14 Pro, wide camera"; a linear one with its focal length, "Estimated as linear · …· 29.1 mm"
+fn estimated_name(v: &Video, linear_mm: Option<f64>) -> String {
+    match linear_mm {
+        Some(mm) => format!("Estimated as linear · {} · {mm:.1} mm", camera_words(&v.clip)),
+        None => format!("Estimated · {}", camera_words(&v.clip)),
+    }
 }
 
 /// The profile of a linear estimate: a "Focal length only" one (lens_pick::focal_profile, a pinhole with its centre in
@@ -335,7 +376,8 @@ pub fn keep(path: &Path, n: &str) -> Result<(std::path::PathBuf, String, String)
     // Only what fits (an estimate too short to judge on another part as well): one that fits loosely isn't reliable
     if !(t.fits || t.verdict == "unchecked") { return Err(format!("{}: it doesn't fit reliably ({}), so it isn't kept", t.name, t.verdict)); }
     let json = t.profile.as_ref().ok_or("that lens can't be kept as a profile of this clip's frame")?;
-    let profile = LensProfile::from_json(&json.to_string()).map_err(|e| e.to_string())?;
+    let mut profile = LensProfile::from_json(&json.to_string()).map_err(|e| e.to_string())?;
+    if n == "estimate" { profile.name = t.name.clone(); }
     let v = video(path)?;
     let key = crate::lens_db::ModeKey::of(&v.path, &v.clip);
     let how = if n == "estimate" { "estimated from footage" } else if t.readout_measured { "found in the footage, readout measured" } else { "found in the footage" };
@@ -345,6 +387,25 @@ pub fn keep(path: &Path, n: &str) -> Result<(std::path::PathBuf, String, String)
 
 #[cfg(test)]
 mod tests {
+    // Anton 2026-12-15: an estimate named by the camera it's of, so it means something picked on another clip
+    #[test]
+    fn an_estimate_is_named_by_its_camera() {
+        use crate::camera_meta::CameraMeta;
+        use crate::lens_pick::Clip;
+        let phone = |kind: Option<&str>, mm: Option<f64>| Clip { camera: "Apple iPhone 14 Pro".into(),
+            meta: Some(CameraMeta { make: "Apple".into(), model: "iPhone 14 Pro".into(), lens: kind.map(String::from), focal_35mm: mm, ..Default::default() }), ..Default::default() };
+        assert_eq!(super::camera_words(&phone(Some("wide"), Some(24.0))), "iPhone 14 Pro, wide camera");
+        assert_eq!(super::camera_words(&phone(Some("telephoto"), Some(77.0))), "iPhone 14 Pro, telephoto camera (77 mm)");
+        assert_eq!(super::camera_words(&phone(None, None)), "iPhone 14 Pro");
+        let gopro = Clip { camera: "GoPro HERO4 Black".into(), lens_mode: "Medium".into(), ..Default::default() };
+        assert_eq!(super::camera_words(&gopro), "GoPro HERO4 Black, Medium");
+        assert_eq!(super::camera_words(&Clip::default()), "this camera");
+        let v = super::Video { path: "/clips/IMG_6482.MOV".into(), size: (3840, 2160), fps: 30.0, duration_ms: 1.0, clip: phone(Some("wide"), Some(24.0)),
+                               camera: ("Apple".into(), "iPhone 14 Pro".into()) };
+        assert_eq!(super::estimated_name(&v, None), "Estimated · iPhone 14 Pro, wide camera");
+        assert_eq!(super::estimated_name(&v, Some(29.12)), "Estimated as linear · iPhone 14 Pro, wide camera · 29.1 mm");
+    }
+
     #[test]
     fn no_max_lens_mod_for_a_clip_without_it() {
         let gx0020 = ["GoPro_HERO12 Black_Max_NO-EIS_1080p_16by9_1920x1080-23.98fps (scaled)", "", ""];
@@ -399,12 +460,27 @@ pub fn choices(path: &Path) -> Result<serde_json::Value, String> {
                           "verdict": "clip", "fits": true, "readout_ms": l.profile.frame_readout_time.filter(|r| *r != 0.0).map(f64::abs),
                           "readout_measured": false, "in_use": true, "clip": true, "use": { "promote": true } }));
     }
+    // Lenses tried on the mode's other clips (lens_db::tried, `lens_pick::candidates` has them first): before this
+    // clip's findings and the rest (Anton 2026-12-15)
+    let untried = |c: &crate::lens_pick::Candidate, prof: &LensProfile, source: &str| {
+        json!({ "name": c.label, "source": source, "verdict": "untried", "fits": false,
+                "readout_ms": prof.frame_readout_time.filter(|r| *r != 0.0).map(f64::abs), "readout_measured": false,
+                "exact": c.exact, "in_use": same_name(&c.label) == now_name, "use": { "assign": c.id } })
+    };
+    for (c, prof) in cands.iter().filter(|(c, _)| c.id.starts_with("tried:")) {
+        if !seen.insert(same_name(&c.label)) { continue; }
+        rows.push(untried(c, prof, &c.note));
+    }
     if let Some(k) = &k {
         let row = |t: &Tried, estimated: bool| {
             let cand = cands.iter().find(|(c, _)| same_name(&c.label) == same_name(&t.name)).map(|(c, _)| c);
             let used = if t.profile.is_some() { json!({ "keep": t.n }) } else if let Some(c) = cand { json!({ "assign": c.id }) } else { serde_json::Value::Null };
-            json!({ "name": if estimated { "Estimated from this clip".to_string() } else { cand.map(|c| c.label.clone()).unwrap_or_else(|| t.name.replace('_', " ")) },
-                    "about": if estimated { t.name.clone() } else { String::new() },
+            // (an estimate by the camera it's of, "Estimated · iPhone 14 Pro, wide camera"; one kept before that named
+            // it so, "Estimated from this clip")
+            let named = t.name.starts_with("Estimated ·") || t.name.starts_with("Estimated as linear ·");
+            json!({ "name": if estimated { if named { t.name.clone() } else { "Estimated from this clip".to_string() } }
+                            else { cand.map(|c| c.label.clone()).unwrap_or_else(|| t.name.replace('_', " ")) },
+                    "about": if !estimated { String::new() } else if named { t.about.clone() } else { t.name.clone() },
                     "source": if estimated { "estimated from this clip" } else { cand.map(source).unwrap_or("Gyroflow’s database") },
                     "verdict": t.verdict, "fits": t.fits, "readout_ms": t.readout_ms.map(f64::abs), "readout_measured": t.readout_measured,
                     "moved": t.moved, "limit": t.limit, "refraction": t.refraction, "medium_sure": t.medium_sure,
@@ -419,9 +495,7 @@ pub fn choices(path: &Path) -> Result<serde_json::Value, String> {
     for (c, prof) in &cands {
         if !c.local && local_keys.contains(&file_key(&c.id)) { continue; }
         if !seen.insert(same_name(&c.label)) { continue; }
-        rows.push(json!({ "name": c.label, "source": source(c), "verdict": "untried", "fits": false,
-                          "readout_ms": prof.frame_readout_time.filter(|r| *r != 0.0).map(f64::abs), "readout_measured": false,
-                          "exact": c.exact, "in_use": same_name(&c.label) == now_name, "use": { "assign": c.id } }));
+        rows.push(untried(c, prof, source(c)));
     }
     Ok(json!({ "path": p, "camera": info.camera, "mode": info.mode_key, "in_file": false, "now": now, "mode_lens": mode_lens, "clip_lens": own.is_some(), "lenses": rows,
                "found": k.as_ref().map(|k| json!({ "quick": k.quick, "untried": k.untried, "accepted": k.accepted, "fragments_with_scene": k.fragments_with_scene,
@@ -477,7 +551,9 @@ pub fn lens_to_use(path: &Path, how: &str, what: &str) -> Result<(LensProfile, S
             let k = read_kept(path).ok_or("nothing found for this clip yet: Find lens or Estimate lens first")?;
             let t = k.estimate.iter().chain(k.tried.iter()).find(|t| t.n == what).ok_or_else(|| format!("{what}: not one of what was found for this clip"))?;
             let json = t.profile.as_ref().ok_or("that lens can't be kept as a profile of this clip's frame")?;
-            let profile = LensProfile::from_json(&json.to_string()).map_err(|e| e.to_string())?;
+            let mut profile = LensProfile::from_json(&json.to_string()).map_err(|e| e.to_string())?;
+            // An estimate kept or tried under its name ("Estimated · iPhone 14 Pro, wide camera"), not Gyroflow's
+            if what == "estimate" { profile.name = t.name.replace('_', " "); }
             let how = if what == "estimate" { "estimated from footage" } else if t.readout_measured { "found in the footage, readout measured" } else { "found in the footage" };
             Ok((profile, t.name.replace('_', " "), how.into(), format!("{} ({})", t.name, path.display())))
         }
@@ -491,10 +567,19 @@ pub fn lens_to_use(path: &Path, how: &str, what: &str) -> Result<(LensProfile, S
 }
 
 /// A lens tried on this clip alone (lens_pick::set_clip_lens): its own file written
+/// Noted for its mode too (`noted_for_mode`), so the mode's other clips offer it first
 pub fn try_on_clip(path: &Path, how: &str, what: &str) -> Result<(std::path::PathBuf, String), String> {
     let (profile, name, how, from) = lens_to_use(path, how, what)?;
     let file = crate::lens_pick::set_clip_lens(&path.to_string_lossy(), Some((&profile, &name, &how, &from)))?;
+    noted_for_mode(path, &profile, &name, &how);
     Ok((file, name))
+}
+
+/// A lens tried on a clip alone (the player's `--try-lens`, the Library's `--lens-for`) noted for the clip's mode
+/// (lens_db::note_tried): the mode's other clips offer it first (Anton 2026-12-15). Not noted: said in the log only
+pub fn noted_for_mode(path: &Path, profile: &LensProfile, name: &str, how: &str) {
+    let noted = video(path).and_then(|v| crate::lens_db::note_tried(&crate::lens_db::ModeKey::of(&v.path, &v.clip), profile, name, how, &v.path));
+    if let Err(e) = noted { log::warn!("The lens tried isn't noted for its mode: {e}"); }
 }
 
 /// The lens tried on this clip made its whole mode's (lens_db::assign); the clip's own stays until it's taken away

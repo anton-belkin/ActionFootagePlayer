@@ -734,6 +734,8 @@ pub struct Candidate {
     pub local: bool,
     pub exact: bool,
     pub readout: bool,
+    /// Where it comes from, when the label doesn't say: a lens tried on another clip, "tried on IMG_6482.MOV"
+    pub note: String,
 }
 
 /// The lenses of the clip's camera to choose from, nearest first: the player's own database, then Gyroflow's, of the
@@ -741,10 +743,21 @@ pub struct Candidate {
 pub fn candidates(path: &str, clip: &Clip, limit: usize) -> Vec<(Candidate, LensProfile)> {
     let key = crate::lens_db::ModeKey::of(path, clip);
     let cam = |s: &str| s.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect::<String>();
-    let mut out: Vec<(Candidate, LensProfile)> = crate::lens_db::all().iter().filter(|l| cam(&l.key.camera) == cam(&clip.camera)).map(|l| {
+    // A phone's: only its own model's and the camera of it that recorded the clip (Anton 2026-12-15: not every iPhone,
+    // not its other cameras)
+    let phone = clip.meta.as_ref().filter(|m| m.is_phone() && !m.model.trim().is_empty());
+    let same_mode = |l: &crate::lens_db::LocalLens| phone.is_none() || l.key.mode.is_empty() || cam(&l.key.mode) == cam(&key.mode);
+    // Lenses tried on other clips of this mode, even not kept for it (Anton 2026-12-15): first, latest first, one a lens
+    let mode_lens = crate::lens_db::find(&key).map(|l| crate::lens_db::profile_hash(&l.profile));
+    let mut out: Vec<(Candidate, LensProfile)> = crate::lens_db::tried(&key).into_iter()
+        .filter(|t| Some(crate::lens_db::profile_hash(&t.lens.profile)) != mode_lens && t.clip != path)
+        .map(|t| (Candidate { id: format!("tried:{}", t.lens.name), label: t.lens.shown.replace('_', " "), local: true,
+                              exact: true, readout: t.lens.profile.frame_readout_time.is_some_and(|r| r != 0.0), note: format!("tried on {}", t.clip_name()) }, t.lens.profile))
+        .collect();
+    out.extend(crate::lens_db::all().iter().filter(|l| cam(&l.key.camera) == cam(&clip.camera) && same_mode(l)).map(|l| {
         (Candidate { id: format!("local:{}", l.name), label: l.label(), local: true,
-                     exact: l.key.fits(&key), readout: l.profile.frame_readout_time.is_some_and(|r| r != 0.0) }, l.profile.clone())
-    }).collect();
+                     exact: l.key.fits(&key), readout: l.profile.frame_readout_time.is_some_and(|r| r != 0.0), note: String::new() }, l.profile.clone())
+    }));
     out.sort_by_key(|(c, _)| !c.exact);
     if clip.width == 0 || clip.height == 0 { out.truncate(limit); return out; }
     // Gyroflow's: by the camera's name as its list has it, where Gyroflow knows the camera, else as the player names it
@@ -768,6 +781,7 @@ pub fn candidates(path: &str, clip: &Clip, limit: usize) -> Vec<(Candidate, Lens
             let pa = aspect(p.calib_dimension.w, p.calib_dimension.h) * vs / hs;
             let (va, vt) = (aspect(clip.width, clip.height), aspect(clip.height, clip.width));
             if (pa / va - 1.0).abs() > 0.01 && (pa / vt - 1.0).abs() > 0.01 { continue; }
+            if let Some(m) = phone { if !phone_profile_of(m, &p) { continue; } }
             let pid = normalized(&p.identifier);
             // (a phone's: made for its model, the camera that recorded it and its size, phone_fits)
             let phone = clip.meta.as_ref().is_some_and(|m| phone_fits(m, &p, clip.width, clip.height));
@@ -783,13 +797,16 @@ pub fn candidates(path: &str, clip: &Clip, limit: usize) -> Vec<(Candidate, Lens
             // (a phone's readout, written into its file, over the profile's: as phone_pick takes it)
             let mut p = p;
             if phone { if let Some(r) = clip.meta.as_ref().and_then(|m| m.readout_ms) { p.frame_readout_time = Some(r); } }
-            found.push((rank, Candidate { id: format!("db:{dbkey}#{n}"), label, local: false, exact: (exact && readout) || phone, readout }, p));
+            found.push((rank, Candidate { id: format!("db:{dbkey}#{n}"), label, local: false, exact: (exact && readout) || phone, readout, note: String::new() }, p));
         }
     }
     found.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
     out.extend(found.into_iter().map(|(_, c, p)| (c, p)));
     // Made for exactly the clip's mode first, the player's own before Gyroflow's among the rest as they were
     out.sort_by_key(|(c, _)| !c.exact);
+    // A lens tried on another clip offered once: as that
+    let tried: std::collections::HashSet<String> = out.iter().filter(|(c, _)| c.id.starts_with("tried:")).map(|(_, p)| crate::lens_db::profile_hash(p)).collect();
+    if !tried.is_empty() { out.retain(|(c, p)| c.id.starts_with("tried:") || !tried.contains(&crate::lens_db::profile_hash(p))); }
     out.truncate(limit);
     out
 }
@@ -909,13 +926,21 @@ pub fn phone_pick(m: &crate::camera_meta::CameraMeta, w: usize, h: usize, fps: f
     best.map(|(_, p)| p)
 }
 
+/// Whether a profile of Gyroflow's database is of a phone's own model (not a Pro Max for a Pro) and, where its file
+/// says which of its cameras recorded it, of that camera (the profile saying so: one that doesn't, or a lens added
+/// on, isn't), at any size: the lenses offered for a phone's clip
+pub(crate) fn phone_profile_of(m: &crate::camera_meta::CameraMeta, p: &LensProfile) -> bool {
+    if !m.make.trim().eq_ignore_ascii_case(p.camera_brand.trim()) || crate::camera_meta::normalized_model(&m.model) != crate::camera_meta::normalized_model(&p.camera_model) {
+        return false;
+    }
+    let Some(kind) = m.lens.as_deref() else { return true };
+    crate::camera_meta::profile_lens(&format!("{} {}", p.lens_model, p.camera_setting)).or_else(|| crate::camera_meta::profile_lens(&p.camera_model)) == Some(kind)
+}
+
 /// Whether a profile of Gyroflow's database is made for a phone's clip: its model, the camera that recorded it and
 /// its size (`phone_pick`'s choice is among these)
 fn phone_fits(m: &crate::camera_meta::CameraMeta, p: &LensProfile, w: usize, h: usize) -> bool {
-    let Some(kind) = m.lens.as_deref() else { return false };
-    m.make.trim().eq_ignore_ascii_case(p.camera_brand.trim()) && crate::camera_meta::normalized_model(&m.model) == crate::camera_meta::normalized_model(&p.camera_model)
-        && profile_size_fits(p, w, h)
-        && crate::camera_meta::profile_lens(&format!("{} {}", p.lens_model, p.camera_setting)).or_else(|| crate::camera_meta::profile_lens(&p.camera_model)) == Some(kind)
+    m.lens.is_some() && phone_profile_of(m, p) && profile_size_fits(p, w, h)
 }
 
 /// Why a clip has no ready lens, in a sentence the panel and the Library show: for a phone, what Gyroflow's database has
@@ -1453,6 +1478,45 @@ mod tests {
         // As from_telemetry_parser makes it
         id.identifier = normalized(&format!("{}-{}-{}-{}-{}x{}@{}-{}", id.brand, id.model, id.lens_model, id.lens_info, w, h, fps, eis));
         id
+    }
+
+    // Anton 2026-12-15: an iPhone 14 Pro clip of its wide camera was offered every iPhone's lenses (Pro Max ones, the
+    // 3x, a magnet lens added on); its ultra wide camera's, the same list. Only its model's, and that camera's
+    #[test]
+    fn a_phone_is_offered_its_own_cameras_lenses() {
+        let path = "/nowhere/IMG_6482.MOV";
+        let phone = |kind: &str| Clip { camera: "Apple iPhone 14 Pro".into(), lens_mode: kind.into(), width: 3840, height: 2160, fps: 30.0,
+                                        meta: Some(crate::camera_meta::CameraMeta { make: "Apple".into(), model: "iPhone 14 Pro".into(), lens: Some(kind.into()), ..Default::default() }),
+                                        ..Default::default() };
+        let of_db = |kind: &str| candidates(path, &phone(kind), usize::MAX).into_iter().filter(|(c, _)| c.id.starts_with("db:")).collect::<Vec<_>>();
+        let wide = of_db("wide");
+        assert!(!wide.is_empty(), "Gyroflow's iPhone 14 Pro wide camera lenses offered");
+        for (c, p) in &wide {
+            assert_eq!(crate::camera_meta::normalized_model(&p.camera_model), "iphone14pro", "{}", c.label);
+            let kind = crate::camera_meta::profile_lens(&format!("{} {}", p.lens_model, p.camera_setting)).or_else(|| crate::camera_meta::profile_lens(&p.camera_model));
+            assert_eq!(kind, Some("wide"), "{}", c.label);
+        }
+        for (c, _) in of_db("ultra wide").iter().chain(of_db("telephoto").iter()) {
+            assert!(!wide.iter().any(|(w, _)| w.id == c.id), "{}: offered for two of its cameras", c.label);
+        }
+        // Which camera not said: its model's, any camera
+        let unsaid = Clip { meta: phone("wide").meta.map(|m| crate::camera_meta::CameraMeta { lens: None, ..m }), ..phone("") };
+        let any = candidates(path, &unsaid, usize::MAX).into_iter().filter(|(c, _)| c.id.starts_with("db:")).collect::<Vec<_>>();
+        assert!(any.len() > wide.len() && any.iter().all(|(_, p)| crate::camera_meta::normalized_model(&p.camera_model) == "iphone14pro"));
+    }
+
+    #[test]
+    fn a_phones_lens_is_its_models_and_cameras() {
+        let m = crate::camera_meta::CameraMeta { make: "Apple".into(), model: "iPhone 14 Pro".into(), lens: Some("wide".into()), ..Default::default() };
+        let p = |model: &str, lens: &str| { let mut p = LensProfile::default(); p.camera_brand = "Apple".into(); p.camera_model = model.into(); p.lens_model = lens.into(); p };
+        assert!(super::phone_profile_of(&m, &p("iPhone 14 Pro", "Main 24mm")));
+        assert!(super::phone_profile_of(&m, &p("iPhone 14 Pro", "1x")));
+        assert!(!super::phone_profile_of(&m, &p("iPhone 14 Pro Max", "Main 24mm")), "another model");
+        assert!(!super::phone_profile_of(&m, &p("iPhone 14 Pro", "Telephoto")), "another of its cameras");
+        assert!(!super::phone_profile_of(&m, &p("iPhone 14 Pro", "Wide + Magnet")), "a lens added on");
+        assert!(!super::phone_profile_of(&m, &p("iPhone 14 Pro", "")), "which camera not said by the profile");
+        let unsaid = crate::camera_meta::CameraMeta { lens: None, ..m.clone() };
+        assert!(super::phone_profile_of(&unsaid, &p("iPhone 14 Pro", "")) && !super::phone_profile_of(&unsaid, &p("iPhone 15 Pro", "")));
     }
 
     // Anton's rule (2026-11-24): a lens is taken by itself only when it's made for exactly the clip's mode, readout

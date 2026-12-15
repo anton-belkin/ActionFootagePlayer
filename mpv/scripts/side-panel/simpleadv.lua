@@ -95,6 +95,19 @@ local function lens(u, x, w, y, env)
     y = seg(u, x, w, y, "adv:aspect", RATIOS, g.aspect or "original", "script-message-to gyroflow aspect ", off)
     y = kv(u, x, w, y, "Orientation")
     y = seg(u, x, w, y, "adv:orient", ORIENTS, g.orientation or "as-is", "script-message-to gyroflow orientation ", off or g.aspect == "1:1")
+    -- The lens: the one the clip plays with, and a lens tried on this clip alone saved for its whole mode ("Save for
+    -- this mode", the expert lens dialog's "Use for the mode" before #410; Anton 2026-12-15)
+    local l = type(g.lens) == "table" and g.lens or {}
+    if (l.lens or "") ~= "" and l.lens ~= "in the file" then
+        y = u:heading(x, w, y + 8 * s, "Lens")
+        y = u:caption(x, w, y - 4 * s, (tostring(l.lens):gsub("_", " "):gsub(", for this clip only$", "")), { color = C.text })
+        if l.from == "clip" then
+            y = u:caption(x, w, y - 4 * s, "Tried on this clip only: the other clips of its mode keep theirs")
+            y = u:button(x, w, y, "adv:lens-save-mode", "Save for this mode", "script-message-to gyroflow lens-use promote -", { primary = true })
+        elseif l.from == "own" then
+            y = u:caption(x, w, y - 4 * s, "Saved for every clip of " .. tostring(l.mode_key or "this mode"))
+        end
+    end
     u:text(x, y + 9 * s, "The lens profile itself:", { size = 12, color = C.dim })
     return link(u, x + ui.text_width("The lens profile itself:", 12, s) + 6 * s, y, "adv:to-lens", "Input data › Lens", function() env.go("inlens") end)
 end
