@@ -973,26 +973,29 @@ for _, h in ipairs(panel.hits) do if h.popover and h.id:find("stereographic", 1,
 expect("simple: the projections offered", fish ~= nil, true)
 if fish then click(fish.id); expect("simple: a fisheye picked", last_ran(), "script-message-to gyroflow lens stereographic") end
 redraw()
--- The Lens list (docs/design/lens-as-recorded.md): under water (this clip answers yes) Linear and the fisheyes by their
--- own names, "fisheye" beside them, and last As recorded with the water's distortion; As recorded itself (the lens in
--- air) not yet. Above water As recorded first, the default, and the last row gone
-local named
+-- The Lens list (docs/design/lens-as-recorded.md): under water (this clip answers yes) As recorded with the water's
+-- distortion removed first, the default, then Linear and the fisheyes by their own names, "fisheye" beside them, and
+-- last As recorded with the water's distortion. Above water As recorded first, and the last row gone
+local named, water_out
 local function lens_offered()
     click("simple:projection")
     local ids = {}
     for _, h in ipairs(panel.hits) do if h.popover and h.id:find("^simple:projection:") then ids[#ids + 1] = h.id:match("([^:]+)$") end end
     named = drawn_any("Stereographic") and drawn_any("fisheye") and not drawn_any("Fisheye 1")
+    water_out = drawn_any("As recorded · water distortion removed")
     click("simple:projection")
     redraw()
     return table.concat(ids, " ")
 end
-expect("simple: the Lens list under water", lens_offered(), "linear stereographic equidistant equisolid orthographic as-recorded")
+expect("simple: the Lens list under water", lens_offered(), "recorded linear stereographic equidistant equisolid orthographic as-recorded")
 expect("simple: the fisheyes by name", named, true)
+expect("simple: under water, As recorded with the water's distortion removed", water_out, true)
 local w0 = props["user-data/workspace"]
 mp.set_property_native("user-data/workspace", { path = w0.path, input = { underwater = "no" }, folder = {} })
 mp.set_property_native("user-data/gyroflow", setmetatable({ underwater = "no", projection = "recorded" }, { __index = props["user-data/gyroflow"] }))
 redraw()
 expect("simple: the Lens list above water", lens_offered(), "recorded linear stereographic equidistant equisolid orthographic")
+expect("simple: above water, As recorded alone", water_out, false)
 expect("simple: As recorded, the block's line", drawn_any("As recorded"), true)
 mp.set_property_native("user-data/workspace", w0)
 -- Measured from the picture: no horizon to lock

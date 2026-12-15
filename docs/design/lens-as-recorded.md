@@ -1,8 +1,9 @@
 # The lens as the camera recorded it, by default
 
-**Status:** step 1 built (2026-12-15): As recorded is the default lens, the Lens list has the projections' own
-names, the warp takes the lens in air (`recorded_air`, `only_air`) and plays it as Linear under water for now. Step 2,
-the water's distortion taken out, comes next. Anton's answers to the design (2026-12-15) are in "Decided" below.
+**Status:** built (2026-12-15). Step 1 (#428): As recorded is the default lens, the Lens list has the projections' own
+names, the warp takes the lens in air (`recorded_air`, `only_air`). Step 2: under water the water's distortion is taken
+out (gyroflow-core's `water_out`, warp.glsl's `WATER_OUT`), and As recorded is the under-water default. Anton's answers
+to the design (2026-12-15) are in "Decided" below.
 Pictures and the first mock-up: https://claude.ai/artifact/USWHCJS64JBwCBmQsPdQqz (private to Anton).
 
 Anton's complaint (2026-12-15): Lens & frame's projection changes by itself. iPhone clips (a straight lens) come out
@@ -81,18 +82,16 @@ The Lens & frame block's drop-down is **Lens** (it was Projection):
 | Rows | Air | Under water (flat port) |
 |---|---|---|
 | over a Gyroflow project | *As in the project*, first | the same |
-| the default | **As recorded** ("the camera's lens") | step 2: **As recorded · water distortion removed** |
+| the default | **As recorded** ("the camera's lens") | **As recorded · water distortion removed** |
 | then | Linear (straight lines), Stereographic, Equidistant, Equisolid, Orthographic (each "fisheye") | the same |
 | last | — | As recorded with the water's distortion (`lens=as-recorded`) |
 
 - A clip not answered yet plays as the existing rule says (an action camera as under water, a phone as above it).
-- Until step 2, under water the As recorded row isn't offered, and a clip set to it plays as Linear (the warp's
-  `LensMode::resolved`); the list shows Linear chosen.
 - Above water `lens=as-recorded` is the same picture as As recorded, and shows as it.
 - The right-click menu's Lens submenu lists the same rows.
 - With the stabilization off or no motion data: As recorded above water is the frame as decoded (no warp, or
-  `plain` for the denoise). Under water the lens alone goes through the warp (`only_air`: corrected as Linear until
-  step 2, then the water removed alone).
+  `plain` for the denoise). Under water the lens alone goes through the warp (`only_air`: the water's distortion removed
+  alone, the lens as recorded in air).
 
 ## Where the choice is kept
 
@@ -105,7 +104,9 @@ The Lens & frame block's drop-down is **Lens** (it was Projection):
 - The warp's settings JSON (`registry.json` `settings_json`): `lens` gains `recorded_air` (stabilized, the lens in air)
   and `only_air` (the lens alone, in air). gyroflow-export takes `--lens-recorded-air` and `--lens-only-air`.
   vs-gyroflow resolves them once the clip's water is known (`water::wet`): above water `Recorded` and `Plain`; under
-  water, until step 2, `Stabilized` and `Only` with no projection (Linear).
+  water `Recorded` and `Only` at 0 %, with gyroflow-core's `water_out` set (`set_water_out`: the blend's output leg as
+  the lens in air; `WATER_OUT` in the kernels' flags and in warp.glsl). Out of the water in a clip that goes in and
+  out, the refraction is 1 there and the flag changes nothing.
 
 ## Every path
 
@@ -134,7 +135,7 @@ The Lens & frame block's drop-down is **Lens** (it was Projection):
 
 - **Step 1 (built):** As recorded by default in air, the Lens list and its names, the right-click menu, the settings
   JSON's lens in air with its interim resolution under water, tests. No fork change.
-- **Step 2:** the water's distortion taken out. A flag in the fork's `KernelParamsFlags` read by `cpu_undistort.rs`,
+- **Step 2 (built):** the water's distortion taken out. A flag in the fork's `KernelParamsFlags` read by `cpu_undistort.rs`,
   `wgpu_undistort.wgsl` and `opencl_undistort.cl`; the same in `warp.glsl` (`blend_residual`, the `a <= 0` branch,
   `plane_point`); `LensMode::resolved` keeps the lens in air under water; the list's under-water default row; a
   CPU-vs-GPU check on a synthetic grid.

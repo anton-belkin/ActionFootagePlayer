@@ -243,16 +243,16 @@ end
 local function stabilization_menu(g, key)
     local toggle, lens, level = key["script-binding gyroflow/toggle"], key["script-binding gyroflow/above-water"], key["script-binding gyroflow/level"]
     -- The lens, apart from the stabilization (with a lens profile), as the side panel's Lens drop-down has it
-    -- (side-panel main.lua lens_rows): over a project its own first, As recorded (not under water, where it plays as
-    -- Linear for now), Linear and the fisheyes, under water last as recorded with the water's distortion
+    -- (side-panel main.lua lens_rows): over a project its own first, As recorded (under water with the water's
+    -- distortion removed), Linear and the fisheyes, under water last as recorded with the water's distortion
     local wet = g.underwater == "yes" or (g.underwater == "auto" and g.water == true)
-    local playing = g.lens_mode == "off" and (wet and "linear" or "recorded")
+    local playing = g.lens_mode == "off" and "recorded"
                     or g.lens_mode == "as-recorded" and (wet and "as-recorded" or "recorded")
-                    or (g.projection == "recorded" and (wet and "linear" or "recorded"))
+                    or (g.projection == "recorded" and "recorded")
                     or ((g.projection == "project" or g.projection == nil) and (g.kind == "project" and "project" or "linear")) or g.projection
     local rows = {}
     if g.kind == "project" then rows[#rows + 1] = { "project", "As in the project" } end
-    if not wet then rows[#rows + 1] = { "recorded", "As recorded" } end
+    rows[#rows + 1] = { "recorded", wet and "As recorded · water distortion removed" or "As recorded" }
     for _, p in ipairs({ { "linear", "Linear" }, { "stereographic", "Stereographic (fisheye)" }, { "equidistant", "Equidistant (fisheye)" },
                          { "equisolid", "Equisolid (fisheye)" }, { "orthographic", "Orthographic (fisheye)" } }) do rows[#rows + 1] = p end
     if wet then rows[#rows + 1] = { "as-recorded", "As recorded with the water's distortion" } end

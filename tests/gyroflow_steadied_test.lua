@@ -151,7 +151,7 @@ messages.still()
 expect("…on again: plain", lens(), "plain")
 -- Under water (unanswered, step 3's default): steadied again on top of HyperSmooth
 load(HERO12, nil, nil)
--- (the default lens, As recorded, is the lens in air: under water the warp corrects it as Linear for now)
+-- (the default lens, As recorded, is the lens in air: under water the warp takes the water's distortion out)
 expect("HERO12 unanswered (under water): steadied", lens(), "recorded_air")
 -- Answered no while it plays: its own picture then
 messages.underwater("no")
@@ -177,7 +177,7 @@ expect("saved on: steadied above water too", lens(), "stabilized")
 load(ROCKSTEADY, nil, nil)
 expect("RockSteady, telemetry not read: as recorded (plain for the denoise)", lens(), "plain")
 mp.set_property_native("user-data/dji_telemetry", { available = true, water = "in" })
-expect("…in the water: its lens alone, in air (corrected for now)", lens(), "only_air")
+expect("…in the water: its lens alone, in air (the water's distortion taken out)", lens(), "only_air")
 mp.set_property_native("user-data/dji_telemetry", { available = true, water = "out" })
 expect("…out again: as recorded", lens(), "plain")
 
