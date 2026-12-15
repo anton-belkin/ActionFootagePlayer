@@ -167,13 +167,13 @@ expect("steadied in the camera: plain, denoised, as before", lens(), "plain")
 
 -- Stabilized: as before, the denoise on by default and in the warp
 load(MOTION, nil, "no")
-expect("stabilized", lens(), "stabilized")
+expect("stabilized (the camera's own lens, the default)", lens(), "recorded_air")
 expect("…opened as the defaults: the denoise on", type(props["user-data/gyroflow/opened"]) == "table" and props["user-data/gyroflow/opened"].denoise, true)
 expect("…the denoise in the warp", gpu_denoise(), true)
 expect("…said as the clip's", props["user-data/gyroflow/denoise"], true)
 -- Its stabilization switched off while it plays: the denoise stays as switched, through the warp as recorded
 messages.view("off")
-expect("stabilization off by hand: the lens alone", lens(), "only")
+expect("stabilization off by hand: as recorded, the denoise after it", lens(), "plain")
 expect("…the denoise in it", gpu_denoise(), true)
 messages["lens-mode"]("as-recorded")
 expect("…the lens as recorded too: plain", lens(), "plain")
@@ -201,7 +201,7 @@ expect("…the denoise off", props["user-data/gyroflow/denoise"], false)
 messages.still()
 expect("…switched on: plain", lens(), "plain")
 -- its lens corrected by hand: the lens alone, denoised
-messages["lens-mode"]("corrected")
+messages.lens("linear")
 expect("…the lens corrected: only", lens(), "only")
 expect("…denoised", gpu_denoise(), true)
 

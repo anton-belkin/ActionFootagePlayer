@@ -229,19 +229,21 @@ end
 local ROTATION_LABELS = { [0] = "not turned", [90] = "turned 90° right", [180] = "turned 180°", [270] = "turned 90° left" }
 
 -- The frame turned and cut to an aspect, for this clip: set up again where it's stabilized (its output size changes)
-local PROJECTION_LABELS = { linear = "linear lens", stereographic = "stereographic fisheye", equidistant = "equidistant fisheye",
+local PROJECTION_LABELS = { recorded = "the camera's own lens", linear = "linear lens", stereographic = "stereographic fisheye", equidistant = "equidistant fisheye",
                             equisolid = "equisolid fisheye", orthographic = "orthographic fisheye", project = "the project's lens" }
 local ORIENTATION_LABELS = { ["as-is"] = "as the source is", landscape = "landscape", portrait = "portrait" }
 local function set_frame(aspect, rotation, projection, orientation)
     projection = projection or S.frame.projection
     orientation = orientation or S.frame.orientation
     if aspect == S.frame.aspect and rotation == S.frame.rotation and projection == S.frame.projection and orientation == S.frame.orientation then return end
+    -- (the warp on before, and off now: As recorded above water with nothing to stabilize)
+    local before = filtering()
     S.frame = { aspect = aspect, rotation = rotation, projection = projection, orientation = orientation }
     local shown = shown_aspect()
     local message = "Frame: " .. (aspect == "original" and "its own ratio" or aspect) .. ", " .. ORIENTATION_LABELS[orientation]
         .. (shown ~= "original" and shown ~= aspect and (" (" .. shown .. ")") or "") .. ", " .. ROTATION_LABELS[rotation]
         .. ", " .. PROJECTION_LABELS[projection]
-    if filtering() then settings_changed() end
+    if filtering() or before then settings_changed() end
     mp.osd_message(message, 2)
     mpv_frame()
     publish()
@@ -256,20 +258,24 @@ end
 
 -- The output's projection; over a Gyroflow project too, for viewing and saved with the clip ("project": the project's
 -- own), and not the session's then
+local function known_projection(p, project)
+    return PROJECTIONS[p] ~= nil or p == "recorded" or (p == "project" and project)
+end
 local function set_projection(p)
     local project = has_project(S.current_source)
-    if not (PROJECTIONS[p] or (p == "project" and project)) then return end
+    if not known_projection(p, project) then return end
     set_frame(S.frame.aspect, S.frame.rotation, p)
     if not project then sticks("projection", p) end
     publish()
 end
 
--- The Lens drop-down's pick (the side panel's): as-recorded, or corrected in a projection (linear, stereographic,
--- equidistant, equisolid, orthographic; "project": a Gyroflow project's own), both changed at once
+-- The Lens drop-down's pick (the side panel's): as-recorded (under water: with the water's distortion), or corrected
+-- in a projection (recorded: the camera's own lens in air; linear, stereographic, equidistant, equisolid,
+-- orthographic; "project": a Gyroflow project's own), both changed at once
 function M.lens(k)
     if k == "as-recorded" or k == "corrected" then return set_lens(k) end
     local project = has_project(S.current_source)
-    if not (PROJECTIONS[k] or (k == "project" and project)) then return end
+    if not known_projection(k, project) then return end
     if S.lens_mode == "corrected" or not S.current_source then
         if S.lens_mode ~= "corrected" then set_lens("corrected") end
         return set_projection(k)

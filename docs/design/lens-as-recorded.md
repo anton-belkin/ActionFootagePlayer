@@ -1,7 +1,9 @@
 # The lens as the camera recorded it, by default
 
-**Status:** design, waiting for Anton's OK (2026-12-15). Nothing built yet. Pictures and the panel mock-up:
-https://claude.ai/artifact/USWHCJS64JBwCBmQsPdQqz (private to Anton).
+**Status:** step 1 built (2026-12-15): As recorded is the default lens, the Lens list has the projections' own
+names, the warp takes the lens in air (`recorded_air`, `only_air`) and plays it as Linear under water for now. Step 2,
+the water's distortion taken out, comes next. Anton's answers to the design (2026-12-15) are in "Decided" below.
+Pictures and the first mock-up: https://claude.ai/artifact/USWHCJS64JBwCBmQsPdQqz (private to Anton).
 
 Anton's complaint (2026-12-15): Lens & frame's projection changes by itself. iPhone clips (a straight lens) come out
 as a fisheye, and older GoPro clips recorded Wide come out Linear. He wants the camera's own lens by default,
@@ -55,39 +57,51 @@ Today the refraction is in both legs, so the two cancel.
 - **In and out of the water** (Action 6, auto): the refraction is keyframed, so the water is removed only where the
   clip is in the water. Out of the water the two modes are the same.
 
+## Decided (Anton, 2026-12-15)
+
+1. **The Lens list carries every choice (alternative B).** Under water only, "As recorded with the water's
+   distortion" is the list's last row. The Lens & frame switch is not how to reach it.
+2. **No rewrite of saved clips, folders or moments.** Anton changes the ones he wants himself. His `gyroflow.conf`
+   (`projection=stereographic`, saved with Set as default) stays and is read as before: his clips with nothing saved
+   open in Stereographic until he picks As recorded and sets it as the default.
+3. **Under water with no motion data:** the water removed alone is the default (step 2). Linear, the fisheyes and As
+   recorded with the water stay selectable.
+4. The name "As recorded · water distortion removed" is approved.
+5. **The fisheyes by their own names:** Stereographic, Equidistant, Equisolid, Orthographic, each with a grey
+   "fisheye" beside it. The block's line says the real name too.
+
 ## What the panel offers
 
-Lens & frame keeps its switch and its drop-down. The drop-down becomes **Lens** (it was Projection):
+The Lens & frame block's drop-down is **Lens** (it was Projection):
 
-| Rows | Air | Under water (flat port) | Not answered yet |
-|---|---|---|---|
-| 1 (default) | **As recorded** | **As recorded · water distortion removed** | as air (the existing rule: an unanswered clip plays as above the water) |
-| then | Linear (straight lines), Fisheye 1–4 | the same | the same |
-| over a Gyroflow project | *As in the project* first, its own default | the same | — |
+| Rows | Air | Under water (flat port) |
+|---|---|---|
+| over a Gyroflow project | *As in the project*, first | the same |
+| the default | **As recorded** ("the camera's lens") | step 2: **As recorded · water distortion removed** |
+| then | Linear (straight lines), Stereographic, Equidistant, Equisolid, Orthographic (each "fisheye") | the same |
+| last | — | As recorded with the water's distortion (`lens=as-recorded`) |
 
-- **Switch on** (the default): the drop-down's choice.
-- **Switch off:** the camera's own picture, nothing done to the lens. In air that is the same as *As recorded*. Under
-  water it is **As recorded with the water's distortion**: the curiosity mode, reached by the switch rather than a
-  row. The block's line names it.
-- *Alternative B, if Anton prefers:* the switch keeps no lens meaning, and "As recorded with the water's distortion"
-  becomes the last row of the drop-down, under water only.
-- The block's line says the row's name: "As recorded", "As recorded · water distortion removed", "Linear", "Fisheye 2",
-  and so on.
-- With the stabilization off or no motion data (iPhones, RockSteady, HERO4 without gyro): in air, As recorded is the
-  frame as decoded (`plain`, as now). Under water, the water is removed alone (the lens only, nothing smoothed). Today
-  that case gets the lens corrected into Linear.
+- A clip not answered yet plays as the existing rule says (an action camera as under water, a phone as above it).
+- Until step 2, under water the As recorded row isn't offered, and a clip set to it plays as Linear (the warp's
+  `LensMode::resolved`); the list shows Linear chosen.
+- Above water `lens=as-recorded` is the same picture as As recorded, and shows as it.
+- The right-click menu's Lens submenu lists the same rows.
+- With the stabilization off or no motion data: As recorded above water is the frame as decoded (no warp, or
+  `plain` for the denoise). Under water the lens alone goes through the warp (`only_air`: corrected as Linear until
+  step 2, then the water removed alone).
 
 ## Where the choice is kept
 
-- The transform bundle's keys stay `lens` and `projection`. `projection` gains **`recorded`**: the camera's own lens,
-  in air. The default (`conf_default`) becomes `projection=recorded` with `lens=corrected` (the switch on).
-- A clip keeps it in its view as now (Save), a camera mode doesn't, and *Set as default for new clips* writes
-  `gyroflow.conf`.
-- **Old values keep their meaning.** `corrected` with linear or a fisheye is the same picture as before. `as-recorded`
-  (the switch off) is the same as before too: with the water. No compatibility code is needed.
-- The warp's settings JSON (`registry.json` `settings_json`): `lens` gains `recorded_air` (stabilized, 0 %, the water
-  removed) and `only_air` (the lens alone, 0 %, the water removed). gyroflow-export takes `--lens-air`. In air the
-  player sends `recorded` or `plain`, which give the same picture.
+- The transform bundle's keys stay `lens` and `projection`. `projection` gains **`recorded`**, the camera's own lens,
+  and it is the default (`conf_default`). `lens=corrected` stays the default.
+- A clip keeps it in its view as now (Save), and *Set as default for new clips* writes `gyroflow.conf`.
+- **Old values keep their meaning.** `corrected` with linear or a fisheye is the same picture as before.
+  `as-recorded` is Gyroflow's 0 % as before: under water with the water's distortion. A bundle without `projection`
+  (from before the key) plays linear, its `neutral`.
+- The warp's settings JSON (`registry.json` `settings_json`): `lens` gains `recorded_air` (stabilized, the lens in air)
+  and `only_air` (the lens alone, in air). gyroflow-export takes `--lens-recorded-air` and `--lens-only-air`.
+  vs-gyroflow resolves them once the clip's water is known (`water::wet`): above water `Recorded` and `Plain`; under
+  water, until step 2, `Stabilized` and `Only` with no projection (Linear).
 
 ## Every path
 
@@ -105,15 +119,6 @@ Lens & frame keeps its switch and its drop-down. The drop-down becomes **Lens** 
    sets no `projection=`. Then a new image from CI.
 7. **Packaging:** no new Lua module.
 
-## Saved settings: one-off script
-
-`tools/one_off/lens_as_recorded.py`, run once on Anton's library when he says so:
-
-- His `gyroflow.conf`: `projection=stereographic` becomes `projection=recorded`.
-- A dry run lists the clip views (`<clip>.afp.json`), folders and moments that hold `lens=corrected` with
-  `projection` `project` (no Gyroflow project), `linear` or a fisheye. Most of these were saved through Save with
-  the old defaults, not picked. Anton chooses: rewrite them all to `recorded`, or only those he names.
-
 ## Not settled, to check live
 
 - Water removed on a real dive in the player (Anton's eye), in Wide with the edge fill, and with the denoise (its
@@ -121,12 +126,12 @@ Lens & frame keeps its switch and its drop-down. The drop-down becomes **Lens** 
 - The colour fringes at 0 %: `dispersion.rs` is exact only at 100 %. This is the same path today's As recorded
   already takes, so check it under water with the switch on.
 
-## Effort (my working time; CI runs apart)
+## Steps
 
-- **PR 1, air default + panel + conf + one-off script** (no fork change; under water it keeps today's Linear default
-  until PR 2): about 4–5 h.
-- **PR 2, water removed** (fork flag + fork build of about 3 GB / 20 min, `warp.glsl`, export flag, labels, tests: a
-  CPU-vs-GPU check on a synthetic grid, the `plain_lens.rs` kind): about 7–9 h.
-- **Weekly limit:** 35 % used now, resetting 2026-12-20. Both PRs together come to about 8–12 % (a guess). That fits.
-- **Overlap:** the Wide-default session (`bundle.lua` `defaults_bundle`, the same lines) and the lens-picker session
-  (`simplepick.lua`, not touched here). Whichever lands second rebases.
+- **Step 1 (built):** As recorded by default in air, the Lens list and its names, the right-click menu, the settings
+  JSON's lens in air with its interim resolution under water, tests. No fork change.
+- **Step 2:** the water's distortion taken out. A flag in the fork's `KernelParamsFlags` read by `cpu_undistort.rs`,
+  `wgpu_undistort.wgsl` and `opencl_undistort.cl`; the same in `warp.glsl` (`blend_residual`, the `a <= 0` branch,
+  `plane_point`); `LensMode::resolved` keeps the lens in air under water; the list's under-water default row; a
+  CPU-vs-GPU check on a synthetic grid.
+- **Overlap:** whichever of this and the lens-picker or Wide-default work lands second rebases.

@@ -52,7 +52,8 @@ local function defaults_bundle()
         chromatic = o.chromatic == true,
         aspect = (split_aspect(o.aspect, o.orientation)),
         orientation = select(2, split_aspect(o.aspect, o.orientation)),
-        projection = PROJECTIONS[o.projection] and o.projection or "linear",
+        -- The camera's own lens unless gyroflow.conf says otherwise (docs/design/lens-as-recorded.md)
+        projection = (PROJECTIONS[o.projection] or o.projection == "recorded") and o.projection or "recorded",
         lens = o.lens == "as-recorded" and "as-recorded" or "corrected",
         denoise = o.still == true,
         denoise_strong = o.denoise_strong == true,
@@ -129,7 +130,7 @@ local function take(b)
     if type(b.chromatic) == "boolean" then S.chromatic = b.chromatic else S.chromatic = session.chromatic end
     S.frame.aspect, S.frame.orientation = split_aspect(b.aspect, b.orientation)
     -- "project": a Gyroflow project's own (over one; linear without)
-    S.frame.projection = (PROJECTIONS[b.projection] or b.projection == "project") and b.projection or "linear"
+    S.frame.projection = (PROJECTIONS[b.projection] or b.projection == "project" or b.projection == "recorded") and b.projection or "linear"
     -- A bundle from before the lens was a key of its own: off showed the lens as recorded too
     if b.lens == "corrected" or b.lens == "as-recorded" then S.lens_mode = b.lens
     elseif b ~= session and b.view == "off" then S.lens_mode = "as-recorded"
@@ -153,7 +154,7 @@ end
 local function over_project(b)
     b = type(b) == "table" and b or {}
     S.lens_mode = b.lens == "as-recorded" and "as-recorded" or "corrected"
-    S.frame.projection = (PROJECTIONS[b.projection] or b.projection == "project") and b.projection or "project"
+    S.frame.projection = (PROJECTIONS[b.projection] or b.projection == "project" or b.projection == "recorded") and b.projection or "project"
 end
 
 -- The input's turn and lens a clip starts with, and the horizon: a project's own, or the source's
@@ -245,11 +246,24 @@ end
 -- on ("plain": the picture as recorded, the denoise after it, aligned by its own search on the picture;
 -- docs/design/simple-panel.md): one the camera steadied, and any other (Anton 2026-12-14: "sometimes the camera is
 -- mechanically still"), its lens profile known or not
+-- The lens "As recorded" (projection recorded, corrected: the Lens list's first row) is the camera's own lens in air:
+-- recorded_air and only_air, which the warp plays as recorded above water, and as Linear under water until the water
+-- can be taken out (vs-gyroflow LensMode::resolved). With nothing to stabilize, only where the lens may be under water:
+-- above it nothing is done to the frame (nil, or plain for the denoise)
+local function air_lens() return S.lens_mode == "corrected" and S.frame.projection == "recorded" end
+local function maybe_wet(source)
+    return S.underwater == "yes" or S.underwater == "project" or (S.underwater == "auto" and source.water == true)
+end
 filter_lens = function(source)
     source = source or S.current_source
     if not source then return nil end
-    if source.kind ~= "lens" and not S.stab_off then return S.lens_mode == "as-recorded" and "recorded" or "stabilized" end
-    if S.lens_mode == "corrected" and not source.no_lens then return "only" end
+    if source.kind ~= "lens" and not S.stab_off then
+        if S.lens_mode == "as-recorded" then return "recorded" end
+        return air_lens() and "recorded_air" or "stabilized"
+    end
+    if air_lens() then
+        if not source.no_lens and maybe_wet(source) then return "only_air" end
+    elseif S.lens_mode == "corrected" and not source.no_lens then return "only" end
     if still.enabled() then return "plain" end
     return nil
 end

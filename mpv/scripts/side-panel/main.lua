@@ -77,10 +77,11 @@ for _, c in ipairs(require('registry').curves) do if c.log then table.insert(CUR
 local CURVE_NAMES = { uw = "SDR, underwater colour" }
 for _, c in ipairs(CURVES) do CURVE_NAMES[c[1]] = c[2] end
 -- The aspects a frame can have (the Clip tab's output, Save frame's photo), in two rows
--- The output's lens (Gyroflow's output projection), the fisheyes' edges more and more compressed
-local PROJECTIONS = { { "linear", "Linear", "straight lines" }, { "stereographic", "Fisheye 1", "stereographic" },
-                      { "equidistant", "Fisheye 2", "equidistant" }, { "equisolid", "Fisheye 3", "equisolid" },
-                      { "orthographic", "Fisheye 4", "orthographic" } }
+-- The output's lens (Gyroflow's output projection), the fisheyes' edges more and more compressed: by their own names,
+-- "fisheye" beside them (Anton, 2026-12-15)
+local PROJECTIONS = { { "linear", "Linear", "straight lines" }, { "stereographic", "Stereographic", "fisheye" },
+                      { "equidistant", "Equidistant", "fisheye" }, { "equisolid", "Equisolid", "fisheye" },
+                      { "orthographic", "Orthographic", "fisheye" } }
 
 -- Shown or not, and the part shown: Simple, or one it opened (playlist, project)
 local shown, tab = o.shown, "simple"
@@ -622,21 +623,31 @@ local function subtitles_block(u, x, w, y, heading, no_key)
     return y
 end
 
--- The Lens drop-down (the gyroflow plugin's `lens`): the lens corrected in a projection (over a Gyroflow project,
--- first the project's own), or as recorded. Returns its rows, the kind playing, and the kind saved (nil: none)
-local function lens_rows(g, project, saved)
+-- The Lens drop-down (the gyroflow plugin's `lens`, docs/design/lens-as-recorded.md): over a Gyroflow project the
+-- project's own first; As recorded, the camera's own lens (the default); Linear and the fisheyes; under water, last,
+-- the lens as recorded with the water's distortion (`wet`: the clip plays under water). Under water the water can't be
+-- taken out of the lens yet: As recorded isn't offered, and plays as Linear (the warp's LensMode::resolved). Returns
+-- its rows, the kind playing, and the kind saved (nil: none)
+local function lens_rows(g, project, saved, wet)
     local rows = {}
     if project then
         local info = type(g.project_info) == "table" and g.project_info or {}
         rows[1] = { kind = "project", label = "As in the project", note = (info.projection or "rectilinear"):lower(),
                     cmd = "script-message-to gyroflow lens project" }
     end
+    if not wet then
+        rows[#rows + 1] = { kind = "recorded", label = "As recorded", note = "the camera's lens", cmd = "script-message-to gyroflow lens recorded" }
+    end
     for _, p in ipairs(PROJECTIONS) do
         rows[#rows + 1] = { kind = p[1], label = p[2], note = p[3], cmd = "script-message-to gyroflow lens " .. p[1] }
     end
-    rows[#rows + 1] = { kind = "as-recorded", label = "As recorded", note = "not corrected", cmd = "script-message-to gyroflow lens as-recorded" }
+    if wet then
+        rows[#rows + 1] = { kind = "as-recorded", label = "As recorded with the water's distortion", cmd = "script-message-to gyroflow lens as-recorded" }
+    end
+    -- (above water the lens as recorded is the camera's own lens, either way it's kept)
     local function kind(lens, projection)
-        if lens == "as-recorded" then return "as-recorded" end
+        if lens == "as-recorded" then return wet and "as-recorded" or "recorded" end
+        if projection == "recorded" then return wet and "linear" or "recorded" end
         if projection == "project" or projection == nil then return project and "project" or "linear" end
         return projection
     end
@@ -761,13 +772,8 @@ local simple = require('simpleview').new({
     -- The key a command is bound to ("Alt+p"), for the lists of keys
     key = function(cmd) return keys[cmd] end,
     close = function() shown = false; before_welcome = nil; simple_closed() end,
-    -- The lens's projections, as the Transform part's Lens drop-down has them (without As recorded: the row's switch)
-    lens_rows = function(g)
-        local rows, chosen = lens_rows(g, g.kind == "project")
-        local out = {}
-        for _, r in ipairs(rows) do if r.kind ~= "as-recorded" then out[#out + 1] = r end end
-        return out, chosen
-    end,
+    -- The Lens drop-down's rows (`wet`: the clip plays under water)
+    lens_rows = function(g, wet) return lens_rows(g, g.kind == "project", nil, wet) end,
     on_startup = function() return on_startup end,
     set_on_startup = function(on) set_on_startup(on) end,
     curve_name = function(id) return CURVE_NAMES[id] end,

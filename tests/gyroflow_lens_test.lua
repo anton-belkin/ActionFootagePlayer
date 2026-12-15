@@ -184,15 +184,28 @@ messages.lens("project")
 ud = filter()
 expect("picked the project's own: none given", ud and ud.projection, nil)
 -- Not the session's: a project clip's pick doesn't carry over to clips without one
-expect("the session's projection untouched", (props["user-data/gyroflow/session"] or {}).projection, "linear")
+expect("the session's projection untouched (the default: the camera's own lens)", (props["user-data/gyroflow/session"] or {}).projection, "recorded")
 expect("the session's lens untouched", (props["user-data/gyroflow/session"] or {}).lens, "corrected")
 
--- Without a project: linear is the preset's (none given), "project" isn't a choice
+-- As recorded over the project (the Lens list's first row): the camera's own lens in air, no projection given
+messages.lens("recorded")
+ud = filter()
+expect("picked As recorded: the lens in air", ud and ud.lens, "recorded_air")
+expect("…no projection given", ud and ud.projection, nil)
+expect("…published", props["user-data/gyroflow/projection"], "recorded")
+messages.lens("as-recorded")
+ud = filter()
+expect("as recorded (with the water, under water): Gyroflow's 0 %", ud and ud.lens, "recorded")
+messages.lens("linear")
+ud = filter()
+expect("from as recorded to Linear: corrected", ud and ud.lens, "stabilized")
+
+-- Without a project: the default is the camera's own lens, "project" isn't a choice
 os.remove(dir .. "/GX010001.gyroflow")
 load(nil)
 messages.lens("project")
 ud = filter()
-expect("no project: no project's own", props["user-data/gyroflow/projection"], "linear")
+expect("no project: no project's own", props["user-data/gyroflow/projection"], "recorded")
 messages.lens("stereographic")
 ud = filter()
 -- (no motion data without the probe: nothing to stabilize with here; the projection is what's published)

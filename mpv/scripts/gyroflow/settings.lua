@@ -46,11 +46,15 @@ function M.of_view(v, here)
     -- The lens apart from the stabilization: off with the lens corrected is the lens alone, as recorded while on keeps
     -- it (a bundle from before the lens was a key: off was as recorded)
     local lens = v.lens or (v.view == "off" and "as-recorded" or "corrected")
+    -- The lens As recorded (the camera's own in air, gyroflow/bundle.lua filter_lens): recorded_air, or with the
+    -- stabilization off only_air where the lens may be under water (else nothing done to the lens)
+    local air = lens == "corrected" and v.projection == "recorded"
     if v.view == "off" then
-        s.lens = lens == "corrected" and "only" or "off"
+        if air then s.lens = v.underwater ~= "no" and "only_air" or "off"
+        else s.lens = lens == "corrected" and "only" or "off" end
     else
         if v.view == "wide" then s.wide = true end
-        s.lens = lens == "as-recorded" and "recorded" or "stabilized"
+        s.lens = lens == "as-recorded" and "recorded" or (air and "recorded_air" or "stabilized")
     end
     if v.level then s.level = v.level end
     -- The edge fill: the view's (a recipe's opts), else as it's set here

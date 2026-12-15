@@ -173,8 +173,10 @@ function deriveTransform(it, view) {
   const aspect = view.aspect && view.aspect !== "original" ? view.aspect : null;
   const portrait = view.orientation === "portrait";
   it.frame = aspect || portrait ? (aspect || "Own ratio") + (portrait ? ", portrait" : "") : "As recorded";
-  const p = view.projection || "linear";
-  it.proj = p === "linear" ? "Linear" : p.charAt(0).toUpperCase() + p.slice(1);
+  // The lens (the player's Lens list): as the camera recorded it (the default, or the lens left as recorded), Linear, a
+  // fisheye by its name; a view from before the key, linear
+  const p = view.lens === "as-recorded" ? "recorded" : view.projection || "linear";
+  it.proj = p === "linear" ? "Linear" : p === "recorded" ? "As recorded" : p.charAt(0).toUpperCase() + p.slice(1);
 }
 function tfText(it) {
   const p = [];
@@ -184,7 +186,7 @@ function tfText(it) {
   else if (it.stab) p.push(it.stab === "Stabilized" ? "stabilized" : it.stab === "Wider" ? "wider" : "not stabilized");
   if (it.horizon && it.stab !== "Off") p.push(it.horizon === "Level" ? "level" : "horizon free");
   if (it.frame && it.frame !== "As recorded") p.push(it.frame);
-  if (it.proj && it.proj !== "Linear") p.push(it.proj.toLowerCase());
+  if (it.proj && it.proj !== "Linear" && it.proj !== "As recorded") p.push(it.proj.toLowerCase());
   if (it.turned) p.push("turned");
   if (it.is360) p.push("360°");
   return p.join(", ");
@@ -344,7 +346,7 @@ function buildFacets() {
         L("stab:off", "Off", (it) => it.stab === "Off"), L("stab:def", TF_DEFAULT, (it) => !it.stab)] },
       { id: "hor", title: "Horizon", opts: [L("hor:l", "Level", (it) => it.horizon === "Level"), L("hor:f", "Free", (it) => it.horizon === "Free")] },
       { id: "frm", title: "Frame", opts: [L("frm:own", "As recorded", (it) => it.frame === "As recorded")].concat(frames.length ? [P("frm:ch", "Changed", frames.map((f) => L("frm:" + f, f, (it) => it.frame === f)))] : []) },
-      { id: "prj", title: "Projection", opts: [L("prj:lin", "Linear", (it) => it.proj === "Linear")].concat(projs.map((p) => L("prj:" + p, p, (it) => it.proj === p))) },
+      { id: "prj", title: "Lens", opts: [L("prj:lin", "Linear", (it) => it.proj === "Linear")].concat(projs.map((p) => L("prj:" + p, p, (it) => it.proj === p))) },
     ] });
   }
   if (S.view === "footage" || S.view === "sources") {

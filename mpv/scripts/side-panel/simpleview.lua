@@ -589,7 +589,7 @@ function M.new(env)
             end
             local kind = "Straightened"
             if env.lens_rows and raw.g.available == true then
-                local rows, chosen = env.lens_rows(raw.g)
+                local rows, chosen = env.lens_rows(raw.g, under_water(f, raw))
                 for _, r in ipairs(rows) do if r.kind == chosen then kind = r.label end end
             end
             if raw.g.chromatic_available ~= false and model.flat(f) then
@@ -662,10 +662,11 @@ function M.new(env)
             -- (Look ahead again, as a double click does: with the mouse's part in Advanced 360°)
             y = u:caption(x, w, y, note)
         elseif a == "lens" then
-            -- The projection the lens is corrected into (Linear, the fisheyes; over a Gyroflow project its own first)
+            -- The lens: as the camera recorded it, or corrected into Linear or a fisheye (over a Gyroflow project its own
+            -- first; under water, last, as recorded with the water's distortion)
             if env.lens_rows and raw.g.available == true then
-                local rows, chosen = env.lens_rows(raw.g)
-                y = u:select_row(x, w, y + 2 * s, "simple:projection", "Projection", rows, chosen ~= "as-recorded" and chosen or nil,
+                local rows, chosen = env.lens_rows(raw.g, under_water(f, raw))
+                y = u:select_row(x, w, y + 2 * s, "simple:projection", "Lens", rows, chosen,
                                  { disabled = off, field = math.floor(w * 0.56) })
             end
             local wet = model.flat(f)

@@ -31,6 +31,10 @@ folder next to it. A log video with nothing to stabilize it with is color-conver
   --lens-only      the lens corrected (and --projection), nothing smoothed: the stabilization off with the lens
                    kept, or a clip with a lens profile and no motion data
   --lens-recorded  stabilized with the lens left as recorded (no lens correction, no projection)
+  --lens-recorded-air  stabilized, through the camera's own lens in air (the player's Lens: As recorded); under
+                   water the lens corrected for now
+  --lens-only-air  the same with nothing smoothed: the picture as recorded above water, the lens alone corrected
+                   under water for now
   --motion <auto|camera|picture>  what stabilizes a clip with both its own motion data and motion measured from
                    the picture beside it (.afp-motion): the camera's, the picture's, or as the player picks (auto)
   --lens-plain     the picture as recorded, nothing smoothed, for the temporal denoise after it: the stabilization
@@ -338,6 +342,8 @@ pub(crate) fn parse_args(mut args: impl Iterator<Item = String>) -> (Options, Ve
             "--lens-only" => opts.lens = vs_gyroflow::LensMode::Only,
             "--lens-recorded" => opts.lens = vs_gyroflow::LensMode::Recorded,
             "--lens-plain" => opts.lens = vs_gyroflow::LensMode::Plain,
+            "--lens-recorded-air" => opts.lens = vs_gyroflow::LensMode::RecordedAir,
+            "--lens-only-air" => opts.lens = vs_gyroflow::LensMode::OnlyAir,
             "--motion" => opts.motion = vs_gyroflow::MotionPref::parse(&value("--motion")).unwrap_or_else(|| fail("--motion takes auto, camera or picture")),
             "--horizon-lock" => opts.horizon_lock = Some(value("--horizon-lock").parse::<f64>().ok().filter(|v| (0.0..=100.0).contains(v))
                 .unwrap_or_else(|| fail("--horizon-lock takes 0-100"))),
