@@ -288,6 +288,7 @@ pub(crate) async fn add_job(shared: State<'_, Shared>, kind: String, options: Op
         "photos" => format!("Photos of all marks ({})", match photo.as_str() { "live" => "Live Photos", "motion" => "Motion Photos", _ => "stills" }),
         "optical" => "Stabilize optically".to_string(),
         "lens-find" => "Find lens".to_string(),
+        "lens-estimate" if options.get("linear").and_then(Value::as_bool).unwrap_or(false) => "Estimate lens as linear".to_string(),
         "lens-estimate" => "Estimate lens".to_string(),
         "render" => format!("Render ({})", options.get("profiles").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")).unwrap_or_else(|| "HDR".into())),
         _ => format!("Export all moments ({})", if sdr { "SDR" } else { "HDR" }),
@@ -330,6 +331,8 @@ pub(crate) async fn add_job(shared: State<'_, Shared>, kind: String, options: Op
         if kind.starts_with("lens-") { request["action"] = json!(kind.trim_start_matches("lens-").to_string() + "-lens"); }
         // Find stopped at the first lens that fits (the lens dialog's Quick, on by default)
         if kind == "lens-find" { request["quick"] = json!(options.get("quick").and_then(Value::as_bool).unwrap_or(true)); }
+        // Estimate as linear: the picture already straight (a phone), only its focal length and readout fitted
+        if kind == "lens-estimate" { request["linear"] = json!(options.get("linear").and_then(Value::as_bool).unwrap_or(false)); }
     }
     if kind == "render" {
         let profiles: Vec<String> = options.get("profiles").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str)

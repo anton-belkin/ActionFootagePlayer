@@ -467,6 +467,10 @@ mode's. One click selects a lens; in the player Up/Down move, Enter uses it for 
   has no readout, it measures one on the clip. About 15 s a clip.
 - **Estimate lens** makes a lens and its readout from one clip, then checks it on the other parts of the clip. Under a
   minute.
+- **Estimate as linear** is for a picture the camera has already made straight: a phone, or a camera with distortion
+  correction or its own stabilization on. Only the focal length and the readout are fitted (no distortion, the centre
+  in the middle), and the lens is a "Focal length only" profile named by its 35 mm equivalent. A fisheye estimated so
+  fits poorly, and says so. `--estimate-lens --linear <clip>` on the command line.
 - What fits is listed, in Source → Lens and in the task's entry under Tasks, with **Use for this mode and measure
   again**: it becomes the lens of every clip of that mode, and the selected clips of that mode measured from the
   picture (or with no motion data) are measured again with it. A lens that

@@ -10,7 +10,8 @@
 --
 -- Also the lens chosen in the side panel for the clip's whole mode (script messages assign-lens <id>, forget-lens), and
 -- the panel's Lens profile picker (side-panel/simplepick.lua), the Library's in the player: lens-dialog (the mode's lenses,
--- gyroflow-optical --lenses, in user-data/gyroflow/lenses), lens-find / lens-estimate (run on the clip playing, how far
+-- gyroflow-optical --lenses, in user-data/gyroflow/lenses), lens-find / lens-estimate / lens-estimate-linear (Estimate as
+-- linear: the picture already straight, only its focal length fitted; run on the clip playing, how far
 -- in user-data/gyroflow/lens_job, the list read again as lenses are tried), lens-quick (Find stopped at the first lens
 -- that fits: gyroflow.conf lens_quick, on by default), lens-use keep <n> | assign <id> | promote (the lens kept for the
 -- mode, then the clip measured again where its motion is measured from the picture or it has none), lens-try keep <n> |
@@ -157,7 +158,7 @@ function M.setup(env)
         publish("lens_quick", o.lens_quick)
         platform.save_options("gyroflow", { { "lens_quick", o.lens_quick and "yes" or "no" } })
     end)
-    local function lens_run(action)
+    local function lens_run(action, linear)
         if lens_job then return end
         local path = env.path()
         if not path or path:find("://", 1, true) then return end
@@ -166,7 +167,7 @@ function M.setup(env)
         local request, status = utils.join_path(dir, tag .. ".json"), utils.join_path(dir, tag .. "-status.json")
         local f = io.open(request, "w")
         if not f then return env.notify({ id = "gyroflow:lens", kind = "error", title = "The lens couldn't be found", detail = "can't write " .. request }) end
-        f:write(utils.format_json({ action = action, clips = { path }, quick = o.lens_quick ~= false, status = status }))
+        f:write(utils.format_json({ action = action, clips = { path }, quick = o.lens_quick ~= false, linear = linear == true, status = status }))
         f:close()
         local kind = action == "estimate-lens" and "estimate" or "find"
         lens_job = { kind = kind, state = "running", fraction = 0 }
@@ -200,6 +201,7 @@ function M.setup(env)
     end
     mp.register_script_message("lens-find", function() lens_run("find-lens") end)
     mp.register_script_message("lens-estimate", function() lens_run("estimate-lens") end)
+    mp.register_script_message("lens-estimate-linear", function() lens_run("estimate-lens", true) end)
     -- The clip played again with its lens as it is now: measured again with it first where its motion is the
     -- picture's or it has none (a clip with gyro waiting for a lens plays from its gyro now)
     local function after_lens(path, measure)
