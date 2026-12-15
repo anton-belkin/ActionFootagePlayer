@@ -33,7 +33,8 @@ this clip, what it needs for that, and ask only the one question cameras don't a
    - Lens: *Find the lens automatically* → *Estimate the lens from the picture* · *Pick from the list…*. A lens that
      changes as it goes (HyperSmooth AutoBoost, RockSteady+): "not supported yet" and what to set next dive.
    - Motion: *Estimate the motion from the picture* (no gyro: HERO4, RockSteady, unknown cameras) or *Measure
-     HyperSmooth's turn* (HERO7, #346). Both wait for the lens.
+     HyperSmooth's turn* (HERO7, #346). Both wait for the lens. A clip with both its gyro and motion measured from
+     the picture: a switch, *Camera's gyro · From the picture* (see "The motion it's stabilized with" below).
 4. **Four rows with a light**, one open at a time: **Colour, Lens correction, Stabilization, Denoise.** A chevron
    after each name says it opens.
 5. **Quality:** Fastest · Fast · Balanced · Best (no Auto); "Step down?" when frames drop.
@@ -41,6 +42,7 @@ this clip, what it needs for that, and ask only the one question cameras don't a
 7. **Show expert settings** (a switch): on, the rail of all the parts (Source, Transform, Output…) is beside the panel,
    the Simple part one of them, its icon **AUTO**; off, Simple alone, without the rail, always open. As last left, for
    the app (`~~state/afp-expert`); off at first. Script message `side_panel expert on|off|toggle`.
+   *(Removed 2026-12-14 with the whole expert view: see "The expert view removed" at the end.)*
 
 ## The lights
 
@@ -95,6 +97,20 @@ the camera didn't steady, since its own noise reduction then copes less; the low
 water shows the grain at almost any ISO). Once crossed, it is remembered for the clip.
 No ISO in the file: not needed. A clip the camera steadied may denoise without motion data. Thresholds are still to
 be measured per camera. Inside: the ISO line ("ISO reached 1600 at 0:09: over 800…") and *Stronger*.
+
+**Without the stabilization** (Anton 2026-12-14: "sometimes the camera is mechanically still; off by default, but not
+forbidden; the warning that it may not work can stay"). With the Stabilization off, or nothing to stabilize with (no
+motion data; a lens profile or none), the Denoise is off as the clip opens, whatever the ISO says, unless it's saved on
+for the clip. Switched on, it runs on the picture as recorded: the warp's `plain` mode, nothing turned or smoothed,
+the denoise after it matching each frame to its neighbours by its own search on the picture (as it does around the
+gyro's prediction when stabilized), so a camera that stayed still, or only trembled, is cleaned; one that moved isn't,
+and moving things keep their own pixels as always. Its light is yellow: "On · camera must stay still". A clip with no
+lens profile goes through a neutral lens (`load_manager_as`: no distortion, centre in the middle; with the lens left as
+recorded each pixel is read where it is, `tests/plain_lens.rs`). Exports take the same (`lens` `plain` in the settings,
+`--lens-plain`). Not for a clip the camera steadied, a drone's or Labs DIVE: their picture is steady, the denoise on by
+the ISO and green as before. 360° clips as before.
+
+![Denoise without the stabilization, before and after: a dive clip with the Stabilization off, a phone's clip](../img/simple-panel/redesign16-denoise-without-stab-before-after.jpg)
 
 ## Hints over the video
 
@@ -375,8 +391,8 @@ Only what the player already does, put in new places, with the prototype's Engli
      clips (`dji_telemetry remember`), and the clip's subtitles (moved here from colour).
    - Custom quality: its own rows; "Allow chromatic aberration removal" with what it does now; the Quality row's
      button reads **Custom…** (it opens a view).
-   - Motion data has the Cancel · Apply bar too; Apply waits: the gyroflow plugin can't switch a clip between its
-     gyro and the motion measured from the picture (the clip with gyro plays with it).
+   - Motion data has the Cancel · Apply bar too; a clip with both kinds of motion picks one there at once (kept for
+     the clip: see "The motion it's stabilized with").
    - Out of the panel (the features stay): Auto save, Sideways jerks (Ctrl+j). A moment's "Settings of its own"
      moved to This clip, under the moment that plays.
    - 360° clips: in part 6.
@@ -570,5 +586,81 @@ Only what the player already does, put in new places, with the prototype's Engli
 
   ![Save photo while framing, before and after](../img/simple-panel/redesign15-framing-denoise-before-after.jpg)
 
-Not in the player, left out until Anton decides (2026-12-11): the clip's comment; choosing the gyro or the picture
-for a clip that has both. 360° clips keep the 360 view part as before.
+- **Part 13: the motion it's stabilized with** (Anton 2026-12-14: "a choice of the data used for stabilization:
+  motion from the picture or the camera's data; where there is a choice, the switch in the Advanced stabilization
+  sub-panel too"). A clip with both its own motion data (gyro, a HERO12+'s HyperSmooth turn) and motion measured from
+  the picture beside it (`<stem>.afp-motion`) is stabilized with the camera's unless its source chose the picture:
+  the source's input `motion` (`camera` / `picture`, in `<clip>.afp.json`'s `source`, for all its moments), kept at
+  once as the water answer is (`input-keep`). One switch, *Camera's gyro · From the picture*, in three places that
+  send the same message (`script-message-to gyroflow motion-source …`): Input data's Motion line, Advanced
+  stabilization (with the Motion data heading; a clip with one kind says which there, as a line), and the Motion data
+  picker (its rows pickable then). The clip is played again with the
+  one picked; measured motion has no horizon in it, so the horizon lock is greyed out as for a clip with only that.
+  The denoise aligns its frames by the warp's motion, so it follows. Exports take it: the settings' `motion`
+  (`--motion`), from the playing clip's settings or a saved view's (`settings.lua of_view`), the Library's recipes
+  from the source's keys. Measuring the motion of a clip that has gyro (Ctrl+m, the picker's button) is no longer
+  refused: once measured it plays with it, the gyro kept to go back to. The probe says both (`measured_aside` with
+  `measured`). A clip the camera steadied without its turn in the file (HERO7–11) has nothing to choose: its gyro
+  alone doesn't stabilize it, the measured turn does.
+
+  ![The motion data choice, before and after: Input data, then Advanced stabilization (the gyro, the picture)](../img/simple-panel/redesign17-motion-choice-before-after.jpg)
+
+Not in the player, left out until Anton decides (2026-12-11): the clip's comment.
+
+## The expert view removed (2026-12-14)
+
+Anton: "remove all the expert panels: everything has moved to Home and its views". The switch *Show expert settings*,
+the rail and its parts (Source, Transform, Output, Performance & Quality, Telemetry, Underwater colour, Player,
+360° view, Support) are gone, with the lens dialog (`lensdialog.lua`) and the `side_panel expert` message. Simple is
+the panel. Three parts stay, reached from it with ‹ Home and Done: the **Playlist** (F8), the **Dolby Vision trims**
+(Advanced colour) and the **Project** view (This clip › Start a project…, and the workspace's `tab project` when
+something needs a project). Twelve groups of controls had no home in Simple; Anton took the suggested place for each
+("Yes, all 12"). Where every control is now:
+
+| Expert part | Control | Where it is now |
+|---|---|---|
+| Source | Show in Finder, Copy path | This clip › In the folder: **Show in Finder**, **Copy path** *(new)* |
+| Source | Open the whole clip at … (a moment plays) | This clip, at the top: **Open the whole clip at …** *(new)* |
+| Source | Save to the source / Revert | Home › Save / Revert (the input is kept as it's picked) |
+| Source | Log curve | Input data › Colour profile › Change |
+| Source | Recorded turned 0/90/180/270 | Input data › Orientation › Change; the file's own turn said under it *(new)* |
+| Source | Lens for the mode: Find, Estimate, Quick, list, try, use | Input data › Lens › Change (Lens profile picker) |
+| Source | Lens: keep a try for this clip only; make one tried on this clip the mode's; forget the mode's / the clip's | Lens profile picker: **Keep it for this clip only**, the clip's lens pickable (Apply makes it the mode's), **Forget the lens …** *(new)* |
+| Source | Under water Auto/Yes/No | Under water? card; Input data › Under water › Change |
+| Source | Measure the motion again, Edit in Gyroflow… | Motion data picker; Advanced stabilization |
+| Source | Marks, previous/next clip, Autoplay next, Loop the clip | This clip; the bar |
+| Source | Info: Dolby Vision profile, "No ready lens (type, mode N)", where the lens comes from | Input data captions *(new)* |
+| Project (copy in the rail) | Project folder in Finder; Show all clips; previews being made + Stop | This clip › Project *(new)* |
+| Project | New moments stabilized on their own | This clip › Project *(new)* |
+| Project | Moment: Stabilized on its own; Open the whole clip at t (moment, photo) | This clip, at the top *(new)* |
+| Project | Open in Action Footage Library, Show all moments, moments ⋯ | This clip |
+| Project | Accept/Reject, stars, tags, Tag… | Home strip; This clip |
+| Project | Recent tags, one click | This clip › Tags: the recent ones as chips *(new)* |
+| Output | Display look, look notes | Advanced colour › Look, with what the look is under it *(note new)* |
+| Output | Dolby Vision trims… | Advanced colour › Dolby Vision trims (the part is kept) |
+| Output | Subtitles | Advanced telemetry |
+| Output | Marks, Clear, export settings, Export + kind, Cancel, last export | Export… (+ Custom) |
+| Output | Save a photo of this frame | Save photo… |
+| Output | Make these the defaults (look on this screen) | Advanced colour › **Set as default for log and HDR clips** (HDR clips too now) |
+| Transform | Save / Revert / Use as default; Auto save | Home › Save / Revert / Set as default for new clips; where they're kept said under them *(new)* |
+| Transform | Stabilization, Level, Horizon, Motion (#408) | Stabilization block; Advanced stabilization; Input data › Motion |
+| Transform | Measure motion; Stabilize in / Make a Gyroflow project | Motion picker; Advanced stabilization |
+| Transform | Lens, projection, aspect, orientation, colour aberration | Lens & frame; Advanced lens & frame |
+| Transform | Temporal denoise, Stronger | Denoise block |
+| Transform | Gyroflow project's values | Advanced stabilization, with its Projection *(new line)* |
+| Performance & Quality | Size, Temporal denoise, Edges, Skip CA, Ask when slow | Quality › Custom… |
+| Performance & Quality | Make these the defaults | Custom quality › **Set edge fill as default** *(new)*; the rest by Home's Set as default |
+| Telemetry | Show, Corner, Units, Make default | Telemetry block; Advanced telemetry |
+| Telemetry | Field switches | Advanced telemetry: each line the clip has, Depth, Height and Altitude apart *(new)* |
+| Underwater colour | On, Brighter, Strength | Colour; Advanced colour |
+| Underwater colour | This frame's analysis | Advanced colour › Analysis of this frame, with Water purple, Red, Blue, applied *(new)* |
+| Player | Speed, Loop, Fullscreen | the bar |
+| Player | Always on top; sound track (clips with more than one) | This clip › **Always on top**, **Sound** *(new)* |
+| Support | Version, Keys…, Note for the agent…, Report this camera…, Set up again…, Website, GitHub, Something's wrong here (trace on) | Home › **Help & about ›** *(new view)* |
+| 360° view | Look around, Follows | 360° view block |
+| 360° view | Projection, FOV, Horizon, Look ahead again, recording, takes | Advanced 360° settings |
+| 360° view | Export flat / 360 | Export… › Picture |
+| Kept as they were | Playlist (F8), Dolby Vision trims, Project view (Start a project…) | reached from Simple, with ‹ Home / Done |
+| Gone | Show expert settings switch, the rail, `side_panel expert`, `tab=`/`open=` options, the lens dialog (lensdialog.lua) | — |
+
+![Before and after: the expert rail and its Source part; Home, This clip, Help & about](../img/simple-panel/redesign18-no-expert-before-after.jpg)

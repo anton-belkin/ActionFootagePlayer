@@ -238,51 +238,43 @@ always did. It's the footage-menu plugin, which shows only the plugins that are 
 ### The panel
 
 The settings are in a panel at the right of the window, beside the video (the video moves over for it, nothing is
-covered), as in a photo editor: a rail of icons at the edge, one for each part, and the panel of the one chosen, with
-switches and buttons, scrolled with the wheel:
+covered), as in a photo editor, scrolled with the wheel. It opens on **Home**
+([docs/design/simple-panel.md](docs/design/simple-panel.md)): the clip's rating, Pick or Reject and its tags; the
+question *Under water?* until it's answered; **Input data** (the lens, the motion, the orientation, the telemetry
+and the colour profile, each with **Change**); the master switch over five blocks, **Colour**, **Stabilization**,
+**Lens & frame**, **Denoise** and **Telemetry**, each with its light, its switch and, open, its main settings and an
+*Advanced … settings ›* view with the rest; **Save**, **Revert** and **Set as default for new clips**; **Quality**
+(Fastest, Balanced, Best, or **Custom…**: the playback size, the temporal denoise, the edge fill, the color
+aberration correction on this screen, asking when the GPU can't keep up); **Save photo…** and **Export…**; **Show
+panel on startup**; and **Help & about**: the version, Keys…, Note for the agent…, Report this camera…, Set up
+again…, the website and GitHub. A view opened over Home has "‹ Home" at the top and **Done** at its end:
 
-- **Project**, where it opens: the trip's [moments](#moments), marks and [albums](#albums-clips-as-light-links),
-  with their keys beside them. At the top, the project: with none yet, what one is and **Initialize the project here**
-  in a folder you choose from the clip's folder up to the top of the disk (a project covers every folder in it);
-  then its counts, **Open in Action Footage Library** (where the trip's [batches](#action-footage-library) are made:
-  moments and photos of all marks, exports of all moments; its albums are kept there), **Show all clips** and **Show all moments**
-  in Finder. Below, this clip: its marks (the one where it plays highlighted, **Add** or **Remove the mark here**),
-  its moments (a click plays one; `⋯`: play, rename, remove, show in Finder) and **Mark this clip as not
-  interesting**. At the bottom, the part marked now, with **Save as moment** (or **Update**, on a moment whose ends
-  were moved).
-- **Source**: what the clip is, Finder and its path, and how to read it right ([its input](#source-and-transform)):
-  its color as recorded (log and its curve, HDR in HLG or PQ with or without Dolby Vision, or SDR), the log curve,
-  the turn it was recorded with, the lens (the camera, its lens profile and where it comes from, whether there's
-  motion data, and whether it was under water with a flat port). **Save to the source** and **Revert to saved**, its
-  own: a change is for viewing until saved. Its marks.
-- **Transform**: how it's shown ([its transform](#source-and-transform)): where that's defined, **Save**, **Revert
-  to saved**, **Use as default**, **Auto save**, a moment's or clip preview's **Settings of its own**; the
-  stabilization (on, wider, off), the level, the horizon (level or free), the **Lens** (corrected, with its
-  projection, linear or a fisheye; or as recorded), the **Frame** (its ratio, drawn, and as is, landscape or
-  portrait), the water's color aberration and the temporal denoise (on, and **Stronger** for a very noisy clip). The dot in a
-  corner marks what's saved, beside what's chosen. With a Gyroflow project, what the project has is shown as its
-  values, with **Edit in Gyroflow…**.
-- **Output**: **Display**, the video output on this screen (HDR, HLG; HDR, HLG+DV; SDR, HLG+DV; mpv's tone mapping;
-  NBCU's and the maker's SDR); and **Export**, a file of what plays (the part marked, in SDR, the last export).
-- Source and Output have **In the folder** at the bottom: the previous and next clip, **Autoplay next**, **Loop the
-  clip**.
-- **Playlist**: the videos in the clip's folder, the one playing marked (▶); a click plays one. `F8` opens it.
-- **Performance & Quality**: the size it's stabilized at, the temporal
-  denoise (Full, Light, Off), what fills the edges, skipping the color aberration correction on
-  this screen, whether it asks when the GPU can't keep up. They make playback lighter on this computer; what's
-  saved, exports and photos stay as they are, but for the temporal denoise: exports have it as it plays here (Full,
-  Light, or none with Off).
-- **Telemetry**: whether it shows, the corner, the units, the fields.
-- **Dolby Vision** (Mac, the app): the trims, as sliders; back to the author's, or neutral ones.
-- **360° view**, for a 360° clip: looking around on or off, the projection, the field of view, the horizon, **Look
-  ahead again**, and what the view follows (it needs the camera's motion in the frames, which a stitched clip doesn't
-  have: for raw clips, later).
-- **Support**, at the bottom: the version, Keys…, Note for the agent…, Report this camera…, Set up again…, and links
-  to the website and GitHub.
+- **This clip** (the clip's line at the top): its rating and tags (a recent one a click away), its marks and
+  [moments](#moments) (a click plays one; `⋯`: play, rename, remove, show in Finder), the part marked now with
+  **Save as moment**; a moment's or photo's clip a button away, a moment **Stabilized on its own** or with its clip;
+  **Show in Finder** and **Copy path**, the previous and next clip, **Autoplay next**, **Loop the clip**, **Always
+  on top**, the sound track of a clip with several; its project: **Open in Action Footage Library** (where the trip's
+  [batches](#action-footage-library) are made), its folder, all clips and all moments in Finder, the clip previews
+  being made and **Stop**, **New moments stabilized on their own**; with no project, **Start a project…**, where one
+  is initialized in a folder you choose from the clip's folder up to the top of the disk.
+- **Advanced colour**: the look on this screen (HDR, HLG; HDR, HLG+DV; SDR, HLG+DV; mpv's tone mapping; NBCU's and
+  the maker's SDR) and what it is, the **Dolby Vision trims** (Mac, the app), the default for log and HDR clips; a
+  plain clip's underwater colour, its strength and what it measured in this frame.
+- **Advanced stabilization**: the motion data (the camera's gyro or measured from the picture, when a clip has
+  both), a Gyroflow project's values, **Edit in Gyroflow…**.
+- **Advanced lens & frame**: the frame's ratio and orientation; the lens profile.
+- **Advanced telemetry**: every line the clip has, the corner, the units, the default for new clips, the camera's
+  subtitles.
+- **Advanced 360° settings**, for a 360° clip: the projection, the field of view, the horizon, **Look ahead
+  again**, what the view follows, and the head's recording into a flat video.
+- The pickers from Input data: **Under water?**, **Lens profile** (Find, Estimate, the camera mode's profiles; one
+  tried kept for this clip only, or forgotten), **Motion data**, **Recorded orientation**, **Colour profile**.
+- **Playlist** (`F8`, the bar's button): the videos in the clip's folder, the one playing marked (▶); a click plays
+  one.
 
-The keys are beside what they do. Look, Stabilization, Quality and Telemetry have **Make these the defaults** at the
-bottom, as the menu's Remember as default. `Tab` hides the panel and its rail, and shows them again; clicking the
-chosen icon, or the arrow at the top of the panel, leaves only the rail.
+The keys are beside what they do. `Tab` hides the panel and shows it again. (Until 2026-12-14 a rail of expert
+parts sat beside it, Source, Transform, Output, Performance & Quality, Telemetry, Underwater colour, 360° view,
+Support; everything in them is in Home's views now.)
 
 **The navigation bar** at the bottom of the video (in place of mpv's own controls, [docs/design/navigation-bar.md](docs/design/navigation-bar.md)):
 the track, with the camera's highlights (amber) and your marks (white) over it, the part marked with `l` behind it and
@@ -292,7 +284,7 @@ go exact. The wheel or a sideways swipe over the bar steps frame by frame. Its b
 clip; a frame back, the time (a click: the time left), a frame on; previous mark, mark here (`M`), next mark; the
 part (`l`); the speed, looping the clip, the sound, fullscreen. With the panel closed it's over the video and shows
 as the mouse moves; with the panel open it's below the video, always there. It's the side-panel plugin (`side_panel.conf`:
-`shown=`, `open=`, `tab=`); its Clip and Support buttons run footage-menu's commands.
+`shown=`); This clip's and Help & about's buttons run footage-menu's commands.
 
 ### Keys
 
@@ -308,7 +300,7 @@ as the mouse moves; with the panel open it's below the video, always there. It's
 | `Ctrl+h` | Straight to HDR, as `Ctrl+s` would choose it | `dlogm/hdr` |
 | `L` | Log handling off for this clip: the file as it is, flat as the camera recorded it (an HDR clip: in HDR) | `dlogm/off` |
 | `Ctrl+l` | The source's log curve, by hand: D-Log M, D-Log, GP-Log, GP-Log2, I-Log (10-bit) in turn. For clips whose metadata doesn't say. The source's input: Source → Save to the source keeps it, for all its moments and clips | `dlogm/curve` |
-| `Ctrl+p` | Temporal denoise on/off (none with Performance & Quality's Temporal denoise off): each frame, while it plays and paused, from it and the 5 frames on each side of it (3 with Light), each moved onto it by the motion between them, so its noise and the particles in the water mostly go and the detail stays (the stabilization must be on; the picture shows 5 frames later, the sound follows). It's the clip's: kept with its transform (the panel's Save), so a clip it harms (the water's surface) keeps it off; clips with nothing saved play with the session's. Exports have it too (not fully tested yet: measured headless, not tried in the app or on Windows/Linux) (`Shift+E`, moments, the Library's batches, a Live Photo's video): each frame cleaned from the frames on both sides of it by the player's own shader (Full or Light as Performance & Quality has it, and Stronger), which gyroflow-export runs offline | `gyroflow/still` |
+| `Ctrl+p` | Temporal denoise on/off (none with Custom quality's Temporal denoise off): each frame, while it plays and paused, from it and the 5 frames on each side of it (3 with Light), each moved onto it by the motion between them, so its noise and the particles in the water mostly go and the detail stays (the stabilization must be on; the picture shows 5 frames later, the sound follows). It's the clip's: kept with its transform (the panel's Save), so a clip it harms (the water's surface) keeps it off; clips with nothing saved play with the session's. Exports have it too (not fully tested yet: measured headless, not tried in the app or on Windows/Linux) (`Shift+E`, moments, the Library's batches, a Live Photo's video): each frame cleaned from the frames on both sides of it by the player's own shader (Full or Light as Performance & Quality has it, and Stronger), which gyroflow-export runs offline | `gyroflow/still` |
 | `c` | Save frame (the side panel's camera): a frame over the video for a photo of this frame — the whole video's crop is Gyroflow's (`Ctrl+e`) (16:9, 4:3, 1:1, 4:5, 3:4, 9:16 or the video's own; `a` changes it), what's around it dimmed, and the picture moved under it. A drag, or two fingers on a trackpad, pans; the mouse wheel or a pinch zooms; `Alt`+drag or a two-finger rotation levels the horizon; a double click puts it back. Where the clip is stabilized, panning turns the stabilized camera (Gyroflow re-renders the frame looking that way) and zoom is its field of view; elsewhere it moves and scales the picture. `Enter` saves it as a photo; `c` or `Esc` leaves | `gyroflow/crop` |
 | `Alt+s` | The frame on screen as a **photo link**, in a project: a small picture of the frame as it shows (at most 1280 px, Save frame's crop) with its link inside (the clip, the time, the crop and camera), `_Stills/Generated/<clip>_<time>s.afplink.jpg`, made at once with nothing rendered. The Library shows it in its albums and its Share renders the photo when it's shared (HEIC with a gain map). Outside a project, as `Alt+Shift+s` | `gyroflow/photo` |
 | `Alt+Shift+s` | The frame on screen as a full photo, rendered now, in the project's `_Stills/` folder (beside `_Exports/`; with no project, `stabilized/` next to the clip): stabilized as it plays, cleaned up from the frames around it (as `Ctrl+p` does), with Save frame's frame and camera. The SDR look is the image, with a gain map to the HDR one (HLG), so an HDR screen shows it brighter: a HEIC on macOS, an Ultra HDR JPEG elsewhere (Android, Chrome and Apple read its ISO gain map). With 3 s of the video around it, as a phone's (the Save frame panel's Still / Live Photo / Motion Photo), exported as `Shift+E` would, at most 1920 wide or high: a Live Photo for Apple's devices (macOS: a `.mov` next to the HEIC; Photos and the iPhone take the two as one) or a Motion Photo for Android's (`<name>.MP.jpg`, an Ultra HDR JPEG with the video inside it, as Android's cameras write it) | `gyroflow/photo-full` |
@@ -318,7 +310,7 @@ as the mouse moves; with the panel open it's below the video, always there. It's
 | `P` / `X` / `U` | Culling ([how](docs/design/tags-and-culling.md)): **Accept** / **Reject** the original or the moment playing (again: neither) / neither. A clip preview playing culls its original; an export isn't culled. Kept with it as the Library keeps it, and as Finder tags when the library has them on (Project settings → Tags, both ways). `X` used to remove the clip preview: that's the menu's *Remove this clip's preview* now | `workspace/accept`, `workspace/reject`, `workspace/unpick` |
 | `1`–`5`, `0` | That many stars on the original or moment playing (the same again: none); `0`: none. These keys were mpv's contrast, brightness, gamma and volume up | `workspace/rate-1` … `workspace/rate-0` |
 | `K` | A tag of your own on the original or moment playing: type it to put it on, or one it has to take it off (`-name` off, `+name` on, commas for several; Tab completes the tags used last). The Project tab has Accept / Reject, the stars, its tags and the recent ones a click away | `workspace/tags` |
-| (menu, the Project tab) | This clip out of its album: its link in `_Clips/` to the Trash (the clip stays) | `workspace/not-interesting` |
+| (menu, This clip) | This clip out of its album: its link in `_Clips/` to the Trash (the clip stays) | `workspace/not-interesting` |
 | `Ctrl+x` | Cut the A-B part out of a clip spoiled in part, without re-encoding, after asking: the original to the Trash, its marks and moments following ([how](docs/design/lossless-cut.md)) | `workspace/cut-out` |
 | `Ctrl+e` | Open the clip's project in Gyroflow (written next to the clip first when it has none); saving it there reloads the stabilization here. A clip without motion data opens in Gyroflow as it is, to stabilize it from the picture | `gyroflow/edit` |
 | `Ctrl+t` | Telemetry off/on; it sticks for the next clips | `dji_telemetry/toggle` |
@@ -359,7 +351,7 @@ commas: `--script-opts-append=dji_telemetry-fields=depth,pressure`). The menu's 
 | `gyroflow.conf`: `horizon_lock=project` | the default horizon: `yes`, level (Gyroflow's horizon lock at 100 %, in exports too); `no`: free; `project`: as the preset has it. A clip with a `.gyroflow` plays with the project's |
 | `gyroflow.conf`: `underwater=auto` | the lens of sources without a correction of their own: `yes` under water with a flat port, `no` above water (or a dome port), `auto` as the camera says (its *In water* / *Out of water*; for cameras that don't record it, as the preset says). A clip with a `.gyroflow` plays with the project's. See Stabilization |
 | `gyroflow.conf`: `chromatic=yes` | the water's color fringes taken out where the lens is under water (`Ctrl+a`), or `no`: as recorded |
-| `gyroflow.conf`: `chromatic_skip=no` | `yes`: the color aberration correction skipped on this screen, for smooth playback (Performance & Quality); the clips' transforms keep it, exports and photos have it |
+| `gyroflow.conf`: `chromatic_skip=no` | `yes`: the color aberration correction skipped on this screen, for smooth playback (Custom quality); the clips' transforms keep it, exports and photos have it |
 | `gyroflow.conf`: `aspect=original`, `orientation=as-is`, `projection=linear` | the default frame: `original` or a ratio landscape-wise (`16:9`, `4:3`, `5:4`, `1:1`), its orientation (`as-is`, `landscape`, `portrait`), and the projection (`linear`, `stereographic`, `equidistant`, `equisolid`, `orthographic`); **Use as default** writes them |
 | `gyroflow.conf`: `lens=corrected` | the default lens: `corrected` (Gyroflow's lens correction and the projection, with the stabilization off too: the lens alone) or `as-recorded`; **Use as default** writes it |
 | `gyroflow.conf`: `edges=sphere` | what fills the edges the stabilized frame doesn't cover: `sphere` (what was seen in that direction of the world; where nothing was yet, the colors around spread in), `smooth` (only the frame's own colors spread out from its edge), or `off` (the project's background color) |
@@ -632,7 +624,7 @@ to about 1-1.5 px the other way. Where the frame's own border shows (the wider v
 the edge fill or the background alike. Out of the water nothing moves. `Ctrl+a` leaves the fringes as recorded, and
 takes them out again; it switches nothing on above water (the lens stays as it is). Exports and photos have it too
 (not fully tested yet in video exports: measured headless only), as the clip plays (`Shift+E`, moments, the Library's batches, `Alt+s`): gyroflow-export runs the same shader on each
-stabilized frame (`vs-gyroflow/src/user_shader.rs`; `--chromatic yes|no`), whatever Performance & Quality skips on
+stabilized frame (`vs-gyroflow/src/user_shader.rs`; `--chromatic yes|no`), whatever Custom quality skips on
 this screen. It needs `vo=gpu-next` (mpv's default).
 
 **Edges.** When the project's zoom isn't enough to hide them (a fixed zoom, or zooming off), the stabilized frame
@@ -785,7 +777,7 @@ a small MP4 that Finder, Explorer and a phone show and play, in SDR whatever the
 
 Exports play back in HDR in the player too, as they are: a file tagged HDR (HLG or PQ: an export, a phone's or
 an action camera's HDR video) switches the screen to HDR the way a log clip does, with no LUT, and is never taken
-for log and graded a second time, whatever camera metadata or `_D` name it carries. Output → Display offers what its
+for log and graded a second time, whatever camera metadata or `_D` name it carries. Advanced colour offers what its
 format allows: HDR as recorded; with Dolby Vision as macOS shows it, in HDR or toned down to SDR (its own Dolby
 Vision when it has one, profile 8.4 on HLG or 8.1 on PQ; else the player's trims, as an RPU of profile 8.4 for HLG
 and 8.1 for PQ: HDR10 underneath); in SDR by mpv's tone mapping or NBCU's HLG or PQ → SDR conversion (NBCU's for
@@ -880,18 +872,17 @@ settle it: [Other cameras, and how to help](#other-cameras-and-how-to-help).
 
 ### Source and transform
 
-What the player keeps about a clip comes in two kinds, and the panel has a tab for each.
+What the player keeps about a clip comes in two kinds.
 
-**The source's input** (the Source tab): how to read the source right, set once. The log curve (as the camera says,
+**The source's input** (Home's Input data and the pickers it opens): how to read the source right, set once. The log curve (as the camera says,
 or one picked by hand), the turn it was recorded with (on top of what the file itself says), and the lens under
 water with a flat port (Auto: as the camera's telemetry says; Yes; No, above water or behind a dome port). It's kept
 only with the source, in its own file beside it (`<clip>.afp.json`, with its marks). A change, from wherever (the
-source, or one of its moments or clip previews, which all read it there), is for viewing until **Save to the source**
-on the Source tab writes it; **Revert to saved** goes back. The Transform tab's Save never touches it. The tab also
-shows what the source is: its color as recorded, the camera and the lens profile Gyroflow takes (from the file, its
+source, or one of its moments or clip previews, which all read it there), is kept with the source as it's made.
+Input data also shows what the source is: its color as recorded, the camera and the lens profile Gyroflow takes (from the file, its
 database, the Gyroflow project, or unknown) and whether it has motion data.
 
-**The transform** (the Transform tab): how it's shown, a matter of taste. The stabilization (on, wider, off), the
+**The transform** (Home's blocks and their Advanced views): how it's shown, a matter of taste. The stabilization (on, wider, off), the
 level, the horizon (level or free), the lens (corrected, or as recorded) and its projection, the color aberration
 under water, and the frame's ratio and orientation. It's kept only whole, every setting at once, never one alone:
 
@@ -918,7 +909,7 @@ under water, and the frame's ratio and orientation. It's kept only whole, every 
   clip with a project starts On. What was saved beside the clip before stays in its file, not played, and comes back
   if the project goes.
 - **Lens**: apart from the stabilization. **Corrected** (Gyroflow's lens correction, and the projection below) or **As
-  recorded**. It needs a lens profile (Source → Lens), not motion data: the stabilization off with the lens
+  recorded**. It needs a lens profile (Input data → Lens), not motion data: the stabilization off with the lens
   corrected shows the lens alone corrected, nothing smoothed, and so does a clip with a lens profile and no motion
   data (an underwater rig that's steady already). A clip whose camera recorded no lens (an Osmo Action 6 with its own
   stabilization on records neither) can't have it corrected yet: picking a lens by hand comes later. A transform
@@ -929,7 +920,7 @@ under water, and the frame's ratio and orientation. It's kept only whole, every 
   equidistant, equisolid and orthographic), for Wide footage above water. The player shows it as it'll be, and
   exports, moments, clip previews and photos are made in it. Where Gyroflow doesn't make the frame (no lens
   correction, no stabilization), mpv crops it; the projection needs the lens corrected.
-- **Not in either**: the video output (Output → Display: it depends on the screen) and Performance & Quality (this
+- **Not in either**: the video output (Advanced colour: it depends on the screen) and Quality (this
   computer's), which make playback lighter without changing what's saved or exported.
 
 ### Moments
@@ -962,11 +953,11 @@ or the date and time), and it's saved as a small file in a **_Moments** folder o
 - **Viewed as it was made**: a moment keeps the [transform](#source-and-transform) it was made with, whole (its own
   settings, which can be switched off to play as its source does); the input (curve, turn, lens) is always its
   source's. A clip with a Gyroflow project gives the moment a copy, `_Moments/Turtle.gyroflow`, trimmed to it, so the
-  clip's project changed later doesn't change the moment. **Stabilized on its own** (the Project tab, for the moment
-  playing; *New moments stabilized on their own* in the project's `⋯`): its smoothing and crop from its own motion,
+  clip's project changed later doesn't change the moment. **Stabilized on its own** (This clip, for the moment
+  playing; *New moments stabilized on their own* there too): its smoothing and crop from its own motion,
   not the clip's around it. `Ctrl+e` on a moment opens its own project in Gyroflow, made then from what it plays
   with if it has none; a trim changed there becomes the moment's ends. Changed while it plays, its transform is for
-  viewing only; **Save** (the Transform tab) writes it into the moment.
+  viewing only; **Save** (Home) writes it into the moment.
 - **Changing one**: play it (or open it in its whole clip), move its start or end with `l`, press `k`, and Enter
   updates it; a new name saves a new moment instead. Its Finder tags stay.
 - **All the marks at once** ([Action Footage Library](#action-footage-library)): **Moments of all marks** makes a
@@ -1007,8 +998,8 @@ The player plays; what's made for a whole trip is made in **Action Footage Libra
 (`ActionFootageLibrary.app` next to the player in Applications; `ActionFootageLibrary.exe` in the player's folder on
 Windows). It's a download of its own, from the same release: `ActionFootageLibrary-<version>-macos-arm64.dmg`, or
 `ActionFootageLibrary-<version>-windows-<arch>-setup.exe`, run after the player's installer. It opens a project: double-click the trip's `Project.afproject`, drop it on its window, choose it with
-**Open…**, or **Open in Action Footage Library** in the player (the side panel's Project tab, or right click →
-Project). Then, as buttons:
+**Open…**, or **Open in Action Footage Library** in the player (This clip, from the clip's line at the top of the
+panel, or right click → Project). Then, as buttons:
 
 - **Add to an album…** (Originals, Albums): [links](#albums-clips-as-light-links) to the selected clips, made at once by the Library itself;
 - **Make moments**: moments of all marks, with **Stabilized on their own**;

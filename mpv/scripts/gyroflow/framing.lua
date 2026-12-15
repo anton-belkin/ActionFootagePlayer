@@ -1,6 +1,8 @@
 -- framing: the output's frame, for the gyroflow plugin (main.lua wires it): its aspect, orientation, turn and
 -- projection, the size it renders at, mpv's own turn and crop where the warp doesn't make it, and the Frame's messages
 local mp = require 'mp'
+local utils = require 'mp.utils'
+local platform = require 'platform'
 
 local M = {}
 -- Set by install (main.lua's W): the state the parts share, and what this part takes from the others
@@ -115,24 +117,107 @@ shown_aspect = function()
     return concrete(S.frame.aspect, S.frame.orientation, tonumber(w), tonumber(h))
 end
 
+-- The window's shape for a picture of w x h as it leaves the shaders (mpv turning it no more): the source's own (no)
+-- when it's that within half a percent, else w:h. Written only when it changes: mpv applies it to the frames it decodes
+-- from then on, a moment after the shaders, which change with the next frame drawn
+local function set_shape(w, h)
+    local src = S.current_source
+    local sw, sh = src and src.width, src and src.height
+    local want = "no"
+    if w and h and w > 0 and h > 0 and sw and sh and sw > 0 and sh > 0 and math.abs(w / h - sw / sh) > 0.005 then
+        want = string.format("%d:%d", w, h)
+    end
+    local now = mp.get_property("file-local-options/video-aspect-override") or "no"
+    if now == want then return end
+    local nw, nh = tostring(now):match("^(%d+):(%d+)$")
+    local ratio = nw and tonumber(nw) / tonumber(nh) or (sw and sh and sh > 0 and sw / sh) or nil
+    local wr = (w and h and h > 0) and w / h or nil
+    if ratio and wr and math.abs(ratio - wr) <= 0.005 * wr then return end
+    mp.set_property("file-local-options/video-aspect-override", want)
+end
+
+-- The frame as recorded on the GPU path, without the warp: turned and cut as mpv would (its turn: the file's, as
+-- video-dec-params says, and the frame's; its crop in the decoded frame's coordinates), by a shader of its own in the
+-- warp's place. mpv turns nothing on the GPU path (video-rotate no, no crop), the warp or this does it: switching the
+-- warp on or off is one write of mpv's shader list, this one for the warp or back, drawn together with the next frame.
+-- A change of mpv's turn, crop or shape reaches only the frames decoded after it, the shaders the next frame drawn: the
+-- frames in between showed turned (Anton 2026-12-14: "the frame shows turned for a split second"). Its path (nil: the
+-- frame needs nothing) and the size it makes
+local function framing_shader()
+    local d = mp.get_property_native("video-dec-params")
+    if type(d) ~= "table" or not d.w or not d.h then return nil end
+    local turn = ((tonumber(d.rotate) or 0) + S.frame.rotation) % 360
+    local cx, cy, cw, ch = 0, 0, d.w, d.h
+    local fa = shown_aspect()
+    if fa ~= "original" then
+        local fw, fh = frame_size(d.w, d.h, { rotation = turn, aspect = fa })
+        if turn == 90 or turn == 270 then fw, fh = fh, fw end
+        fw, fh = math.min(fw, d.w), math.min(fh, d.h)
+        if fw < d.w - 1 or fh < d.h - 1 then cx, cy, cw, ch = math.floor((d.w - fw) / 4) * 2, math.floor((d.h - fh) / 4) * 2, fw, fh end
+    end
+    local ow, oh = cw, ch
+    if turn == 90 or turn == 270 then ow, oh = ch, cw end
+    if turn == 0 and cw == d.w and ch == d.h then return nil, ow, oh end
+    -- Where the output's (u, v) comes from in the cut, turned back (clockwise turns: 90 shows the stored top-left at
+    -- the top right)
+    local from = ({ [0] = "vec2(u.x, u.y)", [90] = "vec2(u.y, 1.0 - u.x)", [180] = "vec2(1.0 - u.x, 1.0 - u.y)", [270] = "vec2(1.0 - u.y, u.x)" })[turn]
+    local name = string.format("mpv-gyroflow-%d-frame-%d-%dx%d+%d+%d-of-%dx%d.glsl", utils.getpid(), turn, cw, ch, cx, cy, d.w, d.h)
+    local path = utils.join_path(platform.temp_dir(), name)
+    local text = table.concat({
+        "// The frame as recorded on the GPU path: turned and cut as mpv would, in the warp's place (gyroflow framing.lua)",
+        "",
+        "//!HOOK MAIN",
+        "//!BIND HOOKED",
+        string.format("//!WIDTH %d", ow),
+        string.format("//!HEIGHT %d", oh),
+        string.format("//!DESC gyroflow frame turned %d", turn),
+        "",
+        "vec4 hook() {",
+        "    vec2 u = HOOKED_pos;",
+        string.format("    vec2 p = (vec2(%d.0, %d.0) + %s * vec2(%d.0, %d.0)) / vec2(%d.0, %d.0);", cx, cy, from, cw, ch, d.w, d.h),
+        "    return HOOKED_tex(p);",
+        "}",
+        "" }, "\n")
+    local f = io.open(path, "w")
+    if not f then return nil, ow, oh end
+    f:write(text)
+    f:close()
+    return path, ow, oh
+end
+
+-- The frame shader in place of `old` (the warp going out, or the frame shader before), and the window's shape for it
+local function framing_in(old)
+    local path, ow, oh = framing_shader()
+    if path ~= old then W.gpu_set_shader(old, path) end
+    S.framing = path
+    if ow then set_shape(ow, oh) end
+end
+
 -- mpv's own turn and crop of the frame where the stabilization doesn't make it (off, or no motion data): the crop in
--- the decoded frame's own coordinates, before the turn
+-- the decoded frame's own coordinates, before the turn. On the GPU path, never: the warp or the frame shader does it
 mpv_frame = function()
     if not mp.get_property("path") then return end
     -- Stabilized, the warp's frame is upright already (the file's turn and the frame's): mpv turns it no more
     local rotation, crop = "no", ""
-    if not filtering() then
-        -- mpv's turn is added to the file's own (its display matrix), and the crop is in the decoded frame's coordinates
-        rotation = tostring(S.frame.rotation)
-        local d = mp.get_property_native("video-dec-params")
-        local fa = shown_aspect()
-        if fa ~= "original" and type(d) == "table" and d.w and d.h then
-            local total = ((tonumber(d.rotate) or 0) + S.frame.rotation) % 360
-            local fw, fh = frame_size(d.w, d.h, { rotation = total, aspect = fa })
-            if total == 90 or total == 270 then fw, fh = fh, fw end
-            fw, fh = math.min(fw, d.w), math.min(fh, d.h)
-            -- The whole frame (9:16 turned a quarter): nothing to crop
-            if fw < d.w - 1 or fh < d.h - 1 then crop = string.format("%dx%d+%d+%d", fw, fh, math.floor((d.w - fw) / 4) * 2, math.floor((d.h - fh) / 4) * 2) end
+    local gpu = S.gpu
+    if gpu and not gpu.sphere and S.current_source then
+        -- As recorded there (no warp in the list, nor its stand-in while it's written): the frame shader
+        if not gpu.shader and not gpu.hold then framing_in(S.framing) end
+    else
+        if S.framing then W.gpu_set_shader(S.framing, nil) S.framing = nil end
+        if not filtering() then
+            -- mpv's turn is added to the file's own (its display matrix), and the crop is in the decoded frame's coordinates
+            rotation = tostring(S.frame.rotation)
+            local d = mp.get_property_native("video-dec-params")
+            local fa = shown_aspect()
+            if fa ~= "original" and type(d) == "table" and d.w and d.h then
+                local total = ((tonumber(d.rotate) or 0) + S.frame.rotation) % 360
+                local fw, fh = frame_size(d.w, d.h, { rotation = total, aspect = fa })
+                if total == 90 or total == 270 then fw, fh = fh, fw end
+                fw, fh = math.min(fw, d.w), math.min(fh, d.h)
+                -- The whole frame (9:16 turned a quarter): nothing to crop
+                if fw < d.w - 1 or fh < d.h - 1 then crop = string.format("%dx%d+%d+%d", fw, fh, math.floor((d.w - fw) / 4) * 2, math.floor((d.h - fh) / 4) * 2) end
+            end
         end
     end
     if mp.get_property("file-local-options/video-rotate") ~= rotation then
@@ -231,6 +316,7 @@ function M.install(w)
     S.frame = { aspect = "original", orientation = "as-is", rotation = 0, projection = "linear" }
     W.PROJECTIONS, W.interpolation, W.mpv_frame, W.output_shape, W.project_owns, W.set_projection = PROJECTIONS, interpolation, mpv_frame, output_shape, project_owns, set_projection
     W.shown_aspect, W.source_aspect, W.split_aspect = shown_aspect, source_aspect, split_aspect
+    W.framing_in, W.framing_shader, W.set_shape = framing_in, framing_shader, set_shape
 end
 
 return M

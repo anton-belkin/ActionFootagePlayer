@@ -17,8 +17,9 @@ local RATIOS = { { "original", "Own" }, { "16:9", "16:9" }, { "4:3", "4:3" }, { 
 local ORIENTS = { { "as-is", "As is" }, { "landscape", "Landscape" }, { "portrait", "Portrait" } }
 local CORNERS = { { "top-left", "Top left" }, { "top-right", "Top right" }, { "bottom-left", "Bottom left" }, { "bottom-right", "Bottom right" } }
 -- The telemetry lines the block doesn't hold (it has depth or height, in or out of water, exposure, speed)
-local MORE = { { "pressure", "Pressure" }, { "altitude", "Altitude" }, { "gps", "GPS" }, { "temperature", "Sensor temperature" },
-               { "heartrate", "Heart rate" } }
+-- (depth, height and altitude each a line of its own too: the block has them as one box; Anton 2026-12-14)
+local MORE = { { "depth", "Depth" }, { "height", "Height (drone)" }, { "altitude", "Altitude" }, { "pressure", "Pressure" }, { "gps", "GPS" },
+               { "temperature", "Sensor temperature" }, { "heartrate", "Heart rate" } }
 local RES = { { "auto", "Auto" }, { "display", "Screen" }, { "1080", "1080p" }, { "720", "720p" }, { "video", "Video" } }
 local DN = { off = "Off", light = "Light", full = "Full" }
 local QN = { fastest = "Fastest", fast = "Custom", balanced = "Balanced", best = "Best" }
@@ -61,11 +62,21 @@ local function stab(u, x, w, y, env)
         y = kv(u, x, w, y, "Smoothing", "its own")
         y = kv(u, x, w, y, "Horizon", (info.horizon or 0) > 0 and string.format("locked, %g %%", info.horizon) or "free")
         y = kv(u, x, w, y, "Frame", (info.width and info.height) and string.format("%d×%d", info.width, info.height) or "as the video")
+        y = kv(u, x, w, y, "Projection", info.projection and tostring(info.projection):gsub("^%l", string.upper) or "Linear")
         return u:button(x, w, y + 4 * s, "adv:edit", "Edit in Gyroflow…", "script-binding gyroflow/edit")
     end
     if g.motion then
         y = u:caption(x + 18 * s, w - 18 * s, y - 2 * s, (g.view == "wide" and "No zoom: the edges show at times. " or "")
                       .. (LEVEL_NOTES[g.level] or ""))
+    end
+    -- The motion it's stabilized with: a switch where the clip has both (the same as Input data's, kept for the clip;
+    -- Anton 2026-12-14), else the one it has, said
+    if g.motion_both == true then
+        y = u:heading(x, w, y + 8 * s, "Motion data")
+        y = require('simpleview').motion_switch(u, x, w, y, { measured = g.motion_from == "picture" }, "adv:motion")
+        y = u:caption(x, w, y - 2 * s, "Kept for this clip, its moments and exports")
+    elseif g.motion then
+        y = kv(u, x, w, y + 6 * s, "Motion data", type(g.optical) == "table" and "measured from the picture" or "the camera's gyro")
     end
     y = u:heading(x, w, y + 8 * s, "Gyroflow")
     y = u:button(x, w, y, "adv:edit", g.motion and "Make a Gyroflow project…" or "Stabilize in Gyroflow…", "script-binding gyroflow/edit")
@@ -106,15 +117,17 @@ local function color(u, x, w, y, env)
         if d.log and d.maker == "" then
             y = u:caption(x, w, y + 2 * s, d.curve == "dlogm" and "DJI's LUT isn't downloaded" or "No maker's LUT for this curve yet", { color = AMBER })
         end
+        -- What the look playing is (the expert Output tab's notes, Anton 2026-12-14)
+        local note = env.look_note and env.look_note(d, d.look)
+        if note then y = u:caption(x, w, y + 2 * s, note) end
         y = u:caption(x, w, y + 2 * s, "Each screen kind keeps its own: HDR screens start in HDR")
         if (d.look == "dv" or d.look == "dvsdr") and not d.dv_own and d.dv_trims then
             y = u:button(x, w, y + 2 * s, "adv:dv", "Dolby Vision trims…", function() env.go("dv") end)
         end
-        if d.log then
-            y = u:heading(x, w, y + 8 * s, "Default")
-            y = u:button(x, w, y, "adv:remember", "Set as default for log clips", "script-message-to dlogm remember")
-            y = u:caption(x, w, y, "Log clips then open in the looks picked now: one for HDR screens, one for SDR")
-        end
+        -- (an HDR clip's too: they open in the same looks; the expert Output tab had it for them, Anton 2026-12-14)
+        y = u:heading(x, w, y + 8 * s, "Default")
+        y = u:button(x, w, y, "adv:remember", "Set as default for log and HDR clips", "script-message-to dlogm remember")
+        y = u:caption(x, w, y, "Log and HDR clips then open in the looks picked now: one for HDR screens, one for SDR")
         return y
     end
     -- A plain clip: the underwater colour's strength, brighter highlights, what it measured in this frame
@@ -138,8 +151,17 @@ local function color(u, x, w, y, env)
             y = kv(u, x + 12 * s, w - 12 * s, y, "Under water", t.under_water >= 0.995 and "yes" or t.under_water <= 0.005 and "no" or pct(t.under_water))
             y = kv(u, x + 12 * s, w - 12 * s, y, "Smooth water", pct(t.water) .. " of the frame")
             if t.water_hue then y = kv(u, x + 12 * s, w - 12 * s, y, "Water hue", string.format("%d° → %d°", t.water_hue, t.water_hue_after or t.water_hue)) end
+            -- (the rest of the expert Underwater colour tab's figures, Anton 2026-12-14)
+            local function signed(v, n) return v and string.format("%+." .. (n or 2) .. "f", v) or "–" end
+            if t.water_hue then y = kv(u, x + 12 * s, w - 12 * s, y, "Water purple (Oklab a)", signed(t.water_a, 3) .. " → " .. signed(t.water_a_after, 3)) end
             y = kv(u, x + 12 * s, w - 12 * s, y, "Green leaking into red", pct(t.leak) .. " taken out")
+            y = kv(u, x + 12 * s, w - 12 * s, y, "Red (log R/G)", signed(t.red))
+            y = kv(u, x + 12 * s, w - 12 * s, y, "Blue (log B/G)", signed(t.blue) .. ((t.blue_water or 0) > 0 and (" " .. signed(t.blue_water) .. " green water") or ""))
             y = kv(u, x + 12 * s, w - 12 * s, y, "Lightness", string.format("%+.1f stops", t.lift or 0))
+            local a = type(t.applied) == "table" and t.applied or {}
+            y = u:caption(x + 12 * s, w - 12 * s, y + 2 * s, string.format("This frame's median is %.2f of SDR white. What plays eases to these over a "
+                .. "second (now red %s, blue %s, leak %s, %s stops). Measured in %d ms", t.median or 0, signed(a.red), signed(a.blue), pct(a.leak),
+                signed(a.lift), t.ms or 0))
         end
     end
     return y
@@ -167,7 +189,7 @@ local function tele(u, x, w, y, env)
     local shown = type(t.shown) == "table" and t.shown or {}
     local any = false
     for _, m in ipairs(MORE) do
-        if has[m[1]] and not (m[1] == "altitude" and not has.height) then
+        if has[m[1]] then
             any = true
             y = u:checkbox(x + 18 * s, w - 18 * s, y, "adv:field:" .. m[1], m[2], shown[m[1]] == true,
                            "script-message-to dji_telemetry field " .. m[1] .. " " .. (shown[m[1]] and "no" or "yes"), off)
@@ -211,6 +233,9 @@ local function quality(u, x, w, y, env)
         edges[#edges + 1] = { kind = e[1], label = e[2], cmd = "script-message-to gyroflow edges " .. e[1] }
     end
     y = u:select_row(x, w, y + 4 * s, "adv:q-edges", "Edge fill", edges, g.edges, { field = math.floor(w * 0.6) })
+    -- The edge fill alone is the clip's until kept: this computer's default from here, the transform left as it is (the
+    -- expert Performance & Quality tab's, Anton 2026-12-14)
+    y = u:button(x, w, y + 2 * s, "adv:q-remember", "Set edge fill as default", "script-message-to gyroflow remember-quality")
     local allowed = g.chromatic_skip ~= true
     y = u:switch(x, w, y + 4 * s, "adv:q-ca", "Allow chromatic aberration removal", allowed,
                  "script-message-to gyroflow quality chromatic_skip " .. (allowed and "yes" or "no"))
@@ -223,7 +248,7 @@ local function quality(u, x, w, y, env)
                     "script-message-to gyroflow quality ask_when_slow " .. (g.ask_when_slow == false and "yes" or "no"))
 end
 
--- Advanced 360° settings (a 360° clip's 360° view, all of the expert 360° tab but its export): what the view follows
+-- Advanced 360° settings (a 360° clip's 360° view): what the view follows
 -- and how sure it is, the projection, the field of view, the horizon, where it looks; then the flat video recorded from
 -- the view as it plays (the view360 plugin's recording, docs/design/360-reframe.md): Record / Stop, the takes, Undo and
 -- Clear, playing it, how it's tidied, its frame. The file itself comes from Export… on Home, its size from its Quality

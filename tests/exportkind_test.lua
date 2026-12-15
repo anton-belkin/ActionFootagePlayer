@@ -1,4 +1,4 @@
--- The Output tab's one Export button: its kinds, the list's rows, the label (mpv/scripts/side-panel/exportkind.lua),
+-- The Export button's kinds (Simple's Export, Advanced 360° settings): its kinds, the list's rows, the label (mpv/scripts/side-panel/exportkind.lua),
 -- and the split button and the list as the panel draws them (ui.lua, over a stand-in for mpv).
 -- From the repository's folder: luajit tests/exportkind_test.lua
 

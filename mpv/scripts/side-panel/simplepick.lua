@@ -38,8 +38,9 @@ function M.new(env)
                     keep = function(v) mp.commandv("script-message-to", "workspace", "input-keep", "underwater", v) end },
         inturn = { try = function(v) mp.commandv("script-message-to", "gyroflow", "rotate", tostring(v)) end },
         incurve = { try = function(v) mp.commandv("script-message-to", "dlogm", "curve", v) end },
-        inlens = { try = function(r) mp.commandv("script-message-to", "gyroflow", "lens-try", r.how, r.what) end,
-                   back = function() mp.commandv("script-message-to", "gyroflow", "lens-forget", "clip") end,
+        -- (promote: the lens tried on this clip before, already on it: Apply makes it its mode's, Cancel leaves it be)
+        inlens = { try = function(r) if r.how ~= "promote" then mp.commandv("script-message-to", "gyroflow", "lens-try", r.how, r.what) end end,
+                   back = function(r) if r and r.how ~= "promote" then mp.commandv("script-message-to", "gyroflow", "lens-forget", "clip") end end,
                    keep = function(r) mp.commandv("script-message-to", "gyroflow", "lens-use", r.how, r.what) end },
     }
     local function try(view, value, was)
@@ -53,7 +54,7 @@ function M.new(env)
     function p.cancel()
         if not pv then return end
         local d = DO[pv.view]
-        if d.back then d.back() elseif pv.was ~= nil then d.try(pv.was) end
+        if d.back then d.back(pv.value) elseif pv.was ~= nil then d.try(pv.was) end
         pv = nil
     end
     local function apply()
@@ -203,16 +204,31 @@ function M.new(env)
         local VERDICT = { good = "Fits", single = "Fits", loose = "Not reliable", poor = "Doesn't fit", clip = "Tried" }
         for i, r in ipairs(list) do
             local use = type(r.use) == "table" and r.use or nil
-            local how = use and (use.keep ~= nil and "keep" or use.assign ~= nil and "assign") or nil
-            local what = how and tostring(use[how]) or nil
+            local how = use and (use.promote and "promote" or use.keep ~= nil and "keep" or use.assign ~= nil and "assign") or nil
+            local what = how == "promote" and "-" or how and tostring(use[how]) or nil
             local on = tried and tried.what == what and tried.how == how or (not tried and r.in_use)
             local fit = r.in_use and "In use" or VERDICT[r.verdict]
             y = row(u, x, w, y, "pick:lens:" .. i, tostring(r.name or ""):gsub("_", " "), on and true or false,
                     function() if how then try("inlens", { how = how, what = what }) end end,
-                    { pill = fit, green = r.in_use or r.verdict == "good" or r.verdict == "single", disabled = not how or r.clip })
+                    { pill = fit, green = r.in_use or r.verdict == "good" or r.verdict == "single", disabled = not how or (r.clip and how ~= "promote") })
         end
         if #list == 0 then y = u:caption(x, w, y, "No profile of this camera to pick: Estimate lens makes one from the clip") end
         y = preview_caption(u, x, w, y, "inlens", "Pick a profile to preview it on the video. Apply uses it for every clip of this camera mode")
+        -- The rest of the expert lens dialog's (Anton 2026-12-14): a profile tried kept for this clip alone; the one
+        -- tried on it before, or the one chosen for the mode, forgotten
+        local now = type(d.now) == "table" and d.now or {}
+        local function link(id, text, fn)
+            u:text(x, y + 8 * s, text, { size = 12, color = u:hovered(id) and C.text or "FF9B5B" })
+            u:hit(x, y, ui.text_width(text, 12, s), 18 * s, id, fn)
+            y = y + 22 * s
+        end
+        if tried and tried.how ~= "promote" then
+            link("pick:lens-clip", "Keep it for this clip only", function() pv = nil; env.back() end)
+        elseif not tried and d.clip_lens then
+            link("pick:lens-forget", "Forget the lens tried on this clip", function() mp.commandv("script-message-to", "gyroflow", "lens-forget", "clip") end)
+        elseif not tried and now.from == "own" then
+            link("pick:lens-forget", "Forget the lens chosen for this mode", function() mp.commandv("script-message-to", "gyroflow", "lens-forget", "mode") end)
+        end
         return bar(u, x, w, y, "inlens")
     end
 
@@ -232,18 +248,22 @@ function M.new(env)
         y = u:caption(x, w, y, f.lens and "Optical flow: the camera's turns measured in the video itself. Once per clip, kept beside it"
                                     or "Waits for the lens")
         y = u:heading(x, w, y + 4 * s, "Motion data for this clip")
-        local gyro_used = f.gyro and not f.measured
-        y = row(u, x, w, y, "pick:motion:gyro", "The camera's gyro", gyro_used, function() end,
-                { pill = gyro_used and "In use" or (not f.gyro and "Not in this file" or nil), green = gyro_used, disabled = true, strike = not f.gyro })
-        y = row(u, x, w, y, "pick:motion:optical", "From the picture", f.measured, function() end,
-                { pill = f.measured and "In use" or "Not measured yet", green = f.measured, disabled = true })
-        y = u:caption(x, w, y + 2 * s, f.gyro and "A clip with gyro plays with it; one measured from the picture plays with that"
+        -- Both in the clip: either, the choice kept for the clip (motion-source, Anton 2026-12-14); one: the one it has
+        local both = f.both == true
+        local gyro_used = (f.gyro or both) and not f.measured
+        local function choose(v) return function() mp.commandv("script-message-to", "gyroflow", "motion-source", v) end end
+        y = row(u, x, w, y, "pick:motion:gyro", "The camera's gyro", gyro_used, choose("camera"),
+                { pill = gyro_used and "In use" or (not (f.gyro or both) and "Not in this file" or nil), green = gyro_used,
+                  disabled = not both, strike = not (f.gyro or both) })
+        y = row(u, x, w, y, "pick:motion:optical", "From the picture", f.measured, choose("picture"),
+                { pill = f.measured and "In use" or (both and "Measured" or "Not measured yet"), green = f.measured, disabled = not both })
+        y = u:caption(x, w, y + 2 * s, both and "Both are in this clip: the one picked is kept for it, its moments and exports too"
+                                            or f.gyro and "Measured from the picture too, either can be picked: the gyro has the horizon in it"
                                             or "Measured, it's used: there's nothing else in this file")
         y = u:heading(x, w, y + 6 * s, "Gyroflow")
         y = u:button(x, w, y, "pick:gyroflow", "Make a Gyroflow project…", "script-binding gyroflow/edit")
         y = u:caption(x, w, y, "A Gyroflow project beside the clip is used instead of the camera's own data")
-        -- The same bar as the other pickers; nothing to pick yet (the gyroflow plugin can't play a clip's gyro once it's
-        -- measured from the picture), so Apply waits
+        -- The same bar as the other pickers; a pick is taken at once (kept for the clip), so Apply has nothing to wait for
         return bar(u, x, w, y, "inmotion")
     end
 

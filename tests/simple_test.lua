@@ -59,16 +59,17 @@ check("a6box plays flat", lamps(A6BOX), "on on on on off")
 check("a6box water hint shut", S.hint(A6BOX, { water = true }), nil)
 
 -- RockSteady under water: lens and motion lacking; denoise works without motion data (the camera steadied it)
-check("a6eis lamps", lamps(A6EIS), "on warn warn warn off")
+check("a6eis lamps", lamps(A6EIS), "on warn warn on off")
 check("a6eis input", input(A6EIS), "! ! yellow")
 local h = S.hint(A6EIS)
 check("a6eis hint", h.kind, "missing")
-check("a6eis gain lens", h.lines[1], "Steadier and straighter and cleaner once the player knows the lens: it can find it for you.")
+-- (its denoise lacks nothing: steadied in the camera, as recorded through a neutral lens, Anton 2026-12-14)
+check("a6eis gain lens", h.lines[1], "Steadier and straighter once the player knows the lens: it can find it for you.")
 check("a6eis gain motion", h.lines[2], "Steadier once the camera's motion is measured from the picture.")
 check("a6eis lens found, measured", lamps(copy(A6EIS, { lens = true, measured = true })), "on on on on off")
 -- above water the camera's stabilization is right: nothing to do
-check("a6eis air", lamps(copy(A6EIS, { answer = "no" })), "on nn nn warn off")
-check("a6eis air input", input(copy(A6EIS, { answer = "no" })), "! ok yellow")
+check("a6eis air", lamps(copy(A6EIS, { answer = "no" })), "on nn nn on off")
+check("a6eis air input", input(copy(A6EIS, { answer = "no" })), "ok ok green")
 
 -- GoPro HERO12 HyperSmooth: asked (no Auto); under water steadied again (#345); in air left to the camera
 check("gp12 asks", S.ask_water(GP12), true)
@@ -118,6 +119,35 @@ check("drone stab input", input(d), "ok ! yellow")
 check("drone stab measured", S.light(copy(d, { measured = true }), "stab", "Crop · Medium").text, "On, though not needed")
 check("doing", S.light(A6, "stab", "Crop · Medium").text, "Crop · Medium")
 check("drone stab off again", input(copy(d, { on = { stab = false } })), "ok ok green")
+
+-- Denoise without the stabilization (Anton 2026-12-14: "sometimes the camera is mechanically still; off by default,
+-- but not forbidden; the warning that it may not work can stay"): it runs on the picture as recorded, lacking nothing
+local noisy = { iso = { max = 3200, at = 4 }, iso_threshold = 800 }
+-- the stabilization switched off on a clip with motion data: off as it opens, though the ISO asks for it
+local off = copy(A6, copy(noisy, { answer = "yes", on = { stab = false } }))
+check("stab off: dn off by default", S.is_on(off, "dn"), false)
+check("stab off: dn off said", S.light(off, "dn").text, "Off · as recorded")
+-- switched on by hand: it works, with the warning
+local on = copy(off, { on = { stab = false, dn = true } })
+check("stab off, dn on: works", S.works(on, "dn") and S.active(on, "dn"), true)
+check("stab off, dn on: warned", S.light(on, "dn").lamp .. " " .. S.light(on, "dn").text, "warn On · camera must stay still")
+check("stab off, dn on: input green", input(copy(on, { answer = "no", water = "air" })), "ok ok green")
+-- no motion data and no lens at all (a phone's clip): the same
+local phone = copy(noisy, { answer = "no" })
+check("no motion, no lens: dn off by default", S.is_on(phone, "dn"), false)
+-- (its Stabilization switched off: on, it would ask for the motion itself)
+local phone_on = copy(phone, { on = { dn = true, stab = false } })
+check("no motion, no lens, dn on: warned", S.light(phone_on, "dn").text, "On · camera must stay still")
+check("no motion, no lens, dn on: nothing asked for", input(phone_on), "ok ok green")
+check("no motion, no lens, dn on: no hint", S.hint(phone_on), nil)
+-- stabilized: on by the ISO, and no warning
+check("stabilized: dn on by default", S.is_on(copy(A6, noisy), "dn"), true)
+check("stabilized: dn on", S.light(copy(A6, copy(noisy, { on = { dn = true } })), "dn").lamp, "on")
+-- steadied by a drone's gimbal or the camera: no warning
+check("gimbal, dn on: no warning", S.light(copy(DRONE, copy(noisy, { on = { dn = true } })), "dn").lamp, "on")
+check("Fast quality still says so first", S.light(copy(on, { quality = "fast" }), "dn").text, "Off at Fast quality")
+-- 360: as before
+check("360: as before", S.light(copy(on, { is360 = true }), "dn").text, "Not for 360° clips yet")
 
 -- A Gyroflow project owns the lens and the motion, and the water
 check("project lamps", lamps(PROJECT), "on on on on off")

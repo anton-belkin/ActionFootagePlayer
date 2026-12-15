@@ -285,7 +285,7 @@ pub(crate) fn photo(file: &str, opts: &Options, t: f64) -> Result<Outcome, Strin
             Some(s) => Some(Engine::load(&s.project, s.preset.as_deref(), opts.fov, opts.horizon_lock, opts.underwater, opts.level, 0.0,
                                          (w, h), 3, (1, 1), None, SampleKind::U16, 1023.0, true, opts.interpolation, 2,
                                          // --alone: the part (--from, --to) stabilized by its own motion, as a moment plays
-                                         opts.alone.then(|| (opts.from.unwrap_or(0.0), opts.to.unwrap_or(info.duration))), opts.alone_project, opts.frame, s.lens)?),
+                                         opts.alone.then(|| (opts.from.unwrap_or(0.0), opts.to.unwrap_or(info.duration))), opts.alone_project, opts.frame, s.lens, opts.motion)?),
             None => None,
         };
         let view = if opts.fov == Fov::Wide { vs_gyroflow::edges::VIEW_WIDE } else { vs_gyroflow::edges::VIEW_NORMAL };

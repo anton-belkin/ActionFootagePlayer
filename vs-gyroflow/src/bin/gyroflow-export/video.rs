@@ -275,7 +275,7 @@ pub(crate) fn export(file: &str, opts: &Options, part: Option<&Part>) -> Result<
         Some(source) => Some(Arc::new(Engine::load(&source.project, source.preset.as_deref(), opts.fov, opts.horizon_lock, opts.underwater, opts.level, 0.0, (w, h), 3, (1, 1), None,
                                                    SampleKind::U16, 1023.0, true, opts.interpolation, workers,
                                                    // --alone: --from to --to's own motion, a photo's motion too
-                                                   opts.alone.then(|| (opts.from.unwrap_or(from), opts.to.unwrap_or(to))), opts.alone_project, opts.frame, source.lens)?)),
+                                                   opts.alone.then(|| (opts.from.unwrap_or(from), opts.to.unwrap_or(to))), opts.alone_project, opts.frame, source.lens, opts.motion)?)),
         None => None,
     };
     // The edge fill, as playback has it. Frames whose stabilized picture covers the output, all of those exported, have

@@ -138,7 +138,7 @@ CI has no GPU, no screen, no NAS and no real clips. Everything below is for you 
 | `dnstep_test.lua` | Frame steps with the GPU denoise, against a model of the shader's ring | CI |
 | `export_args_test.lua` | Every export route hands `gyroflow-export` the clean-up as it plays | CI |
 | `export_choices_test.py` | Export choices agree: player, Share dialog, render recipe, `gyroflow-export` | CI |
-| `exportkind_test.lua` | The Output tab's Export button, its kinds and list | CI |
+| `exportkind_test.lua` | The Export button's kinds and list (Simple's Export) | CI |
 | `exportsettings_test.lua` | Export settings, defaults and their arguments | CI |
 | `fmp4time_test.py` | `tools/stream/fmp4time.py`: render segments on one timeline | CI |
 | `gpu_ahead_test.lua` | `ahead.lua` keeps the table ahead of playback, against a model server | CI |
@@ -177,7 +177,7 @@ CI has no GPU, no screen, no NAS and no real clips. Everything below is for you 
 | `afp_motion_ipc.py` | A clip with `.afp-motion` plays stabilized; Ctrl+m measures; lens assigned | Live, headless |
 | `dnstep_ipc.py` | Frame steps and the paused frame with the GPU denoise, in the app's mpv | Live, headless |
 | `gyroflow_reload_ipc.py` | The open player takes up a Gyroflow project saved while it plays | Live, headless |
-| `lens_dialog_ipc.py` | The player's lens dialog: Quick Find, Enter, measured again | Live, headless |
+| `lens_dialog_ipc.py` | The Lens profile picker: Quick Find, Apply, measured again | Live, headless |
 | `librarylist_ipc.py` | A Library list played as a playlist | Live, headless |
 | `live_photo_ipc.py` | Live photos: hover, Space, chains, lists, HDR stills | Live, headless |
 | `navkeys_ipc.py` | Modifier arrows in a running mpv | Live, headless |
@@ -252,7 +252,7 @@ sub-remove
 ```
 
 - Send these over IPC to a headless player, with absolute paths, and wait for the `.ass` before `sub-add`.
-  `afp_motion_ipc.py --shots <dir>` does this for two tabs; copy its `shots()` (`… side_panel tab <name>` first).
+  `afp_motion_ipc.py --shots <dir>` does this for two of Simple's views; copy its `shots()` (`… side_panel simple view <name>` first).
 - `vo=image` and `vo=null` draw no OSD, so the panel comes in as subtitles. Homebrew's ffmpeg has no libass.
 - `tests/sidepanel_test.lua` loads the panel over a fake mpv and clicks where it drew. Copy it for a new panel test.
 

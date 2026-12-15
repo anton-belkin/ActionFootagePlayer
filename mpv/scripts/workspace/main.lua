@@ -4,7 +4,7 @@
 -- A project is a trip folder with `Project.afproject` in it (or, before 0.9, `_ActionFootagePlayer/`, which moves
 -- into it: projectfile.lua): the nearest such folder above the clip, up to the
 -- volume's top folder, and never the home folder itself. A clip in none has no project, and plays as before. One is
--- never made by itself: the side panel's Project tab (or the menu's Project) initializes it, in the folder chosen
+-- never made by itself: the side panel's Project view (or the menu's Project) initializes it, in the folder chosen
 -- among those above the clip, and what needs one (k, exports, clip previews, X) opens that tab when there's none.
 -- Marks need none: they're beside the clip.
 --

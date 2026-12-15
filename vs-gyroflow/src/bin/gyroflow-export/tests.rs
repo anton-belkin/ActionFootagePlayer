@@ -5,11 +5,11 @@ use super::*;
 fn summary(o: &Options, photo: bool) -> String {
     format!("curve {:?} uw {} {} {} {:?} sdr {} nbcu {} off {} lens {:?} horizon {:?} water {:?} fov {:?} level {:?} frame {:?} edges {:?} blur {} \
              denoise {} strong {} chromatic {} interp {:?} gpu_interp {:?} translation {} {} preset {:?} project {:?} res {:?} quality {} \
-             dv {:?} {} sdr_image {:?} grain {} sphere {:?} radius {}",
+             dv {:?} {} sdr_image {:?} grain {} sphere {:?} radius {} motion {:?}",
             o.curve, o.uw, o.uw_settings.strength, o.uw_settings.highlights, o.uw_params, o.sdr, o.nbcu, o.no_stabilize, o.lens, o.horizon_lock,
             o.underwater, o.fov, o.level, o.frame, o.edges, o.edge_settings.blur, o.denoise, o.denoise_strong && o.denoise > 0, o.chromatic,
             o.interpolation as i32, o.gpu_interp, o.with_translation, o.translation_kept, o.preset, o.project, o.resolution, o.encode_quality,
-            o.dv_rpu, o.dv_live_l1, o.sdr_image, o.photo_grain, o.sphere, if photo { o.photo_radius as i64 } else { -1 })
+            o.dv_rpu, o.dv_live_l1, o.sdr_image, o.photo_grain, o.sphere, if photo { o.photo_radius as i64 } else { -1 }, o.motion)
 }
 
 fn with_settings(j: serde_json::Value) -> Options {

@@ -58,6 +58,8 @@ function M.of_view(v, here)
     if s.edges then s.edges_blur = v.edges_blur or here.edges_blur end
     if v.horizon_lock == "yes" or v.horizon_lock == "no" then s.horizon_lock = v.horizon_lock == "yes" and 100 or 0 end
     if v.underwater then s.underwater = v.underwater end
+    -- The motion the source chose where it has both its own and one measured from the picture (its input's)
+    if v.motion == "camera" or v.motion == "picture" then s.motion = v.motion end
     if tonumber(v.rotation) and tonumber(v.rotation) ~= 0 then s.rotation = tonumber(v.rotation) end
     -- The frame's W:H for that source (its ratio turned for its orientation); an aspect from before, as it showed
     local aspect = v.frame_aspect or (v.orientation == nil and v.aspect) or nil
@@ -72,6 +74,9 @@ function M.of_view(v, here)
     end
     s.denoise = pick("denoise")
     s.denoise_strong = pick("denoise_strong")
+    -- Off and as recorded with the denoise saved on: through the warp as recorded, the denoise after it, as it plays
+    -- ("plain": Anton 2026-12-14, the denoise without the stabilization)
+    if s.lens == "off" and v.denoise == true then s.lens = "plain" end
     if type(v.chromatic) == "boolean" then s.chromatic = v.chromatic
     elseif type(session.chromatic) == "boolean" then s.chromatic = session.chromatic
     else s.chromatic = defaults.chromatic ~= false end

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""The player's lens dialog (side-panel/lensdialog.lua, gyroflow/measure.lua), headless: the installed app cloned with
-this checkout's plugins and vs-gyroflow's release binaries, a clip with its .afp-motion copied in, vo=null. It opens
-Source, the dialog (Choose…), runs a Quick Find from it, then Enter: the lens kept for the mode (in the rig's own lens
+"""The player's lens picker (Simple's Input data › Lens › Change: side-panel/simplepick.lua, gyroflow/measure.lua; the
+expert view's lens dialog until 2026-12-14), headless: the installed app cloned with this checkout's plugins and
+vs-gyroflow's release binaries, a clip with its .afp-motion copied in, vo=null. It opens Input data, the Lens profile
+picker, runs a Quick Find from it, then what Apply sends for the lens in use: kept for the mode (in the rig's own lens
 folder, AFP_CURATED_LENSES: not the user's) and the clip measured again. Pictures of each step in <out>, as the panel
 dumps itself over the frame. Nothing is written beside the original clip.
 
@@ -41,10 +42,9 @@ def shot(name):
     pl.cmd("screenshot-to-file", png, "subtitles"); pl.cmd("sub-remove"); print("shot", png, flush=True)
 try:
     pl.cmd("set_property", "pause", True)
-    pl.cmd("script-message-to", "side_panel", "tab", "source"); time.sleep(1.5)
+    pl.cmd("script-message-to", "side_panel", "simple", "input", "open"); time.sleep(1.5)
     shot("player-after-source")
-    pl.cmd("script-message-to", "gyroflow", "lens-dialog")
-    pl.cmd("script-message-to", "side_panel", "popover", "lens-dialog"); time.sleep(2.5)
+    pl.cmd("script-message-to", "side_panel", "simple", "view", "inlens"); time.sleep(2.5)
     shot("player-after-dialog")
     pl.cmd("script-message-to", "gyroflow", "lens-find"); time.sleep(3.0)
     shot("player-after-finding")
@@ -57,8 +57,13 @@ try:
     shot("player-after-found")
     l = pl.prop("user-data/gyroflow/lenses") or {}
     print("lenses", (l.get("found") if isinstance(l, dict) else l), flush=True)
-    # Enter: the lens chosen (the one in use: the first that fits) used, the clip measured again
-    pl.cmd("keypress", "ENTER"); time.sleep(1.0)
+    # Apply: the lens in use (the first that fits) used for the mode, the clip measured again
+    l = pl.prop("user-data/gyroflow/lenses") or {}
+    used = [r for r in l.get("lenses", []) if r.get("in_use") and isinstance(r.get("use"), dict)]
+    assert used, "no lens in use after Find"
+    u = used[0]["use"]
+    how = "keep" if "keep" in u else "assign"
+    pl.cmd("script-message-to", "gyroflow", "lens-use", how, str(u[how])); time.sleep(1.0)
     for _ in range(80):
         if os.path.exists(rig + "/clips/GOPR1585.afp-motion") and os.path.getmtime(rig + "/clips/GOPR1585.afp-motion") > time.time() - 60 and not pl.prop("user-data/gyroflow/measuring"): break
         time.sleep(0.5)
@@ -86,12 +91,11 @@ try:
     print("tried on the clip:", own.get("name"), "| measured with:", measured_lens(), flush=True)
     assert "29.97" in (own.get("name") or "") and "29.97" in (measured_lens() or ""), "not measured with the lens tried"
     time.sleep(2.0)
-    pl.cmd("script-message-to", "side_panel", "popover", ""); time.sleep(0.5)
+    pl.cmd("script-message-to", "side_panel", "simple", "view", "home"); time.sleep(0.5)
     shot("player-after-tried-source")
-    pl.cmd("script-message-to", "gyroflow", "lens-dialog")
-    pl.cmd("script-message-to", "side_panel", "popover", "lens-dialog"); time.sleep(2.5)
+    pl.cmd("script-message-to", "side_panel", "simple", "view", "inlens"); time.sleep(2.5)
     shot("player-after-tried-dialog")
-    pl.cmd("script-message-to", "side_panel", "popover", "")
+    pl.cmd("script-message-to", "side_panel", "simple", "view", "home")
     before = os.path.getmtime(rig + "/clips/GOPR1585.afp-motion")
     pl.cmd("script-message-to", "gyroflow", "lens-forget", "clip")
     for _ in range(120):

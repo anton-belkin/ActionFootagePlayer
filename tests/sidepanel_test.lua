@@ -1,6 +1,6 @@
 -- The side panel itself (mpv/scripts/side-panel/main.lua) over a stand-in for mpv: the properties the plugins publish
--- are set, the panel draws, and the mouse clicks where it drew. For now: the Output tab's one Export button and its
--- list (docs/design/360-reframe.md, "One Export button in the Output tab").
+-- are set, the panel draws, and the mouse clicks where it drew: Simple's views, the lists over the panel, the
+-- Playlist and Project parts, the bar, the hints.
 -- From the repository's folder: luajit tests/sidepanel_test.lua
 
 package.path = "mpv/scripts/side-panel/?.lua;mpv/scripts/workspace/?.lua;mpv/scripts/gyroflow/?.lua;" .. package.path
@@ -76,6 +76,7 @@ local function run_timeouts()
 end
 function mp.get_time() return now end
 function mp.command(c) table.insert(ran, c) end
+function mp.set_property(name, v) mp.set_property_native(name, v) end
 function mp.commandv(...) table.insert(ran, table.concat({ ... }, " ")) end
 function mp.command_native() return nil end
 function mp.command_native_async() end
@@ -83,16 +84,13 @@ function mp.get_script_name() return "side_panel" end
 mp.msg = { info = function() end, warn = function() end, error = function() end, debug = function() end, verbose = function() end }
 package.preload.mp = function() return mp end
 package.preload["mp.utils"] = function() return { parse_json = function() return nil end, format_json = function() return "{}" end } end
-package.preload["mp.options"] = function() return { read_options = function(o) o.shown, o.open, o.tab = true, true, "output" end } end
+package.preload["mp.options"] = function() return { read_options = function(o) o.shown = true end } end
 
 local ui = require 'ui'
 local tl = require 'timeline'
 local new = ui.new
 
 dofile("mpv/scripts/side-panel/main.lua")
--- With the expert settings on (the rail of all the parts), the Output tab as side_panel.conf says
-messages["expert"]("on")
-messages["tab"]("output")
 
 local failures, checks = 0, 0
 local function expect(what, got, want)
@@ -117,12 +115,12 @@ local function drawn_any(text)
     for _, e in ipairs(panel and panel.events or {}) do words[#words + 1] = (e:gsub("{[^}]*}", "")) end
     return table.concat(words, " "):find(text, 1, true) ~= nil
 end
--- Drawn: the Ui whose places include the rail's (the panel, not the bar)
+-- Drawn: the Ui whose places include Simple's or the Playlist's (the panel, not the bar or the cards)
 ui.new = function(s)
     local u = new(s)
     local hit = u.hit
     u.hit = function(self, x, y, w, h, id, cmd)
-        if type(id) == "string" and (id:find("^rail:") or id:find("^simple:")) then panel = self end
+        if type(id) == "string" and (id:find("^pl:") or id:find("^simple:")) then panel = self end
         if id == "bar:track" then track = { x0 = x, y0 = y, x1 = x + w, y1 = y + h } end
         return hit(self, x, y, w, h, id, cmd)
     end
@@ -145,77 +143,133 @@ local function click(id)
     return click_at((h.x0 + h.x1) / 2, (h.y0 + h.y1) / 2)
 end
 local function last_ran() return ran[#ran] end
+local function ran_has(c) for _, r in ipairs(ran) do if r == c then return true end end return false end
 
--- A log clip with an SDR look, not a 360 one
+-- A log clip with an SDR look, not a 360 one; the panel on Simple (the expert view, its rail of parts, went on
+-- 2026-12-14: everything in it lives in Simple's views now)
 mp.set_property_native("user-data/dlogm", { log = true, curve = "dlogm", recorded = "dlogm", hdr = "", look = "hdr",
                                             looks = { "hdr", "maker" }, sdr_look = "maker", maker = "DJI", screen = "sdr" })
-mp.set_property_native("user-data/gyroflow", { available = true, exporting = false, last_export = "/footage/stabilized/x.mp4" })
+mp.set_property_native("user-data/gyroflow", { available = true, exporting = false, last_export = "/footage/stabilized/x.mp4",
+                                               resolution = "auto", edges = "sphere", temporal_denoise = "light" })
 mp.set_property_native("user-data/view360", { available = false })
 redraw()
-expect("the Export button", find("export") ~= nil, true)
-expect("its ▾ part", find("export:more") ~= nil, true)
-expect("no In SDR button any more", find("export-sdr"), nil)
-expect("Show the last export still there", find("last") ~= nil, true)
-click("export")
-expect("the main part exports as it plays", last_ran(), "script-message-to gyroflow export hdr")
+expect("Simple on: its switch", find("simple:master") ~= nil, true)
+expect("no expert switch any more", find("simple:expert"), nil)
+expect("the expert messages gone", messages.expert, nil)
+expect("the panel at the window's edge", find("simple:master") and find("simple:master").x1 > 1280 - 40, true)
+for _, name in ipairs({ "source", "transform", "output", "quality", "telemetry", "water", "player", "view360", "support" }) do
+    messages.tab(name)
+    expect("tab " .. name .. ": no such part, Simple stays", find("simple:master") ~= nil, true)
+end
 
--- ▾ opens the list over the panel; Esc is the list's
-click("export:more")
-expect("the list open: its rows", find("export-kind:hdr") ~= nil and find("export-kind:sdr") ~= nil, true)
-expect("no 360 rows for a flat clip", find("export-kind:360"), nil)
+-- Drop-downs (#196) over the panel, in Custom quality: a single choice of more than three is a field with the value
+-- chosen; a click opens its list over the panel, a pick runs it and closes the list; Esc, a click outside or the field
+-- again close it; Up, Down and Enter work in it
+messages.simple("view", "quality")
+expect("custom quality: the size a drop-down (five)", find("adv:q-res") ~= nil and find("adv:q-res:1080") == nil, true)
+expect("custom quality: the edges a drop-down too (long labels)", find("adv:q-edges") ~= nil and find("adv:q-edges:smooth") == nil, true)
+click("adv:q-res")
+expect("open: its rows", find("adv:q-res:1080") ~= nil and find("adv:q-res:720") ~= nil, true)
 expect("Esc bound while it's open", bindings["popover-esc"] ~= nil and bindings["popover-esc"].key, "ESC")
--- A pick: the button makes that kind, the list closes
-click("export-kind:sdr")
-expect("a pick closes the list", find("export-kind:sdr"), nil)
-expect("Esc let go", bindings["popover-esc"], nil)
+expect("Up, Down and Enter too", bindings["popover-up"] ~= nil and bindings["popover-down"] ~= nil and bindings["popover-enter"] ~= nil, true)
 local n = #ran
-click("export")
-expect("the main part makes the kind picked", last_ran(), "script-message-to gyroflow export sdr")
-expect("one command for one click", #ran, n + 1)
-
--- A click off the list closes it and does nothing else
-click("export:more")
-local mark = find("mark-a")
+click("adv:q-res:1080")
+expect("a pick runs its command", last_ran(), "script-message-to gyroflow quality resolution 1080")
+expect("…one", #ran, n + 1)
+expect("…and closes the list", find("adv:q-res:1080"), nil)
+expect("…and lets the keys go", bindings["popover-down"] == nil and bindings["popover-esc"] == nil, true)
+-- A click outside: closed, nothing run
+click("adv:q-res")
 n = #ran
-click_at((mark.x0 + mark.x1) / 2, (mark.y0 + mark.y1) / 2)
-expect("a click outside closes it", find("export-kind:hdr"), nil)
+click_at(100, 300)
+expect("a click outside closes it", find("adv:q-res:1080"), nil)
 expect("…and runs nothing", #ran, n)
--- The ▾ again while open: closes it
-click("export:more")
-click("export:more")
-expect("▾ again closes it", find("export-kind:hdr"), nil)
+-- The field again
+click("adv:q-res")
+click("adv:q-res")
+expect("the field again closes it", find("adv:q-res:1080"), nil)
 -- Esc
-click("export:more")
+click("adv:q-res")
 bindings["popover-esc"].fn()
-expect("Esc closes it", find("export-kind:hdr"), nil)
+expect("Esc closes it", find("adv:q-res:1080"), nil)
+-- Another drop-down's field while one is open (above it: the list covers what's below): the click only closes it
+click("adv:q-edges")
+n = #ran
+click("adv:q-res")
+expect("one list at a time", find("adv:q-edges:smooth") == nil and find("adv:q-res:1080") == nil, true)
+expect("…nothing run", #ran, n)
+-- The keys: from the one chosen (Auto), down and Enter
+click("adv:q-res")
+bindings["popover-down"].fn()
+bindings["popover-enter"].fn()
+expect("Down, Enter: the next one", last_ran(), "script-message-to gyroflow quality resolution display")
+expect("Enter closes it", find("adv:q-res:1080") == nil and bindings["popover-enter"] == nil, true)
+click("adv:q-res")
+bindings["popover-up"].fn()
+bindings["popover-up"].fn()
+bindings["popover-enter"].fn()
+expect("Up past the top stays on the first", last_ran(), "script-message-to gyroflow quality resolution auto")
+click("adv:q-res")
+bindings["popover-kp-enter"].fn()
+expect("Enter alone: the one chosen", last_ran(), "script-message-to gyroflow quality resolution auto")
 -- A click on the video while it's open: the mouse is still the panel's, and the click only closes it
-click("export:more")
+click("adv:q-res")
 move(100, 300)
 expect("over the video, clicks are the panel's while it's open", bindings.click ~= nil, true)
 n = #ran
 click_at(100, 300)
-expect("a click on the video closes it", find("export-kind:hdr"), nil)
+expect("a click on the video closes it", find("adv:q-res:1080"), nil)
 expect("…and runs nothing", #ran, n)
 move(100, 310)
 expect("closed: the video's clicks are mpv's again", bindings.click, nil)
+-- The wheel closes it
+click("adv:q-res")
+local h = find("adv:q-res")
+move(h.x0 + 5, h.y0 + 5)
+bindings["wheel-down"].fn({ event = "down" })
+expect("scrolling closes it", find("adv:q-res:1080"), nil)
+-- Another view closes it
+messages.simple("view", "quality")
+click("adv:q-res")
+messages.simple("view", "home")
+expect("another view closes it", bindings["popover-esc"], nil)
+messages.simple("view", "quality")
+expect("back in Custom quality: closed", find("adv:q-res:1080"), nil)
+-- The panel hidden (Tab) closes it
+click("adv:q-res")
+bindings.toggle.fn()
+expect("hiding the panel closes it", bindings["popover-esc"], nil)
+bindings.toggle.fn()
+-- The popover message (for IPC tests)
+messages.simple("view", "quality")
+messages.popover("adv:q-res")
+expect("popover <id> opens it", find("adv:q-res:1080") ~= nil, true)
+messages.popover("")
+expect("popover with nothing closes it", find("adv:q-res:1080"), nil)
+-- Custom quality's own: the edge fill kept as this computer's default by itself (the expert Performance & Quality
+-- tab's "Make these the defaults", Anton 2026-12-14)
+click("adv:q-remember")
+expect("custom quality: the edge fill as the default", last_ran(), "script-message-to gyroflow remember-quality")
+messages.simple("view", "home")
+
 -- The window's dragging: held still over the panel and given back as the mouse leaves; framing turned on from the
 -- panel (its gestures, gestures.lua) keeps it still after the mouse leaves, and gives it back itself
 function mp.del_property(name) props[name] = nil end
 do
-    local h = find("export") or panel.hits[1]
+    local hh = find("simple:input") or panel.hits[1]
+    move(100, 310)
     props["window-dragging"] = true
-    move(h.x0 + 5, h.y0 + 5)
+    move(hh.x0 + 5, hh.y0 + 5)
     expect("dragging: still over the panel", props["window-dragging"], false)
     expect("dragging: what to give back, said", props["user-data/afp/window_dragging"], true)
     move(100, 310)
     expect("dragging: given back as the mouse leaves", props["window-dragging"], true)
-    move(h.x0 + 5, h.y0 + 5)
-    -- framing turned on now (gestures.lua takes the value said, and says it holds)
+    move(hh.x0 + 5, hh.y0 + 5)
     props["window-dragging"] = false
     props["user-data/afp/gestures"] = { crop = true }
     move(100, 310)
     expect("dragging: framing on, kept still as the mouse leaves", props["window-dragging"], false)
-    move(h.x0 + 5, h.y0 + 5)
+    move(hh.x0 + 5, hh.y0 + 5)
     expect("dragging: framing on, the panel doesn't take it again", props["user-data/afp/window_dragging"], nil)
     props["user-data/afp/gestures"] = { crop = false }
     props["user-data/afp/window_dragging"] = true   -- framing off over the panel: handed back here
@@ -226,15 +280,12 @@ end
 -- A trackpad over the panel: its own scroll, pixel by pixel (the app's mpv sends it as `gesture scroll` messages
 -- while the panel has them on), the momentum too; given back as the mouse leaves
 do
-    -- (a short window: the panel scrolls)
     mp.set_property_native("osd-dimensions", { w = 1280, h = 420 })
-    messages.tab("output")
-    -- (a row of the part, scrolled with it: one of its own places well under the header, not the rail's, the bar's or
-    -- the scroll bar's)
+    messages.simple("view", "home")
+    -- (a row of Home, scrolled with it: one of its own places well under the header, not the bar's or the scroll bar's)
     local rid
     for _, hh in ipairs(panel.hits) do
-        if type(hh.id) == "string" and not hh.id:find("^rail:") and not hh.id:find("^bar:") and hh.id ~= "scrollbar"
-           and hh.y0 > 120 and hh.y1 < 300 then rid = hh.id; break end
+        if type(hh.id) == "string" and not hh.id:find("^bar:") and hh.id ~= "scrollbar" and hh.y0 > 120 and hh.y1 < 300 then rid = hh.id; break end
     end
     local h0 = find(rid)
     move(h0.x0 + 5, h0.y0 + 5)
@@ -257,7 +308,6 @@ do
     messages.gesture("scroll", "0.0000", "-20", "changed", "1.3", "4")
     run_timeouts()
     expect("trackpad: the panel's no longer", math.abs(top() - y0) < 0.01, true)
-    -- Framing takes the gestures over the video: left on as the mouse goes back there
     props["user-data/afp/gestures"] = { crop = true }
     move(h0.x0 + 5, h0.y0 + 5)
     move(100, 310)
@@ -266,19 +316,17 @@ do
     move(h0.x0 + 5, h0.y0 + 5)
     move(100, 310)
     mp.set_property_native("osd-dimensions", { w = 1280, h = 1800 })
-    messages.tab("output")
+    messages.simple("view", "home")
 end
--- Framing turned on with the mouse over the panel: its gestures bind the mouse's buttons and wheel (another script's,
--- doing nothing beside the video), then say so; the panel's own bound again over them at once, its trackpad scroll on
--- (Anton 2026-12-13: right after framing was turned on the panel took no click or scroll until the mouse had been
--- over the video once)
+-- Framing turned on with the mouse over the panel: its gestures bind the mouse's buttons and wheel, then say so; the
+-- panel's own bound again over them at once, its trackpad scroll on (Anton 2026-12-13)
 do
-    local h0 = find("export")
+    local h0 = find("simple:master")
     move(h0.x0 + 5, h0.y0 + 5)
     expect("over the panel: its click on top", on_top("MBTN_LEFT"), "click")
     mp.add_forced_key_binding("MBTN_LEFT", "crop-key-drag", function() end)
     mp.add_forced_key_binding("WHEEL_DOWN", "crop-key-wheel-down", function() end)
-    props["macos-gesture-messages"] = false   -- (taken: off, as the mouse is beside the video)
+    props["macos-gesture-messages"] = false
     mp.set_property_native("user-data/afp/gestures", { crop = true })
     expect("framing on over the panel: the panel's click on top again", on_top("MBTN_LEFT"), "click")
     expect("…its wheel too", on_top("WHEEL_DOWN"), "wheel-down")
@@ -287,229 +335,51 @@ do
     mp.set_property_native("user-data/afp/gestures", { crop = false })
     move(100, 310)
 end
--- The wheel closes it
-click("export:more")
-local h = find("export")
-move(h.x0 + 5, h.y0 + 5)
-bindings["wheel-down"].fn({ event = "down" })
-expect("scrolling closes it", find("export-kind:hdr"), nil)
--- Another tab closes it
-messages.tab("output")
-click("export:more")
-messages.tab("transform")
-expect("another tab closes it", bindings["popover-esc"], nil)
-messages.tab("output")
-expect("back on Output: closed", find("export-kind:hdr"), nil)
-expect("…the kind picked kept", find("export") ~= nil, true)
-click("export")
-expect("still SDR", last_ran(), "script-message-to gyroflow export sdr")
 
--- A 360 clip: its own choice, 360° and flat listed, flat greyed until there's a recording
-mp.set_property_native("user-data/view360", { available = true, stamped = true, active = true, heading = "camera",
-                                              recording = { can = true, parts = 0, spans = {} } })
-messages.tab("output")
-click("export")
-expect("a 360 clip starts as it plays (the choice is per kind of clip)", last_ran(), "script-message-to gyroflow export hdr")
-click("export:more")
-expect("360° listed", find("export-kind:360") ~= nil, true)
-expect("flat greyed: no place", find("export-kind:flat"), nil)
-n = #ran
-local list = find("export-kind")
-click_at(list.x0 + 20, list.y1 - 10)
-expect("a click on the greyed row: the list stays", find("export-kind:360") ~= nil, true)
-expect("…and nothing runs", #ran, n)
-click("export-kind:360")
-click("export")
-expect("360°", last_ran(), "script-message-to gyroflow export 360")
--- Recorded: flat can be picked
-mp.set_property_native("user-data/view360", { available = true, stamped = true, active = true, heading = "camera",
-                                              recording = { can = true, parts = 2, spans = { { 1, 4 }, { 6, 9 } } } })
-messages.tab("output")
-click("export:more")
-click("export-kind:flat")
-click("export")
-expect("flat", last_ran(), "script-message-to gyroflow export flat")
--- Recording now: the main part waits
-mp.set_property_native("user-data/view360", { available = true, stamped = true, active = true, heading = "camera",
-                                              recording = { can = true, parts = 2, taking = true, spans = { { 1, 4 } } } })
-messages.tab("output")
-expect("recording: the main part can't be clicked", find("export"), nil)
-expect("recording: the list still opens", find("export:more") ~= nil, true)
--- Back to a flat clip: its own choice, SDR
-mp.set_property_native("user-data/view360", { available = false })
-messages.tab("output")
-click("export")
-expect("a flat clip again: its own choice", last_ran(), "script-message-to gyroflow export sdr")
-
--- Exporting: Cancel in its place, and the list closes
-click("export:more")
-mp.set_property_native("user-data/gyroflow", { available = true, exporting = true, last_export = "" })
-expect("exporting closes the list", bindings["popover-esc"], nil)
-click("export")
-expect("Cancel export", last_ran(), "script-message-to gyroflow cancel-export")
--- The panel hidden (Tab) closes it
-mp.set_property_native("user-data/gyroflow", { available = true, exporting = false, last_export = "" })
-click("export:more")
-bindings.toggle.fn()
-expect("hiding the panel closes it", bindings["popover-esc"], nil)
-bindings.toggle.fn()
--- The popover message (for IPC tests)
-messages.popover("export")
-expect("popover export opens it", find("export-kind:hdr") ~= nil, true)
-messages.popover("")
-expect("popover with nothing closes it", find("export-kind:hdr"), nil)
-
--- The scroll bar: a short window, the bar held and dragged down scrolls the panel, let go it stays
+-- The scroll bar: a short window, the bar held and dragged down scrolls Home, let go it stays
 mp.set_property_native("osd-dimensions", { w = 1280, h = 420 })
-messages.tab("output")
+messages.simple("view", "home")
 local bar_hit = find("scrollbar")
 expect("a short window: a scroll bar", bar_hit ~= nil, true)
 if bar_hit then
-    expect("the Export button below what shows", find("export"), nil)
+    expect("Home's top showing", find("simple:master") ~= nil, true)
     move(bar_hit.x0 + 3, bar_hit.y0 + 5)
     bindings.click.fn({ event = "down" })
-    mp.set_property_native("mouse-pos", { x = bar_hit.x0 + 3, y = bar_hit.y0 + 120, hover = true })
-    local moved = find("export")
-    expect("dragged down: the panel scrolls to it", moved ~= nil, true)
+    mp.set_property_native("mouse-pos", { x = bar_hit.x0 + 3, y = bar_hit.y0 + 200, hover = true })
+    expect("dragged down: Home scrolls past its top", find("simple:master"), nil)
     bindings.click.fn({ event = "up" })
     local after = find("scrollbar")
-    -- Dragged back up past its top: at the top again
     move(after.x0 + 3, after.y1 - 5)
     bindings.click.fn({ event = "down" })
     mp.set_property_native("mouse-pos", { x = after.x0 + 3, y = -500, hover = true })
     bindings.click.fn({ event = "up" })
-    expect("dragged up past the top: back at the top", find("export"), nil)
-    expect("…the top part showing", find("collapse") ~= nil and find("look") ~= nil, true)
+    expect("dragged up past the top: back at the top", find("simple:master") ~= nil, true)
 end
 mp.set_property_native("osd-dimensions", { w = 1280, h = 1800 })
 
--- Subtitles: a switch when the clip has some, which runs the dji-telemetry plugin's v; the camera's text (a DJI
--- drone's) is said to be the camera's data, also in Telemetry in place of "No telemetry"
-messages.tab("output")
+-- Subtitles: a switch in Advanced telemetry when the clip has some, which runs the dji-telemetry plugin's v (the
+-- expert Output and Telemetry tabs had it until 2026-12-14)
+messages.simple("view", "adv:tele")
 expect("no subtitles: no switch", find("subtitles"), nil)
 mp.set_property_native("user-data/dji_telemetry", { available = false, model = "", visible = true,
                                                     subtitles = { count = 1, camera = true, shown = false, camera_shown = false } })
-expect("the camera's text: a switch in Output", find("subtitles") ~= nil, true)
+expect("the camera's text: a switch in Advanced telemetry", find("subtitles") ~= nil, true)
 click("subtitles")
 expect("the switch runs the plugin's key", last_ran(), "script-binding dji_telemetry/subtitles")
-messages.tab("telemetry")
-expect("…and in Telemetry, with no telemetry", find("subtitles") ~= nil, true)
 mp.set_property_native("user-data/dji_telemetry", { available = false, model = "", visible = true,
                                                     subtitles = { count = 0, camera = false, shown = false } })
-expect("no subtitles: none in Telemetry", find("subtitles"), nil)
-messages.tab("output")
+expect("no subtitles: none", find("subtitles"), nil)
+messages.simple("view", "home")
 
--- Drop-downs (#196): a single choice of more than three is a field with the value chosen; a click opens its list over
--- the panel, a pick runs it and closes the list; Esc, a click outside or the field again close it; Up, Down and Enter
--- work in it. Two or three choices are buttons in a row again, the chosen one lit (as before #196)
-local stab = { available = true, kind = "default", motion = true, view = "normal", level = "medium", horizon_lock = "yes",
-               lens_mode = "corrected", projection = "linear", filter = "stabilized", edges = "sphere", aspect = "original",
-               orientation = "as-is", source_aspect = "4:3", frame_aspect = "4:3", exporting = false, last_export = "" }
-mp.set_property_native("user-data/gyroflow", stab)
-messages.tab("transform")
--- Three choices: buttons, each its own place, no field and no list
-expect("level: buttons, no field", find("level") == nil and find("level:weak") ~= nil and find("level:strong") ~= nil, true)
-expect("…the chosen one has no place (it's lit)", find("level:medium"), nil)
-n = #ran
-click("level:strong")
-expect("a button runs its command", last_ran(), "script-message-to gyroflow level strong")
-expect("…one", #ran, n + 1)
-expect("…and opens no list", bindings["popover-esc"], nil)
-expect("two choices: buttons (horizon)", find("horizon:no") ~= nil and find("horizon") == nil, true)
-expect("three: buttons (the view)", find("view:wide") ~= nil and find("view:off") ~= nil, true)
--- Five: a drop-down
-expect("aspect: one field, no buttons", find("ratio") ~= nil and find("ratio:2") == nil and find("ratio:16:9") == nil, true)
-click("ratio")
-expect("open: its rows", find("ratio:16:9") ~= nil and find("ratio:1:1") ~= nil, true)
-expect("Esc bound while it's open", bindings["popover-esc"] ~= nil, true)
-expect("Up, Down and Enter too", bindings["popover-up"] ~= nil and bindings["popover-down"] ~= nil and bindings["popover-enter"] ~= nil, true)
-n = #ran
-click("ratio:1:1")
-expect("a pick runs its command", last_ran(), "script-message-to gyroflow aspect 1:1")
-expect("…one", #ran, n + 1)
-expect("…and closes the list", find("ratio:1:1"), nil)
-expect("…and lets the keys go", bindings["popover-down"] == nil and bindings["popover-esc"] == nil, true)
--- A click outside: closed, nothing run
-click("ratio")
-n = #ran
-click_at(100, 300)
-expect("a click outside closes it", find("ratio:16:9"), nil)
-expect("…and runs nothing", #ran, n)
--- The field again
-click("ratio")
-click("ratio")
-expect("the field again closes it", find("ratio:16:9"), nil)
--- Esc
-click("ratio")
-bindings["popover-esc"].fn()
-expect("Esc closes it", find("ratio:16:9"), nil)
--- Another drop-down's field while one is open: the click only closes the open one
-click("ratio")
-n = #ran
-click("lens")
-expect("one list at a time", find("lens:stereographic") == nil and find("ratio:16:9") == nil, true)
-expect("…nothing run", #ran, n)
--- The keys: from the one chosen (its own), down and Enter
-click("ratio")
-bindings["popover-down"].fn()
-bindings["popover-enter"].fn()
-expect("Down, Enter: the next one", last_ran(), "script-message-to gyroflow aspect 16:9")
-expect("Enter closes it", find("ratio:16:9") == nil and bindings["popover-enter"] == nil, true)
-click("ratio")
-bindings["popover-up"].fn()
-bindings["popover-up"].fn()
-bindings["popover-enter"].fn()
-expect("Up past the top stays on the first", last_ran(), "script-message-to gyroflow aspect original")
--- Enter on the one chosen picks it again (no harm), and closes
-click("ratio")
-bindings["popover-kp-enter"].fn()
-expect("Enter alone: the one chosen", last_ran(), "script-message-to gyroflow aspect original")
--- Greyed rows are skipped by the keys and can't be clicked
-mp.set_property_native("user-data/view360", { available = true, active = true, stamped = true, heading = "camera", projection = "auto",
-                                              modes = { travel = { available = false, why = "no GPS" }, north = { available = false } },
-                                              recording = { can = true, parts = 0, spans = {} } })
-messages.tab("view360")
-click("view360-heading")
-expect("a greyed row has no place", find("view360-heading:travel"), nil)
-expect("…the others have", find("view360-heading:world") ~= nil, true)
-bindings["popover-up"].fn()
-bindings["popover-enter"].fn()
-expect("Up from the first one it can be: stays", last_ran(), "script-message-to view360 view360-heading camera")
-click("view360-heading")
-bindings["popover-down"].fn()
-bindings["popover-enter"].fn()
-expect("Down skips north (greyed)", last_ran(), "script-message-to view360 view360-heading world")
--- A switch stays a switch
-mp.set_property_native("user-data/view360", { available = false })
-messages.tab("transform")
-expect("on/off stays a switch", find("still") ~= nil and find("still:1") == nil, true)
+-- Buttons for short lists, drop-downs for long ones: what fits a button decides too
+expect("rule: 3 short labels are buttons", ui.as_buttons({ { label = "Off" }, { label = "Light" }, { label = "Full" } }, 260, 1), true)
+expect("rule: 2 are buttons", ui.as_buttons({ { label = "Level" }, { label = "Free" } }, 260, 1), true)
+expect("rule: 4 are a drop-down", ui.as_buttons({ { label = "A" }, { label = "B" }, { label = "C" }, { label = "D" } }, 260, 1), false)
+expect("rule: 1 is a drop-down", ui.as_buttons({ { label = "A" } }, 260, 1), false)
+expect("rule: labels too long for a third of the row: a drop-down",
+       ui.as_buttons({ { label = "Trail by direction" }, { label = "Frame's edge spread out" }, { label = "Background color" } }, 260, 1), false)
+expect("rule: a value off the list (1.5×): a drop-down", ui.as_buttons({ { label = "1×" }, { label = "2×" } }, 260, 1, { text = "1.5×" }), false)
 
--- The output's lens for a clip with its own Gyroflow project (#196): a drop-down there too, the project's own first,
--- the projections and as recorded; a pick goes to the gyroflow plugin as for any clip
-local proj = {}
-for k, v in pairs(stab) do proj[k] = v end
-proj.kind, proj.project, proj.horizon_lock, proj.projection = "project", "/footage/DJI_0001.gyroflow", "project", "project"
-proj.project_info = { horizon = 0, projection = "Equidistant" }
-mp.set_property_native("user-data/gyroflow", proj)
-messages.tab("transform")
-expect("project: the lens can be picked", find("lens") ~= nil, true)
-click("lens")
-expect("project: its own listed", find("lens:project") ~= nil, true)
-expect("…a projection", find("lens:stereographic") ~= nil and find("lens:linear") ~= nil, true)
-expect("…and as recorded", find("lens:as-recorded") ~= nil, true)
-local ids = {}
-for _, h in ipairs(panel.hits) do if h.popover and h.id:find("^lens:") then ids[#ids + 1] = h.id end end
-expect("project's own first", ids[1], "lens:project")
-click("lens:stereographic")
-expect("project: a projection picked", last_ran(), "script-message-to gyroflow lens stereographic")
-click("lens")
-click("lens:as-recorded")
-expect("project: as recorded", last_ran(), "script-message-to gyroflow lens as-recorded")
--- Without a project: no "project's own" row
-mp.set_property_native("user-data/gyroflow", stab)
-click("lens")
-expect("no project: no project's own", find("lens:project"), nil)
-bindings["popover-esc"].fn()
 -- Culling and tags (the workspace plugin's tags.lua, docs/design/tags-and-culling.md): Accept / Reject, the stars, the
 -- original's tags (a click takes one off), the recent ones it hasn't (a click puts one on), Tag… (K); a moment's are
 -- the moment's; the clip preview button isn't culling any more
@@ -517,6 +387,7 @@ mp.set_property_native("user-data/workspace", { path = "/footage/DJI_0001.MP4", 
     relative = "DJI_0001.MP4", moments = {}, clip_preview = "made",
     tags = { kind = "original", pick = "accept", list = { "Turtle", "for family" }, rating = 2, recent = { "turtle", "Reef", "Dolphin" }, stores = { "finder" } } })
 messages.tab("project")
+expect("project: shown with ‹ Home and Done", find("simple:back") ~= nil and find("part:done") ~= nil, true)
 expect("pick: both buttons", find("pick:accept") ~= nil and find("pick:reject") ~= nil, true)
 click("pick:reject")
 expect("pick: Reject clicked", last_ran(), "script-message-to workspace tag-pick reject")
@@ -541,11 +412,11 @@ mp.set_property_native("user-data/workspace", { path = "/footage/_Moments/Turtle
 expect("tags: a moment's, none yet", find("tag:Turtle") == nil and find("tag-ask") ~= nil and find("star:1") ~= nil, true)
 mp.set_property_native("user-data/workspace", { path = "https://x/y.mp4", clip = "https://x/y.mp4" })
 expect("tags: none for a stream", find("tag-ask"), nil)
-messages.tab("output")
+messages.tab("simple")
+messages.simple("view", "home")
 
--- The photo button and the export's settings (docs/design/export-settings.md): the Output tab's Export has its size, encoding
--- and quality, and a button saving a photo of the frame as Alt+s does; Save frame has the photo's kind, size and quality
--- and the same button, framing or not. The choices are the gyroflow plugin's (exportsettings.lua), published with them
+-- Framing on (its key): Save photo shows, the framing open in it, the photo's kind, compatibility and quality beside it;
+-- no part of its own (Anton 2026-12-13); off again: back to Home
 local es = dofile("mpv/scripts/gyroflow/exportsettings.lua")
 local function gyro(extra)
     local g = { available = true, exporting = false, last_export = "", live_photo = "no", export_settings = {
@@ -553,57 +424,14 @@ local function gyro(extra)
     for k, v in pairs(extra or {}) do g[k] = v end
     return g
 end
-mp.set_property_native("user-data/view360", { available = false })
 mp.set_property_native("user-data/workspace", nil)
-mp.set_property_native("user-data/gyroflow", gyro())
-messages.tab("output")
-expect("Output: the photo button", find("photo") ~= nil, true)
-click("photo")
-expect("…saves a photo as Alt+s does", last_ran(), "script-message-to gyroflow photo")
--- Size: four, a drop-down; encoding (two) and quality (three): buttons
-expect("size: a drop-down", find("video-size") ~= nil and find("video-size:1080") == nil, true)
-click("video-size")
-click("video-size:1080")
-expect("size picked", last_ran(), "script-message-to gyroflow export-setting video size 1080")
-expect("encoding: buttons", find("video-encode:quality") ~= nil and find("video-encode") == nil, true)
-expect("…the chosen one lit (no place)", find("video-encode:fast"), nil)
-click("video-encode:quality")
-expect("encoding picked", last_ran(), "script-message-to gyroflow export-setting video encode quality")
-expect("quality: a drop-down (four)", find("video-quality") ~= nil and find("video-quality:highest") == nil, true)
-click("video-quality")
-click("video-quality:highest")
-expect("quality picked", last_ran(), "script-message-to gyroflow export-setting video quality highest")
-expect("Custom: its parts under it", find("video-denoise") ~= nil and find("video-edges") ~= nil, true)
--- The plugin keeps it and says so: drawn as chosen, Custom's parts gone
-local g = gyro()
-g.export_settings.video.quality = "highest"
-mp.set_property_native("user-data/gyroflow", g)
-expect("highest: no size, no parts", find("video-size") == nil and find("video-denoise") == nil, true)
-g.export_settings.video.quality = "displayed"
-mp.set_property_native("user-data/gyroflow", g)
--- A 360 export: the Quality's size and encoding; denoise, edges and chromatic aberration greyed out, saying why
-mp.set_property_native("user-data/view360", { available = true, stamped = true, active = true, heading = "camera",
-                                              recording = { can = true, parts = 0, spans = {} } })
-messages.tab("output")
-click("export:more")
-click("export-kind:360")
-expect("360: the size", find("video-size") ~= nil, true)
-expect("360: no denoise to pick", find("video-denoise"), nil)
-expect("360: says why", drawn_any("Denoise, edge fill, chromatic aberration: not for 360° exports"), true)
-mp.set_property_native("user-data/view360", { available = false })
--- An older gyroflow plugin (no settings published): no rows, the export as it was
-mp.set_property_native("user-data/gyroflow", { available = true, exporting = false, last_export = "" })
-messages.tab("output")
-expect("no settings published: no rows", find("video-size") == nil and find("video-encode:quality") == nil, true)
-expect("…the export button still", find("export") ~= nil, true)
--- Framing on (its key): Save photo shows, the framing open in it, the photo's kind, compatibility and quality beside it;
--- no part of its own (Anton 2026-12-13); off again: back to the part there was
-messages.tab("output")
+messages.tab("simple")
+messages.simple("view", "home")
 mp.set_property_native("user-data/gyroflow", gyro({ crop = { active = true, aspect = "original", flat = { zoom = 0 } } }))
 mp.set_property_native("user-data/gyroflow/crop", { active = true, aspect = "original", flat = { zoom = 0 } })
 expect("framing: Save photo shows", find("photo:save") ~= nil and find("photo:aspect1:2") ~= nil, true)
 expect("framing: its quality and kind there", find("photo:quality:1") ~= nil and find("photo:kind:2") ~= nil and find("photo:sys:2") ~= nil, true)
-expect("framing: no Save frame part", find("crop-photo") == nil and find("rail:crop") == nil, true)
+expect("framing: no Save frame part", find("crop-photo"), nil)
 expect("Save photo: Cancel and Save end it, no Done", find("simple:done") == nil and find("photo:cancel") ~= nil, true)
 click("photo:quality:custom")
 expect("Custom (from Save photo): Done at its end", find("simple:done") ~= nil, true)
@@ -612,7 +440,7 @@ expect("…back to Save photo", find("photo:save") ~= nil, true)
 expect("framing, not stabilized: says the picture moves", drawn_any("Not stabilized: the picture itself moves"), true)
 mp.set_property_native("user-data/gyroflow", gyro({ crop = { active = false } }))
 mp.set_property_native("user-data/gyroflow/crop", { active = false })
-expect("framing off: back to the part there was", find("photo:save") == nil and find("export") ~= nil, true)
+expect("framing off: back to Home", find("photo:save") == nil and find("simple:master") ~= nil, true)
 -- Started from Save photo itself (Frame the photo): Save photo stays, as it does once framing ends
 messages.simple("view", "home/photo")
 mp.set_property_native("user-data/afp/gestures", nil)
@@ -623,25 +451,11 @@ mp.set_property_native("user-data/gyroflow/crop", { active = false })
 mp.set_property_native("user-data/gyroflow", gyro({ crop = { active = false } }))
 expect("…off: still in Save photo", find("photo:save") ~= nil and find("photo:aspect1:2") == nil, true)
 messages.simple("view", "home")
-messages.tab("output")
--- Buttons for short lists, drop-downs for long ones: what fits a button decides too
-expect("rule: 3 short labels are buttons", ui.as_buttons({ { label = "Off" }, { label = "Light" }, { label = "Full" } }, 260, 1), true)
-expect("rule: 2 are buttons", ui.as_buttons({ { label = "Level" }, { label = "Free" } }, 260, 1), true)
-expect("rule: 4 are a drop-down", ui.as_buttons({ { label = "A" }, { label = "B" }, { label = "C" }, { label = "D" } }, 260, 1), false)
-expect("rule: 1 is a drop-down", ui.as_buttons({ { label = "A" } }, 260, 1), false)
-expect("rule: labels too long for a third of the row: a drop-down",
-       ui.as_buttons({ { label = "Trail by direction" }, { label = "Frame's edge spread out" }, { label = "Background color" } }, 260, 1), false)
-expect("rule: a value off the list (1.5×): a drop-down", ui.as_buttons({ { label = "1×" }, { label = "2×" } }, 260, 1, { text = "1.5×" }), false)
-mp.set_property_native("user-data/gyroflow", { available = true, edges = "sphere", resolution = "auto", temporal_denoise = "full" })
-messages.tab("quality")
-expect("Quality: the temporal denoise as buttons", find("denoise:light") ~= nil, true)
-expect("Quality: no frame rate (the VapourSynth path's)", find("fps") == nil, true)
-expect("Quality: the edges stay a drop-down (long labels)", find("edges") ~= nil and find("edges:smooth") == nil, true)
-expect("Quality: the size (five) a drop-down", find("size") ~= nil, true)
+messages.simple("view", "home")
 
--- The Playlist tab (the rail's button, F8) with the clip playing near the end of a long list: opening it scrolls the
--- clip into the middle, past the list's end, and the panel was drawn twice and given up (render's `draw() or draw()`
--- both nil): an error in render, the panel and the bar left unpainted, black (Anton). Now drawn until it settles
+-- The Playlist (F8, the bar's button) with the clip playing near the end of a long list: opening it scrolls the clip
+-- into the middle, past the list's end, and the panel was drawn twice and given up (render's `draw() or draw()` both
+-- nil): an error in render, the panel and the bar left unpainted, black (Anton). Now drawn until it settles
 local list = {}
 for i = 1, 60 do list[i] = { filename = ("/footage/DJI_%04d.MP4"):format(i), current = i == 59 or nil, playing = i == 59 or nil } end
 mp.set_property_native("video-exts", { "mp4" })
@@ -649,45 +463,47 @@ mp.set_property_native("playlist", list)
 mp.set_property_native("playlist-count", 60)
 mp.set_property_native("playlist-pos", 58)
 mp.set_property_native("osd-dimensions", { w = 1280, h = 700 })
-for _, open_it in ipairs({ function() messages.tab("playlist") end, function() bindings.playlist.fn() end,
-                           function() messages.tab("output"); click("rail:playlist") end }) do
+for _, open_it in ipairs({ function() messages.tab("playlist") end, function() messages.tab("simple"); bindings.playlist.fn() end }) do
+    panel = nil
     local ok, err = pcall(open_it)
     expect("the playlist opens near the list's end without an error" .. (ok and "" or (": " .. tostring(err))), ok, true)
-    expect("…and the panel is drawn (its rail)", find("rail:playlist") ~= nil, true)
     expect("…the clip playing in view", find("pl:58") ~= nil, true)
     events["file-loaded"]()
 end
--- An error in a part's drawing doesn't take the panel down: the part says so, the rail and the bar are still drawn
+-- An error in a part's drawing doesn't take the panel down: the part says so, the bar is still drawn
 local list_rows = tl.playlist_rows
 tl.playlist_rows = function() error("boom") end
+track = nil
 local ok = pcall(function() messages.tab("playlist") end)
 expect("a part that fails: no error out of the panel", ok, true)
-expect("…the rail still drawn", find("rail:playlist") ~= nil, true)
+expect("…the bar still drawn", track ~= nil, true)
 tl.playlist_rows = list_rows
 mp.set_property_native("osd-dimensions", { w = 1280, h = 1800 })
--- Underwater colour: its own tab, its switches and strength the source's input (Save to the source; the dot: what's saved)
-mp.set_property_native("user-data/workspace", { path = "/footage/DJI_0001.MP4", clip = "/footage/DJI_0001.MP4", view_target = "source",
-    view_status = "saved", view_from = "source", input_status = "changed", input = { uw = false, uw_highlights = false, uw_strength = 1 } })
+messages.tab("simple")
+messages.simple("view", "home")
+mp.set_property_native("playlist", {})
+mp.set_property_native("playlist-count", 1)
+mp.set_property_native("playlist-pos", 0)
+
+-- Underwater colour (the expert Underwater colour tab's, until 2026-12-14): a plain clip's Advanced colour has its
+-- strength, brighter highlights and, folded, all of what it measured in this frame
+mp.set_property_native("user-data/dlogm", { log = false, curve = "", hdr = "", look = "" })
 mp.set_property_native("user-data/uwcolor", { uw = true, uw_highlights = false, uw_strength = 0.6, active = true, ok = true,
     session = {}, defaults = {}, stats = { under_water = 1, water = 0.48, water_hue = 263, water_hue_after = 263, water_a = -0.012,
     water_a_after = -0.043, leak = 0.5, red = 0.09, blue = 0.18, blue_water = 0, lift = 0.94, median = 0.12,
     applied = { red = 0.09, blue = 0.18, leak = 0.5, lift = 0.94 }, ms = 300 } })
-messages.tab("water")
-expect("underwater: the rail has its button", find("rail:water") ~= nil, true)
-expect("underwater: its switches and strength", find("uw-on") ~= nil and find("uw-hl") ~= nil and find("uw-strength") ~= nil, true)
-expect("underwater: the source's Save there, not the transform's", find("input-save") ~= nil and find("input-revert") ~= nil and find("view-save") == nil, true)
-click("uw-on")
-expect("underwater: the switch", last_ran(), "script-message-to dlogm uw-set uw toggle")
-click("uw-hl")
+messages.simple("view", "adv:color")
+expect("underwater: the strength and brighter highlights", find("adv:uw-strength") ~= nil and find("adv:uw-hl") ~= nil, true)
+click("adv:uw-hl")
 expect("underwater: brighter highlights", last_ran(), "script-message-to dlogm uw-set uw_highlights toggle")
-click("input-save")
-expect("underwater: Save saves the source", last_ran(), "script-message-to workspace input-save")
-messages.tab("source")
-expect("underwater: in Source's colour too", find("uw-pick") ~= nil, true)
-messages.tab("water")
-mp.set_property_native("user-data/uwcolor", { uw = false, uw_highlights = false, uw_strength = 1, active = false, ok = true, stats = {} })
-expect("underwater: off, highlights can't be switched", (function() local before = #ran; click("uw-hl"); return #ran == before end)(), true)
-messages.tab("output")
+expect("underwater: the analysis folded", drawn_any("Red (log R/G)"), false)
+click("adv:frame")
+messages.simple("view", "adv:color")
+expect("underwater: opened, red and blue too", drawn_any("Red (log R/G)") and drawn_any("Blue (log B/G)") and drawn_any("Water purple (Oklab a)"), true)
+expect("underwater: …and what plays now, how long it took", drawn_any("Measured in 300 ms"), true)
+click("adv:frame")
+mp.set_property_native("user-data/uwcolor", { uw = false, ok = false, stats = {} })
+messages.simple("view", "home")
 
 -- The seek bar's track: a click is one exact seek; a drag seeks keyframes as it moves (Anton kept that, after trying
 -- it), the exact frame where it's let go (docs/design/seek-and-scrub.md)
@@ -719,7 +535,6 @@ expect("…exact", s3[#s3]:match("absolute%+exact$") ~= nil, true)
 
 -- The Simple part (simpleview.lua, docs/design/simple-panel.md): a GoPro HERO12 clip with HyperSmooth, nobody has said
 -- where it was shot
-local function ran_has(c) for _, r in ipairs(ran) do if r == c then return true end end return false end
 mp.set_property_native("user-data/gyroflow", { available = true, motion = true, kind = "default", view = "normal", level = "medium",
     lens_mode = "corrected", filter = "stabilized", underwater = "auto", water = false, in_camera = "HyperSmooth", denoise = false,
     chromatic = false, chromatic_available = true, optical = false, unstabilized = false })
@@ -889,8 +704,6 @@ do
         recording = { can = true, parts = 2, spans = { { 1, 3 }, { 5, 8 } }, undo = 1, frame = "16:9", follows = "camera",
                       tidy = { turns = "medium", level = true, picture = false } } })
     redraw()
-    -- (a 360° clip opens the expert settings' 360° tab; Simple again)
-    if find("rail:simple") and not find("simple:master") then click("rail:simple"); redraw() end
     -- (a caption wraps over several lines: their words joined)
     local function drawn(text)
         local words = {}
@@ -1036,8 +849,7 @@ do
     with({ export_settings = quality("highest"), denoise = false })
     expect("highest, denoise off: no denoise said", drawn("denoised from 7 frames"), false)
     mp.set_property_native("user-data/view360", { available = true })
-    -- (a 360° clip opens the expert settings' 360° tab: Save photo again)
-    messages.tab("simple"); messages.simple("view", "home/photo")
+    messages.simple("view", "home/photo")
     with({ export_settings = quality("highest"), denoise = true })
     expect("highest, a 360° clip: no denoise said", drawn("denoised from 7 frames"), false)
     expect("a 360° clip: no framing for the photo", find("photo:frame"), nil)
@@ -1166,6 +978,31 @@ expect("simple: optical motion: no horizon lock", find("simple:horizon"), nil)
 mp.set_property_native("user-data/gyroflow", g0)
 click("simple:row:stab")
 redraw()
+-- Both the gyro and motion measured from the picture (Anton 2026-12-14): a switch in Input data and in Advanced
+-- stabilization, the same message; one kind: no switch, Advanced says which
+mp.set_property_native("user-data/gyroflow", setmetatable({ motion_both = true, motion_from = "camera" }, { __index = g0 }))
+click("simple:row:stab")
+redraw()
+local opened_input = false
+if not find("simple:motion:2") and find("simple:input") then click("simple:input"); opened_input = true; redraw() end
+expect("simple: both: the switch in Input data", find("simple:motion:2") ~= nil, true)
+if find("simple:motion:2") then click("simple:motion:2"); expect("simple: the picture picked", last_ran(), "script-message-to gyroflow motion-source picture") end
+redraw()
+click("simple:adv:stab")
+redraw()
+expect("adv stab: both: the switch", find("adv:motion:2") ~= nil, true)
+mp.set_property_native("user-data/gyroflow", setmetatable({ motion_both = true, motion_from = "picture", optical = { in_water = false } }, { __index = g0 }))
+redraw()
+expect("adv stab: the picture in use: the gyro to pick", find("adv:motion:1") ~= nil and find("adv:motion:2") == nil, true)
+if find("adv:motion:1") then click("adv:motion:1"); expect("adv stab: the gyro picked", last_ran(), "script-message-to gyroflow motion-source camera") end
+mp.set_property_native("user-data/gyroflow", g0)
+redraw()
+expect("adv stab: one kind: no switch", find("adv:motion:1") == nil and find("adv:motion:2") == nil, true)
+click("simple:back")
+redraw()
+if opened_input then click("simple:input"); redraw() end
+click("simple:row:stab")
+redraw()
 
 -- No lens known and no motion data: Input data says what to do, in a fixed order
 mp.set_property_native("user-data/gyroflow", { available = false, motion = false, kind = "", view = "normal", lens_mode = "corrected", underwater = "yes", water = false,
@@ -1204,6 +1041,7 @@ panel = nil
 bindings.toggle.fn()
 redraw()
 expect("simple: Tab opens it again", find("simple:master") ~= nil, true)
+panel = nil
 bindings.playlist.fn()
 redraw()
 expect("simple: F8: the Playlist", find("simple:master"), nil)
@@ -1236,7 +1074,7 @@ mp.set_property_native("user-data/dji_telemetry", { available = false, iso = fal
 mp.set_property_native("user-data/dlogm", { log = false, curve = "", hdr = "", look = "" })
 mp.set_property_native("user-data/workspace", { path = "/footage/DJI_0001.MP4", input = {}, folder = {} })
 mp.set_property_native("user-data/afp/photo", false)
-messages.tab("output")
+messages.tab("playlist")
 now = 100
 events["file-loaded"]()
 expect("hints: none before the plugins have said", hint(), nil)
@@ -1246,8 +1084,8 @@ expect("hints: the water question", hint() and hint().title, "Under water, behin
 expect("hints: remember for the folder, ticked", hint() and hint().check.on, true)
 messages.tab("simple")
 expect("hints: none while Simple is open (it asks there)", hint(), nil)
-messages.tab("output")
-expect("hints: back with the panel on another part", hint() ~= nil, true)
+messages.tab("playlist")
+expect("hints: back with the panel on the Playlist", hint() ~= nil, true)
 answer("yes", true)
 expect("hints: Yes kept for the folder", ran_has("script-message-to workspace folder-set underwater yes"), true)
 expect("hints: …and for the clip", ran_has("script-message-to workspace input-keep underwater yes"), true)
@@ -1261,7 +1099,7 @@ expect("hints: …a gain", hint() and hint().detail:find("Steadier and straighte
 answer("details", false)
 expect("hints: Details opens Simple", find("simple:master") ~= nil, true)
 expect("hints: …with Input data open", find("simple:lens") ~= nil, true)
-messages.tab("output")
+messages.tab("playlist")
 expect("hints: ignored for this clip", hint(), nil)
 -- A camera that records the water: no question while its telemetry hasn't said; asked once it says out of water
 mp.set_property_native("user-data/workspace", { path = "/footage/DJI_0001.MP4", input = {}, folder = {} })
@@ -1281,24 +1119,149 @@ now = 120
 refresh()
 expect("hints: …for the next clip too", hint(), nil)
 
--- Expert settings off: Simple alone, without the rail, the Simple part's switch at its bottom; on again, the rail
-messages["tab"]("output")
-messages["expert"]("off")
-refresh()
-expect("expert off: no rail", find("rail:simple"), nil)
-expect("expert off: Simple shown, its switch off", find("simple:expert") ~= nil, true)
-expect("expert off: the panel at the window's edge", find("simple:expert") and find("simple:expert").x1 > 1280 - 20, true)
--- An expert part opened from Simple ("‹ Home"): Done at its end, back to Simple
-messages.tab("transform")
-refresh()
-expect("part from Simple: Done at its end", find("part:done") ~= nil, true)
-click("part:done")
-refresh()
-expect("…back to Simple", find("simple:expert") ~= nil, true)
-click("simple:expert")
-refresh()
-expect("expert on: the rail back", find("rail:simple") ~= nil, true)
-expect("expert on: still on Simple", find("simple:expert") ~= nil, true)
+
+-- What the expert view had and Simple's views have now (Anton 2026-12-14, "Yes, all 12"): each in its place
+messages.tab("simple")
+local ws_was, g_was, t_was, d_was = props["user-data/workspace"], props["user-data/gyroflow"], props["user-data/dji_telemetry"], props["user-data/dlogm"]
+-- This clip: the clip in Finder, its path; recent tags a click away; the project's folder, all clips, the previews
+-- being made and Stop, new moments on their own; the window on top; a clip with two sound tracks, which plays
+mp.set_property_native("user-data/workspace", { path = "/footage/DJI_0001.MP4", clip = "/footage/DJI_0001.MP4", project = "/footage",
+    moments = {}, moments_total = 2, clips_stats = { total = 10, previews = 4 }, clips = { done = 3, total = 10 }, moments_alone = false,
+    tags = { kind = "original", pick = "accept", list = { "Turtle" }, rating = 2, recent = { "turtle", "Reef" }, stores = { "finder" } } })
+props["track-list"] = { { type = "audio", id = 1, title = "Main", selected = true }, { type = "audio", id = 2, title = "Wind" } }
+props.ontop = false
+messages.simple("view", "clip")
+click("clip:reveal")
+expect("this clip: in Finder", last_ran(), "script-message-to footage_menu reveal")
+click("clip:copy")
+expect("this clip: its path copied", last_ran(), "script-message-to footage_menu copy-path")
+expect("this clip: a recent tag offered, not one it has", find("clip:recent:Reef") ~= nil and find("clip:recent:turtle") == nil, true)
+click("clip:recent:Reef")
+expect("this clip: a recent tag put on with a click", last_ran(), "script-message-to workspace tag-toggle Reef")
+click("clip:project-folder")
+expect("this clip: the project's folder", last_ran(), "script-message-to workspace project-folder")
+click("clip:clips-folder")
+expect("this clip: all clips in Finder", last_ran(), "script-message-to workspace clips-folder")
+expect("this clip: previews being made, Stop", drawn_any("Making clip previews: 3 of 10") and find("clip:clips-stop") ~= nil, true)
+click("clip:clips-stop")
+expect("this clip: …stopped", last_ran(), "script-message-to workspace clips-stop")
+click("clip:moments-alone")
+expect("this clip: new moments on their own", last_ran(), "script-message-to workspace moments-alone")
+click("clip:ontop")
+expect("this clip: always on top", last_ran(), "cycle ontop")
+expect("this clip: two sound tracks, a choice", find("clip:aid:2") ~= nil, true)
+click("clip:aid:2")
+expect("this clip: the second track", last_ran(), "set aid 2")
+props["track-list"] = nil
+-- A moment playing: its whole clip a button away, stabilized on its own or with its clip
+mp.set_property_native("user-data/workspace", { path = "/footage/_Moments/Turtle.afplink.mp4", clip = "/footage/DJI_0001.MP4", project = "/footage",
+    moment = { file = "/footage/_Moments/Turtle.afplink.mp4", name = "Turtle", ["in"] = 61, out = 64 }, offset = 61, moments = {}, snap = true, alone = false,
+    tags = { kind = "moment", list = {}, recent = {}, stores = {} } })
+messages.simple("view", "clip")
+expect("moment: its clip at its start", drawn_any("Open the whole clip at 1:01"), true)
+click("clip:whole")
+expect("moment: …opened", last_ran(), "script-message-to workspace open-original")
+click("clip:alone")
+expect("moment: stabilized on its own", last_ran(), "script-message-to workspace moment-alone toggle")
+-- A photo's link: its clip at the frame
+mp.set_property_native("user-data/workspace", { path = "/footage/_Stills/Turtle.jpg", clip = "/footage/DJI_0001.MP4",
+    photo = { clip = "/footage/DJI_0001.MP4", t = 12.5, name = "Turtle" }, moments = {} })
+messages.simple("view", "clip")
+expect("photo: its clip at the frame", find("clip:whole") ~= nil and drawn_any("The frame at 0:12 of DJI_0001.MP4"), true)
+mp.set_property_native("user-data/workspace", ws_was)
+messages.simple("view", "home")
+
+-- The lens picker: a profile tried kept for this clip alone; one tried before made the mode's, or forgotten; the
+-- mode's own forgotten
+local lens_rows = { { name = "HERO12 Wide", use = { keep = 1 }, verdict = "good" }, { name = "HERO12 Linear", use = { assign = "L" }, verdict = "poor" } }
+local function gy(extra) local g = {}; for k, v in pairs(g_was or {}) do g[k] = v end; for k, v in pairs(extra) do g[k] = v end
+    mp.set_property_native("user-data/gyroflow", g) end
+gy({ available = true, lens = { camera = "GoPro HERO12", lens = "HERO12 Wide", from = "own", mode_key = "HERO12 2.7K 4:3" }, lenses = { lenses = lens_rows, now = { from = "own" } } })
+messages.simple("view", "inlens")
+expect("lens: the mode's own lens can be forgotten", find("pick:lens-forget") ~= nil, true)
+click("pick:lens-forget")
+expect("lens: …forgotten for the mode", last_ran(), "script-message-to gyroflow lens-forget mode")
+click("pick:lens:2")
+expect("lens: a profile tried on this clip", last_ran(), "script-message-to gyroflow lens-try assign L")
+messages.simple("view", "inlens")
+click("pick:lens:2")
+click("pick:lens-clip")
+expect("lens: kept for this clip only (nothing put back, Home again)", last_ran() ~= "script-message-to gyroflow lens-forget clip" and find("simple:master") ~= nil, true)
+-- One tried on this clip before: picked and applied, the mode's; Cancel leaves it be
+local tried = { { name = "HERO12 Linear", use = { promote = true }, clip = true, in_use = true, verdict = "clip" } }
+for _, r in ipairs(lens_rows) do tried[#tried + 1] = r end
+gy({ available = true, lens = { camera = "GoPro HERO12", lens = "HERO12 Linear", from = "clip" }, lenses = { lenses = tried, clip_lens = true, now = { from = "clip" } } })
+messages.simple("view", "inlens")
+expect("lens: the clip's own can be forgotten", find("pick:lens-forget") ~= nil, true)
+local n = #ran
+click("pick:lens:1")
+expect("lens: the clip's own picked: nothing to try, it's on", #ran, n)
+click("pick:cancel")
+expect("lens: Cancel leaves the clip's own be", #ran, n)
+messages.simple("view", "inlens")
+click("pick:lens:1")
+click("pick:apply")
+expect("lens: Apply makes it the mode's", last_ran(), "script-message-to gyroflow lens-use promote -")
+-- Input data: where the lens comes from; no profile: the lens type and the camera's mode number; the file's own turn
+messages.simple("view", "home")
+messages.simple("input", "open")
+redraw()
+expect("input: tried on this clip only, said", drawn_any("Tried on this clip only"), true)
+gy({ available = true, lens = { camera = "GoPro HERO12", lens = "HERO12 Wide", from = "own", mode_key = "HERO12 2.7K 4:3" }, file_rotation = 90, rotation = 0 })
+redraw()
+expect("input: kept for every clip of its mode", drawn_any("Kept for every clip of HERO12 2.7K 4:3"), true)
+expect("input: the file's own turn", drawn_any("The file says it's turned 90°"), true)
+gy({ available = false, lens = { camera = "GoPro HERO12", type_label = "Wide", mode = 23 } })
+redraw()
+expect("input: no ready lens, its type and mode", drawn_any("No ready lens (Wide, mode 23) for the GoPro HERO12"), true)
+-- An HDR clip's Dolby Vision profile
+mp.set_property_native("user-data/dlogm", { log = false, curve = "", hdr = "pq", look = "dv", dv_own = true, dv_profile = "8.1", looks = { "hdr", "dv" } })
+redraw()
+expect("input: the Dolby Vision profile", drawn_any("Dolby Vision profile 8.1"), true)
+-- Advanced colour for an HDR clip: the look's note, and the default for HDR clips too
+messages.simple("view", "adv:color")
+expect("colour: what the look is", drawn_any("the file's own Dolby Vision metadata"), true)
+expect("colour: the default for HDR clips too", find("adv:remember") ~= nil, true)
+click("adv:remember")
+expect("colour: …kept", last_ran(), "script-message-to dlogm remember")
+mp.set_property_native("user-data/dlogm", d_was)
+-- Advanced stabilization of a clip with its Gyroflow project: its projection said
+gy({ available = true, kind = "project", motion = true, project_info = { horizon = 0, projection = "equidistant", width = 3840, height = 2160 } })
+messages.simple("view", "adv:stab")
+expect("stab: the project's projection", drawn_any("Equidistant"), true)
+gy({})
+-- Advanced telemetry: depth, height and altitude each a line of its own
+mp.set_property_native("user-data/dji_telemetry", { available = true, visible = true, model = "x", shown = { depth = true },
+    has = { depth = true, height = true, altitude = true } })
+messages.simple("view", "adv:tele")
+expect("telemetry: depth, height and altitude apart", find("adv:field:depth") ~= nil and find("adv:field:height") ~= nil and find("adv:field:altitude") ~= nil, true)
+click("adv:field:altitude")
+expect("telemetry: the altitude alone", last_ran(), "script-message-to dji_telemetry field altitude yes")
+mp.set_property_native("user-data/dji_telemetry", { available = true, visible = true, model = "x", shown = {}, has = { altitude = true } })
+messages.simple("view", "adv:tele")
+expect("telemetry: the altitude without a height", find("adv:field:altitude") ~= nil, true)
+mp.set_property_native("user-data/dji_telemetry", t_was)
+-- Home: where the settings are kept; Help & about at its bottom: the version, the keys, the reports, the links
+messages.simple("view", "home")
+mp.set_property_native("user-data/workspace", { path = "/footage/DJI_0001.MP4", input = {}, folder = {}, view_from = "moment" })
+expect("home: where its settings are kept", drawn_any("Settings kept in this moment"), true)
+mp.set_property_native("user-data/workspace", { path = "/footage/DJI_0001.MP4", input = {}, folder = {} })
+expect("home: nothing saved yet, said", drawn_any("Nothing saved for this clip yet"), true)
+mp.set_property_native("user-data/footage_menu", { keys = true })
+mp.set_property_native("user-data/agent", { ok = true })
+click("simple:help")
+expect("help: its view, ‹ Home and Done", find("simple:back") ~= nil and find("simple:done") ~= nil, true)
+expect("help: keys, the reports, the links", find("keys") ~= nil and find("note") ~= nil and find("report") ~= nil and find("website") ~= nil and find("github") ~= nil, true)
+click("keys")
+expect("help: Keys…", last_ran(), "script-message-to footage_menu keys")
+click("note")
+expect("help: Note for the agent…", last_ran(), "script-binding agent/report")
+click("simple:done")
+expect("help: Done, Home again", find("simple:master") ~= nil, true)
+mp.set_property_native("user-data/workspace", ws_was)
+mp.set_property_native("user-data/gyroflow", g_was)
+messages.simple("view", "home")
+
 
 -- Telemetry, the fifth row: its switch is the overlay's; open, Depth (under water) · Photo · Speed
 mp.set_property_native("user-data/dji_telemetry", { available = true, visible = true, water = "in", model = "Osmo Action 6",
@@ -1374,7 +1337,7 @@ expect("save: undone", last_ran(), "script-message-to workspace changes-undo")
 mp.set_property_native("user-data/workspace", ws0)
 refresh()
 
--- Show panel on startup: Simple's switch under the expert one, off and on again
+-- Show panel on startup: Simple's switch at its bottom, off and on again
 expect("startup: its switch, on", find("simple:startup") ~= nil, true)
 click("simple:startup")
 refresh()

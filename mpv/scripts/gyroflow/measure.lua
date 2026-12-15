@@ -1,14 +1,15 @@
 -- Ctrl+m: the clip's motion measured from its picture (vs-gyroflow's gyroflow-optical, Gyroflow's own analysis run by
 -- the player: no Gyroflow app, no project), kept in <stem>.afp-motion beside it, and the clip played again with it from
 -- where it was (docs/design/optical-without-gyroflow.md). For a clip without motion data the player stabilizes with: none
--- recorded, or the camera's own stabilization on. A clip measured before is measured again; one with a Gyroflow project
--- isn't (the project plays).
+-- recorded, or the camera's own stabilization on; one stabilized with its gyro too, then played with what's measured
+-- (the gyro kept to choose: env.choose). A clip measured before is measured again; one with a Gyroflow project isn't
+-- (the project plays).
 --
 -- How far it is: user-data/gyroflow/measuring, the fraction done (false when nothing is measured), for the side panel,
 -- and a card. The measuring goes on while the clip plays; another clip opened meanwhile doesn't stop it.
 --
 -- Also the lens chosen in the side panel for the clip's whole mode (script messages assign-lens <id>, forget-lens), and
--- the panel's lens dialog (side-panel/lensdialog.lua), the Library's in the player: lens-dialog (the mode's lenses,
+-- the panel's Lens profile picker (side-panel/simplepick.lua), the Library's in the player: lens-dialog (the mode's lenses,
 -- gyroflow-optical --lenses, in user-data/gyroflow/lenses), lens-find / lens-estimate / lens-estimate-linear (Estimate as
 -- linear: the picture already straight, only its focal length fitted; run on the clip playing, how far
 -- in user-data/gyroflow/lens_job, the list read again as lenses are tried), lens-quick (Find stopped at the first lens
@@ -17,7 +18,8 @@
 -- assign <id> (this clip alone takes it: source.lens in its own file, which wins over its mode's), lens-forget clip|mode.
 --
 --   require('measure').setup(env), env: { source = function() -> the plugin's current source, path = clip_path,
---                                         again = play_again, notify = mp.notify, options = the plugin's options }
+--                                         again = play_again, notify = mp.notify, options = the plugin's options,
+--                                         choose = function(path, "picture") the motion a clip with both plays with }
 
 local mp = require 'mp'
 local utils = require 'mp.utils'
@@ -47,10 +49,9 @@ function M.setup(env)
             return env.notify({ id = "gyroflow:measure", kind = "info", seconds = 4, title = "It has a Gyroflow project",
                                 detail = "The project plays: its motion is the project's" })
         end
-        if source and source.kind == "default" and not source.optical then
-            return env.notify({ id = "gyroflow:measure", kind = "info", seconds = 4, title = "Stabilized with its own gyro",
-                                detail = "The camera's motion data is better than what the picture says" })
-        end
+        -- A clip stabilized with its own gyro measured too: asked for, it then plays with the measured motion, the
+        -- gyro kept to go back to (motion-source; Anton 2026-12-14, the choice where a clip has both)
+        local had_gyro = source and source.kind == "default" and not source.optical
         local dir = platform.temp_dir()
         local tag = string.format("mpv-measure-%d-%d", utils.getpid(), math.floor(mp.get_time() * 1000))
         local request = utils.join_path(dir, tag .. ".json")
@@ -99,7 +100,9 @@ function M.setup(env)
             -- The motion measured beside the clip (<stem>.afp-motion) noted to the project's catalog, as the player's
             -- other writes are: the Library shows the clip as measured (its probe answer worked out again)
             mp.commandv("script-message-to", "workspace", "catalog-note", (path:gsub("%.[^./\\]+$", "") .. ".afp-motion"))
-            env.notify({ id = "gyroflow:measure", kind = "done", seconds = 4, title = "Motion measured", detail = name })
+            if had_gyro and env.choose then env.choose(path, "picture") end
+            env.notify({ id = "gyroflow:measure", kind = "done", seconds = 4, title = "Motion measured",
+                         detail = had_gyro and (name .. ": played with it, the gyro kept (Stabilization › Motion data)") or name })
             -- Played again with it, from where it is, when it's still the clip playing
             if env.path() == path then env.again() end
         end)
