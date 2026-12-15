@@ -665,6 +665,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | `footage_menu` | — | `mpv/scripts/side-panel/main.lua` |
 | `footage_menu/loaded` | `mpv/scripts/footage-menu/main.lua` | — |
 | `gyroflow` | — | `mpv/scripts/gyroflow/export.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/scrub.lua`, `mpv/scripts/side-panel/tour.lua` and 4 more |
+| `gyroflow/again` | `mpv/scripts/gyroflow/play.lua` | `mpv/scripts/side-panel/unsaved.lua` |
 | `gyroflow/ask_when_slow` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/aspect` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/available` | `mpv/scripts/gyroflow/bundle.lua` | — |

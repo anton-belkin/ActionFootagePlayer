@@ -75,7 +75,7 @@ local resume = nil
 
 -- What add_filter would play the clip with, when render_args asks for it instead
 
-local function add_filter(source, done)
+local function add_filter(source, done, hand)
     done = done or function() end
     S.current_source = source
     -- The bundle saved for it, else the session's; then the input's turn and lens. With a Gyroflow project, what it
@@ -83,6 +83,14 @@ local function add_filter(source, done)
     -- zoom left out, off: the project not used), with none saved the project as it is; nor the output's lens (as
     -- recorded, or a projection in place of the project's), with none saved the project's
     local saved = fixed()
+    -- Played again (play_again: a lens applied, the motion measured): what the hand changed since it opened, over the
+    -- saved bundle (with none saved, the session kept it). Anton 2026-12-15: a new lens put Wide back to Crop
+    if hand and type(saved) == "table" and not has_project(source) then
+        local m = {}
+        for k, v in pairs(saved) do m[k] = v end
+        for k, v in pairs(hand) do m[k] = v end
+        saved = m
+    end
     local off = take(saved)
     clip_settings(source)
     if has_project(source) then
@@ -230,8 +238,10 @@ local function setup(done)
     S.frame = { aspect = "original", orientation = "as-is", rotation = 0, projection = "linear" }
     S.stab_off = take(fixed())
     clip_settings(nil)
-    if resume and resume.path == mp.get_property("path") and resume.pos then mp.set_property("file-local-options/start", tostring(resume.pos)) end
+    local again = resume and resume.path == mp.get_property("path") and resume or nil
+    if again and again.pos then mp.set_property("file-local-options/start", tostring(again.pos)) end
     resume = nil
+    mp.set_property_native("user-data/gyroflow/again", false)
     local path = clip_path()
     if not file_exists(GPU_TABLE) then
         if find_project(path) then mp.msg.warn("gyroflow-gpu-table missing at " .. GPU_TABLE) end
@@ -247,7 +257,7 @@ local function setup(done)
         add_filter(source, function()
             done()
             if source.kind == "project" then find_water(path, source) end
-        end)
+        end, again and again.hand)
     end)
 end
 
@@ -268,9 +278,21 @@ function M.on_load(hook)
 end
 
 -- The clip loaded again from where it plays (or from `pos`: a lens previewed on a stretch, from its start): to
--- stabilize it with a project that wasn't there when it loaded
+-- stabilize it with a project that wasn't there when it loaded, a lens applied, its motion measured. Only that
+-- changes: what the hand changed since it opened goes with it (`hand`: where a bundle saved for it plays; the
+-- session's plays one with none), and user-data/gyroflow/again tells the side panel it's the same clip, not the
+-- next (it puts the session back to the defaults as a clip ends: unsaved.lua). Anton 2026-12-15: "a lens change
+-- must keep the clip's other settings"
 play_again = function(pos)
-    resume = { path = mp.get_property("path"), pos = tonumber(pos) or mp.get_property_number("time-pos") }
+    local hand = nil
+    if S.loaded_with and S.current_source and not has_project(S.current_source) and type(fixed()) == "table" then
+        hand = {}
+        for k, v in pairs(W.plays_bundle()) do
+            if S.loaded_with[k] ~= v then hand[k] = v end
+        end
+    end
+    resume = { path = mp.get_property("path"), pos = tonumber(pos) or mp.get_property_number("time-pos"), hand = hand }
+    mp.set_property_native("user-data/gyroflow/again", true)
     mp.commandv("playlist-play-index", "current")
 end
 
