@@ -13,7 +13,7 @@ processes in [architecture.md](architecture.md), settings in [settings-flow.md](
 | Word | Meaning | In the code |
 |---|---|---|
 | **Original**, **clip**, **source** | A video as the camera wrote it. Never written to: everything about it goes beside it or into the project. "Source" is the clip seen from something made from it (a moment's source). | `workspace/opening.lua`, `library/src/index.rs` |
-| **Trip**, **project** | The folder with a `Project.afproject` in it, and everything under it and its locations. Made only when asked (the side panel's Project tab, the Library). What `Project.afproject` holds: [files-and-formats.md](files-and-formats.md). | `workspace/projectfile.lua`, `catalog/src/project.rs` |
+| **Trip**, **project** | The folder with a `Project.afproject` in it, and everything under it and its locations. Made only when asked (the side panel's This clip, the Library). What `Project.afproject` holds: [files-and-formats.md](files-and-formats.md). | `workspace/projectfile.lua`, `catalog/src/project.rs` |
 | **Workspace** | The player's name for a clip's project, found by walking up from the clip, or through a pointer. The workspace plugin is the code that finds it. | `workspace/workspace.lua`, `vs-gyroflow/src/workspace.rs` |
 | **Location** | A folder outside the project's own tree whose footage belongs to the project (a card's copy on a NAS share, another disk). Listed in `Project.afproject` `locations`, with the `hosts` it can be reached by. | `catalog/src/locations.rs` |
 | **Pointer** | A `.afplocation` file at a location's root, saying which project (by id) it belongs to. Counts only for its project's id. | `workspace.lua`, `workspace.rs`, `catalog` `pointer_project` |

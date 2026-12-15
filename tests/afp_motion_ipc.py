@@ -71,15 +71,17 @@ SHOTS = None
 
 
 def shots(pl, name):
-    """The side panel's Source and Transform tabs as they show the clip, drawn over its frame: <SHOTS>/<case>-<tab>.png
-    (the panel's own dump of what it draws, as subtitles in mpv's screenshot: vo=null draws nothing itself)"""
+    """The side panel's Simple Home (Input data open) and Advanced stabilization as they show the clip, drawn over its
+    frame: <SHOTS>/<case>-<view>.png (the panel's own dump of what it draws, as subtitles in mpv's screenshot: vo=null
+    draws nothing itself). (The expert Source and Transform tabs until 2026-12-14)"""
     pl.cmd("set_property", "pause", True)
-    for tab in ["source", "transform"]:
-        ass = os.path.join(SHOTS, "%s-%s.ass" % (name, tab))
-        png = os.path.join(SHOTS, "%s-%s.png" % (name, tab))
+    pl.cmd("script-message-to", "side_panel", "simple", "input", "open")
+    for tab in ["home", "adv:stab"]:
+        ass = os.path.join(SHOTS, "%s-%s.ass" % (name, tab.replace(":", "-")))
+        png = os.path.join(SHOTS, "%s-%s.png" % (name, tab.replace(":", "-")))
         if os.path.exists(ass):
             os.remove(ass)  # waited for below: an old one would be taken for it
-        pl.cmd("script-message-to", "side_panel", "tab", tab)
+        pl.cmd("script-message-to", "side_panel", "simple", "view", tab)
         time.sleep(0.7)
         pl.cmd("script-message-to", "side_panel", "dump", ass, "1920", "1080", "1")
         for _ in range(30):

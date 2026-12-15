@@ -109,12 +109,12 @@ local function current_view()
 end
 
 -- The clip's project, for what needs one (moments, exports, clip previews). None is made by itself: the side panel's
--- Project tab opens, where one is initialized in a folder of the user's choice (init-project). Marks need none
+-- Project view opens, where one is initialized in a folder of the user's choice (init-project). Marks need none
 local function need_project(what)
     if state.project then return state.project end
     mp.commandv("script-message-to", "side_panel", "tab", "project")
     mp.osd_message(what .. " needs the project: initialize it first, in the folder of your choice\n"
-        .. "(the side panel's Project tab, or right click: Project)", 5)
+        .. "(the side panel's Project view, or right click: Project)", 5)
     return nil
 end
 
