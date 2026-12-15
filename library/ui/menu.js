@@ -162,7 +162,7 @@ function itemInfo(it) {
   const tags = (it.tags || []).length ? '<span class="chips">' + it.tags.map((t) => '<span class="chip tag">' + esc(t) + '</span>').join("") + '</span>' : "";
   if (it.kind === "clip") {
     const probe = PROBES[it.path];
-    h += infoSec("Clip", kv([["Recorded", it.date], ["Length", it.dur], ["Size", sizeText(it.size)], ["Camera", it.cam || (probe ? "Unknown" : "Reading…")], ["Lens", it.is360 ? "" : (lensName(it) || (probe ? "" : "Reading…")) + (lensFrom(it) && lensFrom(it) !== "file" && lensFrom(it) !== "project" ? " · " + LENS_FROM[lensFrom(it)].toLowerCase() : "")],
+    h += infoSec("Clip", kv([["Recorded", it.date], ["Length", it.dur], ["Size", sizeText(it.size)], ["Camera", it.cam ? it.cam + (it.camLens ? ", " + it.camLens : "") : (probe ? "Unknown" : "Reading…")], ["Lens", it.is360 ? "" : lensRowText(it, probe)],
       ["Color", it.color], ["Picture", resText(probe)], ["Shape", it.is360 ? "360°" : probe ? "Flat" : ""], ["In or out of water", probe && probe.water ? "Recorded by the camera" : ""],
       ["Motion data", it.measured ? "Measured from the picture" + (probe.measured && probe.measured.in_water ? ", in water" : ", in air") + (it.readoutLeftOut ? ", without the rolling shutter: measure again" : "") : it.motion === true ? "In the clip" + (probe.mode && probe.mode !== "default" ? " (" + probe.mode + ")" : "") + (it.camStab ? ", stabilized on top of the camera's " + it.camStab : "") : it.motion === false ? (it.camStab ? "None, stabilized in the camera (" + it.camStab + ")" : "None") : ""],
       ["Tags", tags, false, true]]));
