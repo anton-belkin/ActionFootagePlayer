@@ -320,7 +320,8 @@ function M.lens_loaded()
                 S.current_lens = { camera = info.camera or "", lens = info.lens or "", mode = tonumber(info.mode),
                                  type_label = typ and (label_of[typ] or typ) or nil, from = info.from or "", mode_key = info.mode_key,
                                  candidates = type(info.candidates) == "table" and info.candidates or {},
-                                 phone = phone, missing = type(info.missing) == "string" and info.missing or nil }
+                                 phone = phone, missing = type(info.missing) == "string" and info.missing or nil,
+                                 focal_only = info.focal_only == true }
                 publish()
             end
         end)

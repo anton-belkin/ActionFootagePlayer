@@ -750,7 +750,7 @@ A key read with nothing listed as its writer is covered by a key above or below 
 | `AFP_CHROMATIC_GLSL` | `vs-gyroflow/src/bin/gyroflow-export/post.rs` | — |
 | `AFP_COLLABORATION` | `tools/nas-helper/compose.yaml`, `tools/nas-helper/helper.py`, `tools/nas-helper/nas_settings.py` | — |
 | `AFP_COMPUTER_NAME` | `tools/nas-helper/helper.py`, `tools/nas-helper/nas_settings.py` | — |
-| `AFP_CURATED_LENSES` | `library/src/index.rs`, `vs-gyroflow/src/lens_pick.rs` | `tests/afp_motion_ipc.py`, `tests/lens_dialog_ipc.py`, `vs-gyroflow/tests/camera_meta.rs` |
+| `AFP_CURATED_LENSES` | `library/src/index.rs`, `vs-gyroflow/src/lens_pick.rs` | `tests/afp_motion_ipc.py`, `tests/lens_dialog_ipc.py`, `tools/one_off/probes_keep_not_straight.py`, `vs-gyroflow/tests/camera_meta.rs` |
 | `AFP_DENOISE` | `tools/nas-helper/helper.py`, `tools/nas-helper/nas_settings.py`, `tools/stream/afp_stream.py` | `tests/stream_looks_test.py` |
 | `AFP_DJI_LUT` | `vs-gyroflow/src/youtube.rs` | — |
 | `AFP_EMPTY_THREADS` | `vs-gyroflow/src/bin/afp-cut.rs` | — |

@@ -207,8 +207,8 @@ pub struct LensInfo {
     /// (a drone's), null for none
     pub default: Option<String>,
     /// The lens loaded is a focal length alone: nothing in the picture to correct, so the player doesn't add the
-    /// filter to correct it (camera_and_lens says "" for it)
-    #[serde(skip)]
+    /// filter to correct it (camera_and_lens says "" for it); the side panel says "straight already" for it. Only when true
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
     pub focal_only: bool,
     /// The lens mode the camera wrote, as its number (DJI's fov_type, the HERO4's SETT), for a camera with lens types: shown as
     /// "Unknown (mode 6)" while the curated list doesn't name it

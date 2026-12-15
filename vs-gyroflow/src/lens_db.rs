@@ -54,7 +54,12 @@ fn size_of(s: &str) -> Option<(usize, usize)> {
 impl ModeKey {
     /// A clip's (`path` for its lens type: the one given to it, recorded, or its camera's default)
     pub fn of(path: &str, clip: &Clip) -> ModeKey {
-        let mode = clip.lens_type(path).unwrap_or_else(|| clip.lens_mode.clone());
+        // The type chosen or recorded, else the clip's own lens where it names one (a phone's "wide", "front": the curated
+        // list's one type for every iPhone mustn't put its cameras under one lens), else the camera's default type
+        let own = Some(clip.lens_mode.clone()).filter(|m| !m.is_empty());
+        let mode = crate::lens_pick::chosen_type(path)
+            .or_else(|| crate::lens_pick::recorded_type_named(&clip.camera, path, &clip.lens_mode))
+            .or(own).or_else(|| crate::lens_pick::default_type(&clip.camera)).unwrap_or_default();
         // As Gyroflow's identifier says it ("HS EIS"), else as the camera's own metadata does (a DJI's EIS: "EIS:
         // RockSteady"; off: "")
         let eis = clip.id.as_ref().map(|i| i.additional.clone()).filter(|a| !a.is_empty()).or_else(|| clip.in_camera.clone()).unwrap_or_default();

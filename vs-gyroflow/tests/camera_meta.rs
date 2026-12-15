@@ -45,17 +45,27 @@ fn an_iphone_5s_front_camera_is_named_and_says_why_it_has_no_lens() {
 }
 
 #[test]
-fn an_iphone_14_pro_main_camera_takes_a_profile_of_its_model_lens_and_size() {
+fn an_iphone_14_pro_main_camera_takes_the_files_focal_length_times_the_crop() {
     let path = clip("iphone14pro-wide.moov", "IMG_5891.MOV");
     let info = probe::lens_info(&path.to_string_lossy()).expect("read");
     assert_eq!(info.camera, "Apple iPhone 14 Pro");
     let m = info.meta.clone().unwrap();
     assert_eq!((m.lens_model.as_str(), m.focal_35mm, m.lens.as_deref()), ("iPhone 14 Pro back camera 6.86mm f/1.78", Some(24.0), Some("wide")));
-    // Gyroflow's database has the 14 Pro's main camera at 3840x2160 ("1x", "Main 24mm", "Wide", ...): one of them, at
-    // the nearest rate (29.97 for its 30), none with a readout
-    assert_eq!(info.from, "database", "{info:?}");
-    assert!(info.lens.contains("iPhone 14 Pro") && info.lens.contains("no readout"), "{}", info.lens);
+    // The phone straightens its video itself: the curated list's type for every iPhone, a focal length only, the file's
+    // 24 mm times the stabilization's crop (1.27)
+    assert_eq!((info.from.as_str(), info.focal_only), ("list", true), "{info:?}");
+    assert!(info.lens.contains("24 mm from the file × 1.27 = 30.5 mm"), "{}", info.lens);
     assert!(info.missing.is_empty());
+    // Its mode stays its own camera's: a lens kept for its main camera isn't its telephoto's
+    assert!(info.mode_key.starts_with("Apple iPhone 14 Pro · wide · 3840x2160"), "{}", info.mode_key);
+    // The lens is a pinhole's with that focal length: 30.48 mm on 3840x2160 is 3105 px
+    let pick = lens_pick::for_clip(&path.to_string_lossy(), &lens_pick::Clip { camera: m.name(), lens_mode: "wide".into(), width: 3840, height: 2160, fps: 30.0, meta: Some(m.clone()), ..Default::default() }, false).unwrap();
+    let fx = pick.profile.fisheye_params.camera_matrix[0][0];
+    assert!((fx - 30.48 * (3840f64.hypot(2160.0)) / 43.2666).abs() < 1.0, "{fx}");
+    assert!(pick.profile.fisheye_params.distortion_coeffs.iter().all(|c| *c == 0.0));
+    // Gyroflow's database profiles of its main camera stay to choose from
+    let choices = lens_pick::candidates(&path.to_string_lossy(), &lens_pick::Clip { camera: m.name(), lens_mode: "wide".into(), width: 3840, height: 2160, fps: 30.0, meta: Some(m.clone()), ..Default::default() }, 20);
+    assert!(choices.iter().any(|(c, _)| c.label.contains("iPhone 14 Pro")), "{:?}", choices.iter().map(|(c, _)| &c.label).collect::<Vec<_>>());
     assert!(!info.print.is_empty(), "a render's recipe takes the lens");
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }

@@ -248,9 +248,16 @@ pub enum Profile {
     /// No lens distortion: the picture taken as a pinhole camera's with this focal length, for a picture the camera has
     /// already made straight (in-camera stabilization, distortion correction). `focal_35mm`: its 35 mm equivalent, on the
     /// diagonal as cameras give it; or `hfov`: how wide the picture is, in degrees across
+    ///
+    /// `from_file`: the clip's own 35 mm focal length where its file says it (camera_meta.rs: an iPhone's
+    /// focal_length.35mm_equivalent), times `crop`, how much narrower the video is than that (the phone's stabilization
+    /// crops it: 1.27 for an iPhone's, measured against Gyroflow's calibrated profiles); `focal_35mm` or `hfov` then only
+    /// where the file doesn't say, none: no lens from it
     Focal {
         #[serde(default)] focal_35mm: Option<f64>,
         #[serde(default)] hfov: Option<f64>,
+        #[serde(default)] from_file: bool,
+        #[serde(default)] crop: Option<f64>,
     },
 }
 
@@ -259,6 +266,8 @@ impl Profile {
     pub fn describe(&self) -> String {
         match self {
             Profile::Named(s) => s.clone(),
+            Profile::Focal { from_file: true, crop, .. } => format!("focal length only, the file's{}",
+                crop.filter(|c| *c != 1.0).map(|c| format!(" × {c} (stabilization crop)")).unwrap_or_default()),
             Profile::Focal { focal_35mm: Some(f), .. } => format!("focal length only, {f} mm (35 mm equivalent)"),
             Profile::Focal { hfov: Some(a), .. } => format!("focal length only, {a}° across"),
             Profile::Focal { .. } => "focal length only, but neither focal_35mm nor hfov given".into(),
@@ -402,10 +411,20 @@ pub fn lists() -> std::sync::Arc<Lists> {
 // A camera as the list and Gyroflow name it, compared without case and spaces ("DJI OsmoAction6", "DJI Osmo Action 6")
 fn camera_key(camera: &str) -> String { camera.to_lowercase().replace(' ', "") }
 
+/// A camera's entry in the curated list: its own, else the longest one named by a prefix and "*" ("Apple iPhone*": every
+/// iPhone, a model's own entry still first)
+fn camera_entry<'a>(l: &'a Lists, camera: &str) -> Option<&'a CuratedCamera> {
+    let key = camera_key(camera);
+    if key.is_empty() { return None; }
+    l.cameras.get(&key).or_else(|| l.cameras.iter()
+        .filter(|(k, _)| k.strip_suffix('*').is_some_and(|p| !p.is_empty() && key.starts_with(p)))
+        .max_by_key(|(k, _)| k.len()).map(|(_, c)| c))
+}
+
 /// The lens types the curated list has for a camera ("DJI OsmoAction6"), in its order: what the Library offers for
 /// the clips selected. Empty for a camera it hasn't
 pub fn lens_types(camera: &str) -> Vec<LensType> {
-    lists().cameras.get(&camera_key(camera)).map(|c| c.types.clone()).unwrap_or_default()
+    camera_entry(&lists(), camera).map(|c| c.types.clone()).unwrap_or_default()
 }
 
 /// The type the camera recorded the clip in, as the curated list names it ("wide"), by the camera's own number for its
@@ -415,7 +434,7 @@ pub fn recorded_type(camera: &str, path: &str) -> Option<String> { recorded_type
 /// `recorded_type`, else by Gyroflow's name for the lens mode (`lens_mode`: "Wide", "Linear"; "" for none)
 pub fn recorded_type_named(camera: &str, path: &str, lens_mode: &str) -> Option<String> {
     let l = lists();
-    let c = l.cameras.get(&camera_key(camera))?;
+    let c = camera_entry(&l, camera)?;
     if let Some(t) = crate::probe::recorded_lens_mode(path).and_then(|m| c.recorded.get(&m.to_string())) { return Some(t.clone()); }
     let name = lens_mode.trim().to_lowercase();
     if name.is_empty() { return None; }
@@ -424,7 +443,7 @@ pub fn recorded_type_named(camera: &str, path: &str, lens_mode: &str) -> Option<
 
 /// The type the curated list gives a camera's clips that neither were given one nor recorded one it names
 pub fn default_type(camera: &str) -> Option<String> {
-    lists().cameras.get(&camera_key(camera))?.default.clone()
+    camera_entry(&lists(), camera)?.default.clone()
 }
 
 /// A camera as the player names it: Gyroflow's brand and model, or, when Gyroflow doesn't know the model (a Mini 4
@@ -607,9 +626,17 @@ fn focal_profile(focal_35mm: Option<f64>, hfov: Option<f64>, w: usize, h: usize)
 }
 
 /// The lens profile a curated type's profile is, for a video of this size, with the name it's shown by
-fn load_profile(p: &Profile, dir: Option<&std::path::Path>, w: usize, h: usize) -> Result<(LensProfile, String, bool), String> {
+/// (`file_focal`: the clip's own 35 mm focal length, where its file says it: for a Focal type `from_file`)
+fn load_profile(p: &Profile, dir: Option<&std::path::Path>, w: usize, h: usize, file_focal: Option<f64>) -> Result<(LensProfile, String, bool), String> {
     match p {
-        Profile::Focal { focal_35mm, hfov } => Ok((focal_profile(*focal_35mm, *hfov, w, h)?, p.describe(), false)),
+        Profile::Focal { from_file: true, crop, .. } if file_focal.is_some_and(|f| f > 0.0) => {
+            let (f, c) = (file_focal.unwrap_or_default(), crop.filter(|c| *c > 0.0).unwrap_or(1.0));
+            let mm = (f * c * 10.0).round() / 10.0;
+            let name = if c == 1.0 { format!("focal length only, {f} mm from the file (35 mm equivalent)") }
+                       else { format!("focal length only, {f} mm from the file × {c} = {mm} mm (35 mm equivalent, stabilization crop)") };
+            Ok((focal_profile(Some(f * c), None, w, h)?, name, false))
+        }
+        Profile::Focal { focal_35mm, hfov, .. } => Ok((focal_profile(*focal_35mm, *hfov, w, h)?, p.describe(), false)),
         Profile::Named(key) => {
             if let Some(lp) = db().get_by_id(key) { return Ok((lp.clone(), lp.get_display_name(), lp.official)); }
             let path = std::path::Path::new(key);
@@ -666,9 +693,19 @@ pub fn for_mode(path: &str, clip: &Clip, in_file: bool) -> Option<Pick> {
         let file_first = in_file && t.file_first && !by_hand;
         if let Some(p) = t.profile_for(clip.width, clip.height).filter(|_| !file_first && (by_hand || local.is_none())) {
             let focal_only = matches!(p, Profile::Focal { .. });
-            match load_profile(p, t.dir.as_deref(), clip.width, clip.height) {
-                Ok((profile, name, official)) => return Some(Pick { profile, name, official, votes: (0, 0), exact: false, curated: Some(t.label.clone()), focal_only, local: None }),
-                Err(e) => log::error!("Curated lenses, {} {}: {e}", clip.camera, t.id),
+            let meta = clip.meta.as_ref();
+            let file_focal = meta.and_then(|m| m.focal_35mm);
+            // (a phone's type that takes the file's focal length, for a clip whose file doesn't say it: no lens from it)
+            let nothing = matches!(p, Profile::Focal { from_file: true, focal_35mm: None, hfov: None, .. }) && file_focal.is_none();
+            if !nothing {
+                match load_profile(p, t.dir.as_deref(), clip.width, clip.height, file_focal) {
+                    Ok((mut profile, name, official)) => {
+                        // The file's own readout, where it has one (an iPhone 5s's)
+                        if focal_only { if let Some(r) = meta.and_then(|m| m.readout_ms) { profile.frame_readout_time = Some(r); } }
+                        return Some(Pick { profile, name, official, votes: (0, 0), exact: false, curated: Some(t.label.clone()), focal_only, local: None });
+                    }
+                    Err(e) => log::error!("Curated lenses, {} {}: {e}", clip.camera, t.id),
+                }
             }
         }
     }
@@ -1222,25 +1259,57 @@ mod tests {
         assert_eq!((a6.default.as_deref(), a6.types.len()), (Some("flat"), 3));
         let wide = &a6.types[0];
         assert_eq!(wide.label, "Wide (mine)");
-        assert_eq!(wide.profile_for(3840, 2160), Some(&Profile::Focal { focal_35mm: Some(16.0), hfov: None }));
+        assert_eq!(wide.profile_for(3840, 2160), Some(&Profile::Focal { focal_35mm: Some(16.0), hfov: None, from_file: false, crop: None }));
         assert_eq!(wide.profile_for(2880, 3840), Some(&Profile::Named("mine.json".into())));
-        assert_eq!(wide.profile_for(1440, 1080), Some(&Profile::Focal { focal_35mm: None, hfov: Some(90.0) }));
+        assert_eq!(wide.profile_for(1440, 1080), Some(&Profile::Focal { focal_35mm: None, hfov: Some(90.0), from_file: false, crop: None }));
         assert_eq!(wide.profile_for(1080, 1080), None);
         // 16 mm on the diagonal of 4K 16:9: 4406 px / 43.27 mm * 16 mm
-        let (lp, name, _) = load_profile(wide.profile_for(3840, 2160).unwrap(), wide.dir.as_deref(), 3840, 2160).unwrap();
+        let (lp, name, _) = load_profile(wide.profile_for(3840, 2160).unwrap(), wide.dir.as_deref(), 3840, 2160, None).unwrap();
         let f = lp.fisheye_params.camera_matrix[0][0];
         assert!((f - 16.0 * (3840f64.powi(2) + 2160f64.powi(2)).sqrt() / 43.2666).abs() < 0.01, "{f}");
         assert!(name.starts_with("focal length only"), "{name}");
         // As Gyroflow takes a profile handed to it as text (StabilizationManager::load_lens_profile)
         assert!(LensProfile::default().load_from_data(&lp.get_json().unwrap()).is_ok());
-        let (lp, name, _) = load_profile(wide.profile_for(2880, 3840).unwrap(), wide.dir.as_deref(), 2880, 3840).unwrap();
+        let (lp, name, _) = load_profile(wide.profile_for(2880, 3840).unwrap(), wide.dir.as_deref(), 2880, 3840, None).unwrap();
         assert_eq!((lp.calib_dimension.w, name.as_str()), (3840, "mine.json"));
-        let (lp, _, _) = load_profile(&Profile::Focal { focal_35mm: None, hfov: Some(90.0) }, None, 1440, 1080).unwrap();
+        let (lp, _, _) = load_profile(&Profile::Focal { focal_35mm: None, hfov: Some(90.0), from_file: false, crop: None }, None, 1440, 1080, None).unwrap();
         assert!((lp.fisheye_params.camera_matrix[0][0] - 720.0).abs() < 0.01);
-        assert!(load_profile(&Profile::Named("nope.json".into()), Some(&dir), 100, 100).is_err());
-        assert!(load_profile(&Profile::Focal { focal_35mm: None, hfov: None }, None, 100, 100).is_err());
+        assert!(load_profile(&Profile::Named("nope.json".into()), Some(&dir), 100, 100, None).is_err());
+        assert!(load_profile(&Profile::Focal { focal_35mm: None, hfov: None, from_file: false, crop: None }, None, 100, 100, None).is_err());
         assert!(parse_list("{ \"cameras\": { \"x\": { \"types\": 5 } } }", None).is_err());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // Cameras whose picture is already straight: every iPhone by "Apple iPhone*", its focal length from the file
+    #[test]
+    fn straight_cameras() {
+        let mut base = parse_list(include_str!("../resources/curated_lenses.json"), None).unwrap();
+        let l = |c: HashMap<String, CuratedCamera>| Lists { cameras: c, user_file: None, user_error: None };
+        let built = l(base.clone());
+        let iphone = camera_entry(&built, "Apple iPhone 14 Pro").expect("every iPhone");
+        assert_eq!(iphone.default.as_deref(), Some("straight"));
+        assert_eq!(iphone.types[0].profile, Some(Profile::Focal { focal_35mm: None, hfov: None, from_file: true, crop: Some(1.27) }));
+        assert!(camera_entry(&built, "Apple iPad Pro").is_none() && camera_entry(&built, "").is_none());
+        assert!(camera_entry(&built, "DJI Mini4 Pro").is_some_and(|c| c.default.as_deref() == Some("main")));
+        // A model's own entry before the pattern; the longest pattern before a shorter one
+        let top = parse_list(r#"{ "cameras": {
+            "Apple iPhone 5s": { "default": "old", "types": [ { "id": "old", "label": "Old", "profile": { "focal_35mm": 30 } } ] },
+            "Apple iPhone 15*": { "default": "f", "types": [ { "id": "f", "label": "Fifteen", "profile": { "from_file": true, "crop": 1.2, "focal_35mm": 26 } } ] } } }"#, None).unwrap();
+        lay_over(&mut base, top);
+        let mine = l(base);
+        assert_eq!(camera_entry(&mine, "Apple iPhone 5s").unwrap().default.as_deref(), Some("old"));
+        assert_eq!(camera_entry(&mine, "Apple iPhone 15 Pro Max").unwrap().default.as_deref(), Some("f"));
+        assert_eq!(camera_entry(&mine, "Apple iPhone 14").unwrap().default.as_deref(), Some("straight"));
+        // The file's focal length times the crop; without it the type's own focal length, else nothing
+        let f15 = Profile::Focal { focal_35mm: Some(26.0), hfov: None, from_file: true, crop: Some(1.2) };
+        let (lp, name, _) = load_profile(&f15, None, 1920, 1080, Some(24.0)).unwrap();
+        assert!((lp.fisheye_params.camera_matrix[0][0] - 28.8 * 1920f64.hypot(1080.0) / 43.2666).abs() < 0.01);
+        assert!(name.contains("24 mm from the file × 1.2 = 28.8 mm"), "{name}");
+        let (lp, _, _) = load_profile(&f15, None, 1920, 1080, None).unwrap();
+        assert!((lp.fisheye_params.camera_matrix[0][0] - 26.0 * 1920f64.hypot(1080.0) / 43.2666).abs() < 0.01);
+        assert!(load_profile(&Profile::Focal { focal_35mm: None, hfov: None, from_file: true, crop: None }, None, 1920, 1080, None).is_err());
+        assert_eq!(Profile::Focal { focal_35mm: None, hfov: None, from_file: true, crop: Some(1.27) }.describe(),
+                   "focal length only, the file's × 1.27 (stabilization crop)");
     }
 
     const OSMO_STANDARD: &str = "DJI/DJI_Osmo Action_standard_,_4k_16by9_3840x2160-59.94fps.json";
