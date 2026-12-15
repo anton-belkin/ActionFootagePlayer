@@ -15,7 +15,10 @@
 -- in user-data/gyroflow/lens_job, the list read again as lenses are tried), lens-quick (Find stopped at the first lens
 -- that fits: gyroflow.conf lens_quick, on by default), lens-use keep <n> | assign <id> | promote (the lens kept for the
 -- mode, then the clip measured again where its motion is measured from the picture or it has none), lens-try keep <n> |
--- assign <id> (this clip alone takes it: source.lens in its own file, which wins over its mode's), lens-forget clip|mode.
+-- assign <id> (this clip alone takes it: source.lens in its own file, which wins over its mode's), lens-forget clip|mode;
+-- the picker's flow (Anton 2026-12-15): lens-preview keep|assign <n|id> 10|all (played with it, what the clip had kept
+-- aside: the next 10 s measured, or the whole clip), lens-apply clip|mode [keep|assign <n|id>], lens-cancel (what was
+-- there put back), what's previewed in user-data/gyroflow/lens_preview.
 --
 --   require('measure').setup(env), env: { source = function() -> the plugin's current source, path = clip_path,
 --                                         again = play_again, notify = mp.notify, options = the plugin's options,
@@ -35,11 +38,23 @@ function M.setup(env)
     local function measuring(v) mp.set_property_native("user-data/gyroflow/measuring", v) end
     measuring(false)
 
-    local function start()
+    -- o (optional): range = { start s, length s } (a lens previewed on the next seconds: only they measured), resume =
+    -- where it plays from once measured (the stretch's start), done = function(ok) once it ended
+    local stop_file, stop_asked = nil, false
+    -- The measuring under way stopped (a lens preview cancelled): its done(false) follows
+    local function stop()
+        if not (job and stop_file) then return false end
+        stop_asked = true
+        local f = io.open(stop_file, "w")
+        if f then f:write("stop") f:close() end
+        return true
+    end
+    local function start(o)
+        o = type(o) == "table" and o or {}
         if platform.photo_shown() then return end
         -- One under way: this one after it (a lens tried or used meanwhile: measured with it then, not lost)
         if job then
-            again_after = true
+            again_after = o
             return env.notify({ id = "gyroflow:measure", kind = "info", seconds = 3, title = "Still measuring the motion…", detail = "measured again after it" })
         end
         local path = env.path()
@@ -58,7 +73,8 @@ function M.setup(env)
         local status = utils.join_path(dir, tag .. "-status.json")
         local f = io.open(request, "w")
         if not f then return env.notify({ id = "gyroflow:measure", kind = "error", title = "The motion couldn't be measured", detail = "can't write " .. request }) end
-        f:write(utils.format_json({ clips = { path }, redo = true, status = status }))
+        stop_file = utils.join_path(dir, tag .. "-stop")
+        f:write(utils.format_json({ clips = { path }, redo = true, status = status, range = o.range, stop = stop_file }))
         f:close()
         local name = path:match("([^/\\]+)$") or path
         local card = function(p)
@@ -80,10 +96,14 @@ function M.setup(env)
             poll:kill()
             job = nil
             measuring(false)
+            if stop_file then os.remove(stop_file) end
+            local stopped = stop_asked
+            stop_file, stop_asked = nil, false
             -- Asked again meanwhile: measured again now, with what it has now
             if again_after then
+                local a = again_after
                 again_after = false
-                mp.add_timeout(0.1, start)
+                mp.add_timeout(0.1, function() start(a) end)
             end
             local s = io.open(status, "r")
             local st = s and utils.parse_json(s:read("*a") or "") or nil
@@ -91,6 +111,8 @@ function M.setup(env)
             os.remove(request)
             os.remove(status)
             local made = type(st) == "table" and tonumber(st.made) == 1
+            if o.done then o.done(made and not stopped) end
+            if stopped then return env.notify({ id = "gyroflow:measure", kind = "hide" }) end
             if not made then
                 local why = type(st) == "table" and (type(st.failures) == "table" and st.failures[1] and st.failures[1][2]
                     or type(st.left_out) == "table" and st.left_out[1] and st.left_out[1][2] or st.message)
@@ -100,15 +122,15 @@ function M.setup(env)
             -- The motion measured beside the clip (<stem>.afp-motion) noted to the project's catalog, as the player's
             -- other writes are: the Library shows the clip as measured (its probe answer worked out again)
             mp.commandv("script-message-to", "workspace", "catalog-note", (path:gsub("%.[^./\\]+$", "") .. ".afp-motion"))
-            if had_gyro and env.choose then env.choose(path, "picture") end
-            env.notify({ id = "gyroflow:measure", kind = "done", seconds = 4, title = "Motion measured",
-                         detail = had_gyro and (name .. ": played with it, the gyro kept (Stabilization › Motion data)") or name })
-            -- Played again with it, from where it is, when it's still the clip playing
-            if env.path() == path then env.again() end
+            if had_gyro and env.choose and not o.range then env.choose(path, "picture") end
+            env.notify({ id = "gyroflow:measure", kind = "done", seconds = 4, title = o.range and "Lens previewed on these seconds" or "Motion measured",
+                         detail = had_gyro and not o.range and (name .. ": played with it, the gyro kept (Stabilization › Motion data)") or name })
+            -- Played again with it, from where it is (a preview: from its stretch's start), when it's still the clip playing
+            if env.path() == path then env.again(o.resume) end
         end)
     end
 
-    mp.add_key_binding("Ctrl+m", "measure-motion", start)
+    mp.add_key_binding("Ctrl+m", "measure-motion", function() start() end)
 
     -- A lens chosen in the side panel's Source for the clip's whole mode (gyroflow-probe --assign-lens, the player's own
     -- lens database), or the one assigned taken away (--forget-lens); the clip played again with what it gives
@@ -146,11 +168,23 @@ function M.setup(env)
             publish("lenses", type(out) == "table" and out or { error = "its lenses couldn't be read" })
         end)
     end
-    mp.register_event("file-loaded", function() publish("lenses", false); if not lens_job then publish("lens_job", false) end end)
+    -- The clip the picker shows the lenses of: read again each time it plays again (a lens previewed, applied, put back),
+    -- the list left as it was meanwhile; another clip: none until asked
+    local dialog_path = nil
+    local preview = nil
+    local cancel_preview
+    mp.register_event("file-loaded", function()
+        local path = env.path()
+        -- A clip left with a lens previewed on it: put back as it was (Anton 2026-12-15: Cancel is what's applied)
+        if preview and preview.path ~= path then cancel_preview(false) end
+        if path and path == dialog_path then read_lenses(path) else dialog_path = nil; publish("lenses", false) end
+        if not lens_job then publish("lens_job", false) end
+    end)
     mp.register_script_message("lens-dialog", function()
         local path = env.path()
         if not path or path:find("://", 1, true) then return end
-        publish("lenses", false)
+        if path ~= dialog_path then publish("lenses", false) end
+        dialog_path = path
         read_lenses(path)
     end)
     mp.register_script_message("lens-quick", function()
@@ -251,18 +285,148 @@ function M.setup(env)
             after_lens(path, true)
         end)
     end)
-    -- Forget: the lens tried on this clip (back to its mode's, measured again with it), or the mode's chosen one
+    -- Forget: the lens tried on this clip (back to its mode's, measured again with it), or the mode's chosen one. A mode
+    -- with no lens: nothing to measure with, the motion left as measured (it plays with the lens it was measured with;
+    -- Anton's IMG_3606, 2026-12-15: "The motion couldn't be measured" while it played stabilized)
     mp.register_script_message("lens-forget", function(which)
         local path = env.path()
         if not path or path:find("://", 1, true) then return end
         if which == "clip" then
             return run({ OPTICAL, "--try-lens", path, "forget" }, "The clip's own lens couldn't be taken away", function(out)
                 noted(out.file)
-                env.notify({ id = "gyroflow:lens", kind = "done", seconds = 4, title = "Back to the mode's lens" })
-                after_lens(path, true)
+                local mode = type(out.mode_lens) == "string" and out.mode_lens or nil
+                env.notify({ id = "gyroflow:lens", kind = "done", seconds = 5, title = mode and "Back to the mode's lens" or "The clip's own lens forgotten",
+                             detail = mode or "Its mode has no lens: the motion stays as it was measured" })
+                after_lens(path, mode ~= nil)
             end)
         end
         lens_command({ PROBE, "--forget-lens" }, "Lens taken away from this mode")
+    end)
+
+    -- The Lens profile picker's preview (Anton 2026-12-15): a lens picked only selects it; Preview plays the clip with it
+    -- (gyroflow-optical --preview-lens: what the clip had kept aside first), its motion measured again with it where
+    -- it's measured from the picture or it has none: the next 10 s from the playhead ("10") or the whole clip ("all").
+    -- Apply keeps it (for this clip, or saved for its mode), Cancel puts back what was there. What's previewed:
+    -- user-data/gyroflow/lens_preview {path, how, what, name, span, state: "measuring"|"ready"|"failed"}, false: none
+    local function publish_preview() publish("lens_preview", preview and { path = preview.path, how = preview.how, what = preview.what,
+                                                                         name = preview.name, span = preview.span, state = preview.state } or false) end
+    publish_preview()
+    local function measures(source)
+        -- Measured from the picture, or nothing else to steady with: the motion goes with the lens
+        return not (source and (source.kind == "project" or (source.kind == "default" and not source.optical)))
+    end
+    mp.register_script_message("lens-preview", function(how, what, span)
+        local path = env.path()
+        if not path or path:find("://", 1, true) or not what then return end
+        if job then return env.notify({ id = "gyroflow:measure", kind = "info", seconds = 3, title = "Still measuring the motion…", detail = "preview when it's done" }) end
+        span = span == "10" and "10" or "all"
+        run({ OPTICAL, "--preview-lens", path, how, what }, "The lens couldn't be previewed", function(out)
+            noted(out.file)
+            preview = { path = path, how = how, what = what, name = tostring(out.lens or ""), span = span, state = "ready" }
+            if env.path() ~= path then return publish_preview() end
+            if not measures(env.source()) then
+                preview.span = "all"
+                publish_preview()
+                env.notify({ id = "gyroflow:lens", kind = "info", seconds = 4, title = "Previewing the lens", detail = preview.name })
+                return env.again()
+            end
+            -- The next seconds from the playhead (the last 10 near the end), played from their start once measured
+            local range, resume = nil, nil
+            if span == "10" then
+                local pos = mp.get_property_number("time-pos", 0) or 0
+                local dur = mp.get_property_number("duration", pos + 10) or (pos + 10)
+                local from = math.max(0, math.min(pos, dur - 10))
+                range, resume = { from, 10 }, from
+            end
+            preview.state = "measuring"
+            publish_preview()
+            start({ range = range, resume = resume, done = function(ok)
+                if preview and preview.path == path then preview.state = ok and "ready" or "failed"; publish_preview() end
+            end })
+        end)
+    end)
+    -- Cancel: what was there before the preview put back (its lens, its measured motion), played again with it. A
+    -- measuring under way stopped first (it would write the motion after it was put back). `again`: false for a clip
+    -- left (the one playing now isn't it)
+    cancel_preview = function(again)
+        local pv = preview
+        if not pv then return end
+        if stop() then
+            -- Ended once the measuring stopped (its done)
+            pv.state = "cancelling"
+            local was = pv
+            mp.add_timeout(0.2, function() if preview == was then cancel_preview(again) end end)
+            return
+        end
+        preview = nil
+        publish_preview()
+        run({ OPTICAL, "--preview-end", pv.path, "cancel" }, "The lens previewed couldn't be put back", function(out)
+            noted(out.file)
+            if again ~= false and env.path() == pv.path then
+                env.notify({ id = "gyroflow:lens", kind = "info", seconds = 3, title = "Back to the lens it had" })
+                env.again()
+            end
+        end)
+    end
+    mp.register_script_message("lens-cancel", function() cancel_preview(true) end)
+    -- Apply: for this clip (the lens previewed, or picked without a preview: tried on it alone), or saved for its mode
+    -- ("mode": the one previewed or picked, else the clip's own, given its mode). Its motion measured with it where it
+    -- goes with the lens and wasn't (a 10 s preview, or none)
+    mp.register_script_message("lens-apply", function(where, how, what)
+        local path = env.path()
+        if not path or path:find("://", 1, true) then return end
+        local pv = preview and preview.path == path and preview or nil
+        if pv and (pv.state == "measuring" or pv.state == "cancelling") then
+            return env.notify({ id = "gyroflow:lens", kind = "info", seconds = 3, title = "Still previewing the lens…", detail = "apply when it's done" })
+        end
+        -- Picked, not the one previewed: the preview put back first, the lens picked applied as if never previewed
+        if pv and how and what and (how ~= pv.how or what ~= pv.what) then
+            return run({ OPTICAL, "--preview-end", path, "cancel" }, "The lens previewed couldn't be put back", function()
+                preview = nil
+                publish_preview()
+                mp.commandv("script-message-to", "gyroflow", "lens-apply", where, how, what)
+            end)
+        end
+        local measured_all = pv and pv.span == "all" and pv.state == "ready"
+        local function after(title, detail)
+            env.notify({ id = "gyroflow:lens", kind = "done", seconds = 4, title = title, detail = detail })
+            if measured_all then env.again() else after_lens(path, true) end
+        end
+        local function to_mode()
+            run({ OPTICAL, "--promote-lens", path }, "The lens couldn't be saved for this mode", function(out)
+                run({ OPTICAL, "--try-lens", path, "forget" }, "The clip's own lens couldn't be taken away", function(o2)
+                    noted(o2.file)
+                    after("Lens saved for this mode", tostring(out.mode or ""))
+                end)
+            end)
+        end
+        if pv then
+            return run({ OPTICAL, "--preview-end", path, "apply" }, "The lens couldn't be applied", function()
+                preview = nil
+                publish_preview()
+                if where == "mode" then return to_mode() end
+                after("Lens applied to this clip", pv.name)
+            end)
+        end
+        if where == "mode" then
+            if how and what and how ~= "promote" then
+                local args = how == "keep" and { OPTICAL, "--keep-lens", path, what } or { PROBE, "--assign-lens", path, what }
+                return run(args, "The lens couldn't be saved for this mode", function(out) after("Lens saved for this mode", tostring(out.mode or "")) end)
+            end
+            return to_mode()
+        end
+        if not (how and what) or how == "promote" then return end
+        run({ OPTICAL, "--try-lens", path, how, what }, "The lens couldn't be applied", function(out)
+            noted(out.file)
+            after("Lens applied to this clip", tostring(out.lens or ""))
+        end)
+    end)
+    -- Quitting with a lens previewed: put back as it was, before the player goes
+    mp.register_event("shutdown", function()
+        if not preview then return end
+        stop()
+        mp.command_native({ name = "subprocess", args = { OPTICAL, "--preview-end", preview.path, "cancel" }, playback_only = false,
+                            capture_stdout = true, capture_stderr = true })
     end)
 end
 

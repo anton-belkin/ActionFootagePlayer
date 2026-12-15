@@ -235,6 +235,19 @@ docs/design/library-management.md §9 and docs/design/catalog-safeguards.md have
   - You see: the GPU path doesn't start on Windows (fa28a24).
   - Why: `gpu_table.rs` finds `warp.glsl`'s sections by `\n`, and Git for Windows' `core.autocrlf` wrote `\r\n`.
   - Do: `.gitattributes` keeps `*.glsl`, `*.glsl.in` and `*.wgsl` LF. Parsers and shaders must accept `\r\n` anyway.
+- **A PR's `macos` job fails to link vs-gyroflow with "Undefined symbols … `.llvm.<number>`".**
+  - You see: `cargo test --release` in `vs-gyroflow` stops at the link of each binary and test. The symbol is a
+    generic (memchr's `Searcher::new`, 2026-12-15) inside vs-gyroflow's own crate, and a rerun fails the same way.
+    The same tree links locally.
+  - Why: a PR's run builds release incrementally (`CARGO_INCREMENTAL=1`), and the runner keeps `target/` between
+    branches. Its build state went stale: one build unit refers to a local symbol that another no longer emits. A
+    run cancelled mid-compile (a newer push) is the likely cause.
+  - Do: with no job running (`gh run list --status in_progress`), delete in
+    `~/actions-runner/_work/ActionFootagePlayer/ActionFootagePlayer/vs-gyroflow/target/release/` the crate's
+    incremental folders (`incremental/vs_gyroflow-*`) and the crate named in the referencing symbols
+    (`telemetry_parser` here: its `.fingerprint/telemetry-parser-*` and `deps/libtelemetry_parser-*`). Then rerun
+    the failed job. The other dependencies stay built, so the rerun takes minutes (2026-12-15: both deleted, run
+    49589222521 attempt 3 green).
 - **`tools/build_mpv.sh` refuses a changed mpv clone.** Change patches in `tools/mpv-patches/`, not in
   `build/mpv-afp/src/mpv`.
 - **ffmpeg's configure breaks on spaces in paths.** `FFPL_DIR` must have none (the default under `~/Library/Caches`

@@ -31,6 +31,10 @@
 //   gyroflow-optical --lens-for <video> keep <n> | assign <id>          that lens as {name, how, from, profile} (the Library
 //                                                                         writes it into the clip's own file itself)
 //   gyroflow-optical --promote-lens <video>                              the lens tried on it made its whole mode's
+//   gyroflow-optical --preview-lens <video> keep <n> | assign <id>       a lens previewed: what the clip had kept aside
+//                                                                       (lens_find::preview_begin), then tried on it alone
+//   gyroflow-optical --preview-end <video> apply|cancel                  the preview kept, or what was there put back:
+//                                                                       {"file", "ended", "mode_lens"}
 //   gyroflow-optical --find-lens [--quick] <video>...                             each clip's lens found among the known ones of its
 //                                                                       camera (vs_gyroflow::lens_find::find), one JSON
 //                                                                       line each: lens_find::Kept, or {"path", "error"}
@@ -43,7 +47,7 @@
 //                                                                       database: {"file", "mode", "lens"}
 //
 // The batch's request: {"clips": [paths], "redo": false, "status": <file>, "stop": <file>, "strength": <%, 100>,
-// "tracking": "klt", "action": "measure" (the default) | "find-lens" | "estimate-lens", "quick": Find stopped at the first
+// "tracking": "klt", "range": [start s, length s] (only that stretch measured: a lens previewed), "action": "measure" (the default) | "find-lens" | "estimate-lens", "quick": Find stopped at the first
 // lens that fits, "linear": Estimate as linear}. Find lens and Estimate lens
 // write what they found for each clip to the status's "results" ([lens_find::Kept with "path"], or {"path", "error"}).
 // It writes how far it is to "status" as the player's batches do (the Library's Tasks tab reads it): {"state":
@@ -239,7 +243,7 @@ fn main() {
     let _ = simplelog::TermLogger::init(log::LevelFilter::Error, simplelog::Config::default(), simplelog::TerminalMode::Stderr, simplelog::ColorChoice::Never);
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let usage = || -> ! {
-        eprintln!("usage: gyroflow-optical [--redo] [--strength <%>] [--tracking klt|dis] <video>...\n       gyroflow-optical --check [--redo] <video>...\n       gyroflow-optical --lens-types <video>...\n       gyroflow-optical --batch <request.json>\n       gyroflow-optical --from-project [--force] <video>...\n       gyroflow-optical --show <video>...\n       gyroflow-optical --find-lens [--quick] <video>...\n       gyroflow-optical --lenses <video>\n       gyroflow-optical --try-lens <video> keep <n> | assign <id> | forget\n       gyroflow-optical --lens-for <video> keep <n> | assign <id>\n       gyroflow-optical --promote-lens <video>\n       gyroflow-optical --estimate-lens [--linear] <video>\n       gyroflow-optical --keep-lens <video> <n>");
+        eprintln!("usage: gyroflow-optical [--redo] [--strength <%>] [--tracking klt|dis] <video>...\n       gyroflow-optical --check [--redo] <video>...\n       gyroflow-optical --lens-types <video>...\n       gyroflow-optical --batch <request.json>\n       gyroflow-optical --from-project [--force] <video>...\n       gyroflow-optical --show <video>...\n       gyroflow-optical --find-lens [--quick] <video>...\n       gyroflow-optical --lenses <video>\n       gyroflow-optical --try-lens <video> keep <n> | assign <id> | forget\n       gyroflow-optical --lens-for <video> keep <n> | assign <id>\n       gyroflow-optical --promote-lens <video>\n       gyroflow-optical --preview-lens <video> keep <n> | assign <id>\n       gyroflow-optical --preview-end <video> apply|cancel\n       gyroflow-optical --estimate-lens [--linear] <video>\n       gyroflow-optical --keep-lens <video> <n>");
         std::process::exit(2);
     };
     if args.is_empty() { usage(); }
@@ -299,7 +303,10 @@ fn main() {
             let (Some(a), Some(how)) = (args.get(1), args.get(2)) else { usage() };
             let p = std::path::absolute(a).unwrap_or_else(|_| PathBuf::from(a));
             let out = if args[0] == "--try-lens" && how == "forget" {
-                match vs_gyroflow::lens_pick::set_clip_lens(&p.to_string_lossy(), None) { Ok(f) => json!({ "file": f.display().to_string(), "forgotten": true }), Err(e) => json!({ "error": e }) }
+                match vs_gyroflow::lens_pick::set_clip_lens(&p.to_string_lossy(), None) {
+                    Ok(f) => json!({ "file": f.display().to_string(), "forgotten": true, "mode_lens": vs_gyroflow::lens_find::mode_lens_name(&p) }),
+                    Err(e) => json!({ "error": e }),
+                }
             } else {
                 let Some(what) = args.get(3) else { usage() };
                 if args[0] == "--try-lens" {
@@ -316,6 +323,35 @@ fn main() {
                         Err(e) => json!({ "error": e }),
                     }
                 }
+            };
+            println!("{out}");
+            std::process::exit(if out["error"].is_null() { 0 } else { 1 });
+        }
+        // A lens previewed on the clip (the panel's Preview): what it had kept aside first, then tried on it alone as
+        // --try-lens does (not noted as tried until it's applied); ended by Apply (apply: noted as tried for its mode,
+        // what was kept aside let go) or Cancel (cancel: the clip's lens and measured motion put back as they were)
+        "--preview-lens" => {
+            let (Some(a), Some(how), Some(what)) = (args.get(1), args.get(2), args.get(3)) else { usage() };
+            let p = std::path::absolute(a).unwrap_or_else(|_| PathBuf::from(a));
+            let out = vs_gyroflow::lens_find::preview_begin(&p).and_then(|_| vs_gyroflow::lens_find::lens_to_use(&p, how, what)).and_then(|(profile, name, how, from)| {
+                vs_gyroflow::lens_pick::set_clip_lens(&p.to_string_lossy(), Some((&profile, &name, &how, &from))).map(|f| (f, name))
+            });
+            let out = match out { Ok((f, name)) => json!({ "file": f.display().to_string(), "lens": name }), Err(e) => json!({ "error": e }) };
+            println!("{out}");
+            std::process::exit(if out["error"].is_null() { 0 } else { 1 });
+        }
+        "--preview-end" => {
+            let (Some(a), Some(how)) = (args.get(1), args.get(2)) else { usage() };
+            let p = std::path::absolute(a).unwrap_or_else(|_| PathBuf::from(a));
+            let keep = how == "apply";
+            if keep {
+                let s = p.to_string_lossy();
+                if let Some(l) = vs_gyroflow::lens_pick::clip_lens(&s) { vs_gyroflow::lens_find::noted_for_mode(&p, &l.profile, &l.name, &l.how); }
+            }
+            let pending = vs_gyroflow::lens_find::preview_pending(&p);
+            let out = match vs_gyroflow::lens_find::preview_end(&p, keep) {
+                Ok(f) => json!({ "file": f.map(|f| f.display().to_string()), "ended": pending, "mode_lens": vs_gyroflow::lens_find::mode_lens_name(&p) }),
+                Err(e) => json!({ "error": e }),
             };
             println!("{out}");
             std::process::exit(if out["error"].is_null() { 0 } else { 1 });
@@ -371,6 +407,7 @@ fn main() {
             let settings = Settings {
                 strength: req["strength"].as_f64().map(|s| s / 100.0).unwrap_or(1.0),
                 tracking: req["tracking"].as_str().filter(|t| ["klt", "dis"].contains(t)).unwrap_or("klt").to_string(),
+                range_s: req["range"].as_array().and_then(|r| Some((r.first()?.as_f64()?, r.get(1)?.as_f64()?))),
                 ..Default::default()
             };
             let path = |k: &str| req[k].as_str().map(PathBuf::from);

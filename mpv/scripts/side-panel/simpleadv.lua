@@ -132,7 +132,7 @@ local function lens(u, x, w, y, env)
         y = u:caption(x, w, y - 4 * s, (tostring(l.lens):gsub("_", " "):gsub(", for this clip only$", "")), { color = C.text })
         if l.from == "clip" then
             y = u:caption(x, w, y - 4 * s, "Tried on this clip only: the other clips of its mode keep theirs")
-            y = u:button(x, w, y, "adv:lens-save-mode", "Save for this mode", "script-message-to gyroflow lens-use promote -", { primary = true })
+            y = u:button(x, w, y, "adv:lens-save-mode", "Save for this mode", "script-message-to gyroflow lens-apply mode", { primary = true })
         elseif l.from == "own" then
             y = u:caption(x, w, y - 4 * s, "Saved for every clip of " .. tostring(l.mode_key or "this mode"))
         end

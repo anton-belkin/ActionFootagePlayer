@@ -497,7 +497,13 @@ pub fn choices(path: &Path) -> Result<serde_json::Value, String> {
         if !seen.insert(same_name(&c.label)) { continue; }
         rows.push(untried(c, prof, source(c)));
     }
+    // The motion measured from the picture plays with the lens it was measured with (its header's): named, so a lens
+    // changed since without measuring again isn't taken for what plays
+    let motion = crate::afp_motion::header_for(path).and_then(Result::ok).map(|h| json!({ "lens": h.lens_name }));
     Ok(json!({ "path": p, "camera": info.camera, "mode": info.mode_key, "in_file": false, "now": now, "mode_lens": mode_lens, "clip_lens": own.is_some(), "lenses": rows,
+               "preview": preview_pending(path), "motion": motion,
+               // A preview pending: what was in use before it (the clip's own lens, else its mode's; its motion's lens)
+               "before": preview_was(path).map(|(lens, motion)| json!({ "name": lens.clone().or_else(|| mode_pick.as_ref().map(|p| p.label())), "clip": lens.is_some(), "motion": motion })),
                "found": k.as_ref().map(|k| json!({ "quick": k.quick, "untried": k.untried, "accepted": k.accepted, "fragments_with_scene": k.fragments_with_scene,
                                                      "estimated": k.estimate.is_some(), "tried": k.tried.len() })) }))
 }
@@ -580,6 +586,147 @@ pub fn try_on_clip(path: &Path, how: &str, what: &str) -> Result<(std::path::Pat
 pub fn noted_for_mode(path: &Path, profile: &LensProfile, name: &str, how: &str) {
     let noted = video(path).and_then(|v| crate::lens_db::note_tried(&crate::lens_db::ModeKey::of(&v.path, &v.clip), profile, name, how, &v.path));
     if let Err(e) = noted { log::warn!("The lens tried isn't noted for its mode: {e}"); }
+}
+
+// A lens previewed (the Lens profile picker's Preview, Anton 2026-12-15): it plays on the clip as one tried on it alone
+// would (source.lens in its own file, its motion measured again with it: the whole clip, or the next seconds alone),
+// but what the clip had before is kept aside first, in this computer's cache (lens-preview/<hash of its path>/:
+// state.json {"path", "lens": its source.lens or null, "motion": whether it had an .afp-motion} and `motion`, a copy of
+// it). Apply drops it (preview_end keep); Cancel puts back exactly what was there (preview_end cancel), the lens and
+// the motion. Previewed again before either: what was there first stays kept aside.
+
+/// The lens of the clip's mode, a lens given to it alone aside (lens_pick::for_mode): its name, None without one (the
+/// clip, its lens forgotten, can't be measured again: its motion is left as it was)
+pub fn mode_lens_name(path: &Path) -> Option<String> {
+    let v = video(path).ok()?;
+    crate::lens_pick::for_mode(&v.path, &v.clip, false).map(|p| p.label())
+}
+
+/// Where what a clip had before a lens preview is kept
+pub fn preview_dir(path: &Path) -> Option<std::path::PathBuf> {
+    use sha2::{ Digest, Sha256 };
+    let hash: String = Sha256::digest(path.to_string_lossy().as_bytes()).iter().take(16).map(|b| format!("{b:02x}")).collect();
+    Some(crate::cache_base()?.join("lens-preview").join(hash))
+}
+
+/// A lens preview is under way on the clip: what it had is kept aside
+pub fn preview_pending(path: &Path) -> bool {
+    preview_dir(path).is_some_and(|d| d.join("state.json").is_file())
+}
+
+/// What the clip had before the lens previewed on it, as the picker says it's in use: its own lens's name (None: it had
+/// none, its mode's played) and the lens its measured motion was measured with (None: no motion measured)
+pub fn preview_was(path: &Path) -> Option<(Option<String>, Option<String>)> {
+    let dir = preview_dir(path)?;
+    let state: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("state.json")).ok()?).ok()?;
+    let lens = state.pointer("/lens/name").and_then(|v| v.as_str()).map(String::from);
+    let motion = (state["motion"].as_bool() == Some(true)).then(|| std::fs::read(dir.join("motion")).ok()).flatten()
+        .and_then(|b| { let line = b.split(|c| *c == b'\n').next()?.to_vec(); serde_json::from_slice::<serde_json::Value>(&line).ok() })
+        .and_then(|h| h["lens_name"].as_str().map(String::from));
+    Some((lens, motion))
+}
+
+/// What the clip has kept aside before a lens is previewed on it (the first preview's: a second keeps it)
+pub fn preview_begin(path: &Path) -> Result<(), String> {
+    preview_begin_at(&preview_dir(path).ok_or("no cache folder on this computer")?, path)
+}
+
+fn preview_begin_at(dir: &Path, path: &Path) -> Result<(), String> {
+    if dir.join("state.json").is_file() { return Ok(()); }
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let motion = crate::afp_motion::path_for(path);
+    let had_motion = motion.is_file();
+    if had_motion { std::fs::copy(&motion, dir.join("motion")).map_err(|e| format!("{}: {e}", motion.display()))?; }
+    let state = serde_json::json!({ "path": path.to_string_lossy(), "lens": crate::lens_pick::clip_lens_value(&path.to_string_lossy()),
+                                    "motion": had_motion });
+    // Written last: a preview is pending only once everything is kept
+    std::fs::write(dir.join("state.json"), state.to_string()).map_err(|e| format!("{}: {e}", dir.display()))
+}
+
+/// A lens preview ended: kept (Apply: what was there before let go) or cancelled (it put back: the clip's own lens as it
+/// was, its measured motion as it was or none). The clip's own file when it was written
+pub fn preview_end(path: &Path, keep: bool) -> Result<Option<std::path::PathBuf>, String> {
+    match preview_dir(path) { Some(dir) => preview_end_at(&dir, path, keep), None => Ok(None) }
+}
+
+fn preview_end_at(dir: &Path, path: &Path, keep: bool) -> Result<Option<std::path::PathBuf>, String> {
+    if !dir.join("state.json").is_file() { return Ok(None) }
+    let mut file = None;
+    if !keep {
+        let state: serde_json::Value = std::fs::read_to_string(dir.join("state.json")).ok().and_then(|t| serde_json::from_str(&t).ok())
+            .ok_or("what the clip had before the preview can't be read")?;
+        let lens = state.get("lens").filter(|v| v.is_object()).cloned();
+        file = Some(crate::lens_pick::set_clip_lens_value(&path.to_string_lossy(), lens)?);
+        let motion = crate::afp_motion::path_for(path);
+        if state["motion"].as_bool() == Some(true) {
+            let tmp = motion.with_extension("afp-motion.tmp");
+            std::fs::copy(dir.join("motion"), &tmp).and_then(|_| std::fs::rename(&tmp, &motion)).map_err(|e| format!("{}: {e}", motion.display()))?;
+        } else if motion.is_file() {
+            std::fs::remove_file(&motion).map_err(|e| format!("{}: {e}", motion.display()))?;
+        }
+    }
+    std::fs::remove_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    Ok(file)
+}
+
+#[cfg(test)]
+mod preview {
+    use std::path::Path;
+
+    fn write(p: &Path, text: &str) { std::fs::write(p, text).unwrap(); }
+
+    /// A lens previewed, then cancelled: the clip's own file and its measured motion as they were, to the byte; or
+    /// applied: the preview's kept. Previewed twice: what was there first is what Cancel puts back. Anton's IMG_3606
+    /// (2026-12-15): Cancel had forgotten the clip's lens and measured again with none
+    #[test]
+    fn a_lens_preview_cancelled_puts_back_what_was_there() {
+        let root = std::env::temp_dir().join(format!("afp-lens-preview-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let clip = root.join("IMG_3606.MOV");
+        write(&clip, "not a video");
+        let own = crate::workspace::own_file_of(&clip);
+        let motion = crate::afp_motion::path_for(&clip);
+        let lens_was = r#"{"format":"actionfootageplayer-clip","version":1,"source":{"underwater":"no","lens":{"name":"Estimated · iPhone 7","how":"chosen","from":"x","profile":{}}}}"#;
+        write(&own, lens_was);
+        write(&motion, "{\"lens_name\":\"Estimated · iPhone 7\"}\nmotion as measured\n");
+        let dir = root.join("cache");
+        let set = |name: &str| crate::lens_pick::set_clip_lens_value(&clip.to_string_lossy(), Some(serde_json::json!({ "name": name }))).unwrap();
+
+        // Previewed (the lens and the motion changed), previewed again, cancelled
+        super::preview_begin_at(&dir, &clip).unwrap();
+        set("previewed");
+        write(&motion, "measured with the previewed\n");
+        super::preview_begin_at(&dir, &clip).unwrap();
+        set("previewed again");
+        super::preview_end_at(&dir, &clip, false).unwrap();
+        let back: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&own).unwrap()).unwrap();
+        assert_eq!(back, serde_json::from_str::<serde_json::Value>(lens_was).unwrap());
+        assert_eq!(std::fs::read_to_string(&motion).unwrap(), "{\"lens_name\":\"Estimated · iPhone 7\"}\nmotion as measured\n");
+        assert!(!dir.exists(), "nothing left kept aside");
+
+        // A clip that had no lens of its own and no motion: both taken away again
+        write(&own, r#"{"format":"actionfootageplayer-clip","version":1,"source":{}}"#);
+        std::fs::remove_file(&motion).unwrap();
+        super::preview_begin_at(&dir, &clip).unwrap();
+        set("previewed");
+        write(&motion, "measured with the previewed\n");
+        super::preview_end_at(&dir, &clip, false).unwrap();
+        assert!(crate::lens_pick::clip_lens_value(&clip.to_string_lossy()).is_none());
+        assert!(!motion.exists());
+
+        // Applied: the preview stays
+        super::preview_begin_at(&dir, &clip).unwrap();
+        set("applied");
+        write(&motion, "measured with the applied\n");
+        super::preview_end_at(&dir, &clip, true).unwrap();
+        assert_eq!(crate::lens_pick::clip_lens_value(&clip.to_string_lossy()).unwrap()["name"], "applied");
+        assert_eq!(std::fs::read_to_string(&motion).unwrap(), "measured with the applied\n");
+        assert!(!dir.exists());
+        // Nothing pending: ending is nothing
+        assert!(super::preview_end_at(&dir, &clip, false).unwrap().is_none());
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
 
 /// The lens tried on this clip made its whole mode's (lens_db::assign); the clip's own stays until it's taken away

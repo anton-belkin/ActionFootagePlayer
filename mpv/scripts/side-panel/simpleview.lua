@@ -455,6 +455,14 @@ function M.new(env)
             local how = g.lens.lens:match("focal length only, (.*)$") or g.lens.lens
             y = input_line(u, ix, iw, y, "lens", "✓", "Lens: straight already", { "Change", to("inlens") })
             y = u:caption(ix + 18 * s, iw - 18 * s, y - 4 * s, how)
+        elseif f.measured and type(g.optical) == "table" and (g.optical.lens or "") ~= ""
+               and tostring(g.optical.lens):gsub("_", " ") ~= (type(g.lens) == "table" and tostring(g.lens.lens or "") or ""):gsub("_", " "):gsub(", for this clip only$", "") then
+            -- Its motion measured from the picture plays with the lens it was measured with, whatever the lens set now
+            -- (one forgotten or changed since: Anton's IMG_3606, 2026-12-15, "Lens: not known" while it played steady)
+            local now = type(g.lens) == "table" and tostring(g.lens.lens or ""):gsub(", for this clip only$", "") or ""
+            y = input_line(u, ix, iw, y, "lens", "✓", "Lens: " .. tostring(g.optical.lens):gsub("_", " "), { "Change", to("inlens") })
+            y = u:caption(ix + 18 * s, iw - 18 * s, y - 4 * s, now ~= "" and ("Its motion was measured with it; the lens set now is " .. now .. ": Measure again to use it")
+                                                               or "Its motion was measured with it; no lens is set for this clip or its mode", { color = "0B9EF5" })
         elseif f.lens then
             local l = type(g.lens) == "table" and g.lens or {}
             local name = (l.lens or "") ~= "" and l.lens ~= "in the file" and l.lens or (l.camera or ""):gsub("^%s+", "")

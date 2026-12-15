@@ -205,6 +205,32 @@ expect("measured alone: not offered", props["user-data/gyroflow/motion_both"], f
 expect("…the measured motion plays", type(props["user-data/gyroflow/optical"]), "table")
 expect("…the request asks for nothing else (the warp's own choice)", request().motion, nil)
 
+-- Played again by the plugin (a lens applied, the motion measured, the motion's source switched): only that changes.
+-- What the hand changed since it opened stays, over a bundle saved for the clip too; the side panel is told it's the
+-- same clip (user-data/gyroflow/again), so it doesn't put the session back to the defaults as for the next clip.
+-- Anton 2026-12-15: a new lens put Wide back to Crop
+load(BOTH)
+props["user-data/workspace"].view = { view = "normal", level = "medium", horizon_lock = "no", chromatic = false, aspect = "original",
+                                      orientation = "as-is", projection = "linear", lens = "corrected", denoise = false, denoise_strong = false }
+again()
+expect("saved Crop: plays so", request().wide, nil)
+messages["view"]("wide")
+messages["level"]("strong")
+expect("…Wide and Strong by hand", request().wide == true and request().level == "strong", true)
+messages["motion-source"]("picture")
+expect("…played again: the side panel told it's the same clip", props["user-data/gyroflow/again"], true)
+again()
+expect("…the told cleared as it loads", props["user-data/gyroflow/again"], false)
+expect("…still Wide", request().wide, true)
+expect("…still Strong", request().level, "strong")
+expect("…what it was played again for changed", request().motion, "picture")
+-- Opened another way (the next clip, or this one again from the playlist): as saved
+load(BOTH, { underwater = "no", motion = "picture" })
+props["user-data/workspace"].view = { view = "normal", level = "medium" }
+again()
+expect("opened again: as saved, Crop", request().wide, nil)
+expect("…medium", request().level, "medium")
+
 os.execute("rm -rf '" .. dir .. "'")
 print(("%d checks, %d failed"):format(checks, failures))
 os.exit(failures == 0 and 0 or 1)

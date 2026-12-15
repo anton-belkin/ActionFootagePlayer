@@ -35,10 +35,13 @@ pub struct Settings {
     pub lens: Option<serde_json::Value>,
     pub readout_ms: Option<f64>,
     pub refraction: Option<f64>,
+    /// Only a stretch measured (its start and length, s): a lens previewed on the next seconds from the playhead
+    /// (Anton 2026-12-15: clips run 30 s to 2 min, a preview of the whole is long). The frames outside it unmeasured
+    pub range_s: Option<(f64, f64)>,
 }
 
 impl Default for Settings {
-    fn default() -> Self { Settings { strength: 1.0, tracking: "klt".into(), lens: None, readout_ms: None, refraction: None } }
+    fn default() -> Self { Settings { strength: 1.0, tracking: "klt".into(), lens: None, readout_ms: None, refraction: None, range_s: None } }
 }
 
 /// Measures `video`'s motion from its picture. `progress`: the fraction done, now and then; `stop`: asked between
@@ -87,9 +90,13 @@ pub fn measure(video: &Path, settings: &Settings, mut progress: impl FnMut(f64),
     let mut cmd = Command::new(crate::tools::tool("ffmpeg"));
     cmd.args(["-nostdin", "-v", "error"]);
     if cfg!(target_os = "macos") { cmd.args(["-hwaccel", "videotoolbox"]); }
+    // A stretch: from its first frame (decoded from the keyframe before it, as ffmpeg seeks), numbered as in the clip
+    let first = settings.range_s.map(|(from, _)| (from.max(0.0) * fps).round() as usize).unwrap_or(0).min(frames.saturating_sub(1));
+    let count = settings.range_s.map(|(_, len)| ((len.max(0.0) * fps).round() as usize).max(1)).unwrap_or(frames).min(frames - first);
+    if settings.range_s.is_some() { cmd.args(["-ss", &format!("{:.6}", first as f64 / fps)]); }
     // Every frame as the file has it (none doubled or dropped to a rate), unturned as Gyroflow takes it
     cmd.args(["-noautorotate", "-i"]).arg(video)
-        .args(["-map", "0:v:0", "-fps_mode", "passthrough", "-vf", &format!("scale={tw}:{th}:flags=bicubic"), "-f", "rawvideo", "-pix_fmt", "gray", "-"])
+        .args(["-map", "0:v:0", "-fps_mode", "passthrough", "-frames:v", &count.to_string(), "-vf", &format!("scale={tw}:{th}:flags=bicubic"), "-f", "rawvideo", "-pix_fmt", "gray", "-"])
         .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
     { use std::os::windows::process::CommandExt; cmd.creation_flags(0x0800_0000); }
@@ -106,13 +113,13 @@ pub fn measure(video: &Path, settings: &Settings, mut progress: impl FnMut(f64),
         }
         if out.read_exact(&mut frame).is_err() { break; }
         // The frame's time in the clip, as the analysis numbers frames (ComputeParams::frame_at_timestamp)
-        let timestamp_us = (n as f64 * 1_000_000.0 / fps).round() as i64;
+        let timestamp_us = ((first + n) as f64 * 1_000_000.0 / fps).round() as i64;
         analysis.feed_frame(timestamp_us, tw as u32, th as u32, tw, &frame)?;
         n += 1;
         if last.elapsed().as_millis() >= 250 {
             last = std::time::Instant::now();
             let (ready, total) = analysis.progress();
-            progress(ready as f64 / total.max(frames).max(1) as f64 * 0.98);
+            progress(if settings.range_s.is_some() { n as f64 / count.max(1) as f64 * 0.98 } else { ready as f64 / total.max(frames).max(1) as f64 * 0.98 });
         }
     }
     let status = decoder.wait().map_err(|e| format!("ffmpeg: {e}"))?;

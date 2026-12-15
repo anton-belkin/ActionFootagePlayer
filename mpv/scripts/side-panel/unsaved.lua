@@ -185,7 +185,10 @@ function M.init(e)
     mp.register_event("end-file", function()
         if asking then asking, pending = false, nil; env.notify.notify({ id = M.ID, kind = "hide" }) end
         -- What was tried on this clip doesn't follow to the next: gyroflow's session, the log conversion and the
-        -- telemetry overlay back to the defaults (a clip's saved ones come as it opens: the workspace's show)
+        -- telemetry overlay back to the defaults (a clip's saved ones come as it opens: the workspace's show). Not
+        -- when the gyroflow plugin plays the same clip again (a lens applied, its motion measured): that changes only
+        -- what it was played again for (Anton 2026-12-15: a new lens put Wide back to Crop)
+        if mp.get_property_native("user-data/gyroflow/again") == true then return end
         mp.commandv("script-message-to", "gyroflow", "session-reset")
         mp.commandv("script-message-to", "dlogm", "color", "on")
         mp.commandv("script-message-to", "dji_telemetry", "reset")

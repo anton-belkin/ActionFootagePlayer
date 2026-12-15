@@ -119,6 +119,14 @@ ran = {}
 events["end-file"]()
 check("end-file: session reset", has("script-message-to gyroflow session-reset"))
 check("end-file: colour and telemetry back", has("script-message-to dlogm color on") and has("script-message-to dji_telemetry reset"))
+-- The same clip played again by the gyroflow plugin (a lens applied, its motion measured): nothing put back (Anton
+-- 2026-12-15: a new lens put Wide back to Crop)
+ran = {}
+props["user-data/gyroflow/again"] = true
+events["end-file"]()
+check("end-file, the same clip played again: the session kept", not has("script-message-to gyroflow session-reset")
+      and not has("script-message-to dlogm color on") and not has("script-message-to dji_telemetry reset"))
+props["user-data/gyroflow/again"] = nil
 
 -- The panel's / bar's / menu's Next clip: asked as the keys are; other commands just run
 ran = {}
