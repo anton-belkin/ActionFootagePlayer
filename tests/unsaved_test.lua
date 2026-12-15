@@ -1,6 +1,5 @@
 -- Unsaved changes asked about (mpv/scripts/side-panel/unsaved.lua): while the workspace says a clip has changes, it
--- stops at its end and the keys that leave it ask first; Save, Don't save, Cancel; nothing asked with the expert
--- settings on. Run: luajit tests/unsaved_test.lua
+-- stops at its end and the keys that leave it ask first; Save, Don't save, Cancel. Run: luajit tests/unsaved_test.lua
 package.path = "mpv/scripts/side-panel/?.lua;" .. package.path
 
 local failures = 0
@@ -27,9 +26,8 @@ function mp.add_periodic_timer(_, fn) local t = { fn = fn, kill = function(self)
 package.preload['mp'] = function() return mp end
 
 local cards = {}
-local expert = false
 local unsaved = require 'unsaved'
-unsaved.init({ notify = { notify = function(c) cards[#cards + 1] = c end }, expert = function() return expert end })
+unsaved.init({ notify = { notify = function(c) cards[#cards + 1] = c end } })
 local function ws(changes) props["user-data/workspace"] = { path = "/m/a.mp4", changes = changes }; observers["user-data/workspace"]() end
 local function last_card() return cards[#cards] end
 local function tick() for _, t in ipairs(timers) do if not t.dead then t.fn() end end end
@@ -116,21 +114,14 @@ observers["eof-reached"](nil, true)
 last_card().on_answer("discard")
 check("last clip, keep-open yes: stays", not has("playlist-next force") and props["keep-open"] == "yes")
 
--- A clip ends: the session goes back to the defaults (not with the expert settings on)
+-- A clip ends: the session goes back to the defaults (always: the expert settings, which kept it, went on 2026-12-14)
 ran = {}
 events["end-file"]()
 check("end-file: session reset", has("script-message-to gyroflow session-reset"))
 check("end-file: colour and telemetry back", has("script-message-to dlogm color on") and has("script-message-to dji_telemetry reset"))
-expert = true
-ran = {}
-events["end-file"]()
-check("expert: no reset", not has("script-message-to gyroflow session-reset"))
-ws(true)
-check("expert: no keys taken", bindings.q == nil)
 
 -- The panel's / bar's / menu's Next clip: asked as the keys are; other commands just run
 ran = {}
-expert = false
 ws(true)
 local n0 = #cards
 unsaved.run("cycle pause")

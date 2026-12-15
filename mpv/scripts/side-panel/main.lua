@@ -1,15 +1,13 @@
 -- side-panel: the plugins' settings in a panel at the right of the window, beside the video (it's moved over for it,
--- not covered): a rail of icons at the edge, one for each part (the project: the trip's marks, moments and clip
--- previews, the workspace plugin's; the clip, its look, the stabilization, performance and quality, the telemetry,
--- the Dolby Vision trims, the 360 view of a 360° clip; support at the bottom), and the panel of the one chosen, scrolled
--- with the wheel. The plugins' settings as controls: it reads the state they keep in user-data/<plugin>/ and runs
--- their commands. While it's loaded, footage-menu leaves the right-click menu to mpv's own (it publishes
+-- not covered): Simple (simpleview.lua, docs/design/simple-panel.md: Home, its blocks' Advanced panels, This clip,
+-- Save photo and Export, Help & about), and the parts it opens with "‹ Home" (the Playlist, the Project), scrolled with
+-- the wheel. The plugins' settings as controls: it reads the state they keep in user-data/<plugin>/ and runs their
+-- commands. (Until 2026-12-14 a rail of expert parts sat beside it: Source, Transform, Output, Quality, Telemetry,
+-- Underwater colour, 360°, Player, Support; everything in them moved into Simple, and they went.) While it's loaded, footage-menu leaves the right-click menu to mpv's own (it publishes
 -- user-data/side_panel/loaded). An mpv plugin: this folder goes into ~~/scripts/.
 --
 -- Keys (rebind with `<key> script-binding side_panel/<name>` in input.conf):
---   TAB    toggle   the settings (Simple, or the part chosen on the rail) shown, or the panel hidden when they show
---                   (the bar's Adjustments button)
--- Clicking the chosen icon again, or the arrow in the panel's header, leaves only the rail.
+--   TAB    toggle   the settings (Simple) shown, or the panel hidden when they show (the bar's Adjustments button)
 --
 -- The navigation bar at the bottom of the video is this plugin's too (bar.lua, docs/design/navigation-bar.md), in place of mpv's
 -- own on-screen controller (osc=no in the app; elsewhere it's hidden): over the video, shown by the mouse, while the
@@ -22,12 +20,10 @@
 --                    panel on startup" switch keeps its own choice (~~state/afp-panel: shown or hidden), which wins;
 --                    Tab, × and the right-click menu's Show panel only show or hide it for now. Hidden while the
 --                    welcome card shows (no file), back as it was once one starts
---   open=yes         and the panel beside it
---   tab=project      the part it opens on: project, clip, look, stabilization, quality, telemetry, dv, view360, support
 --
 -- Script messages (`script-message-to side_panel <message>`):
---   tab <name>                      open the panel on that part
---   popover [<id>]                  open a list over the panel (export: the Output tab's Export kinds), or close it
+--   tab <name>                      open the panel on that part: simple, playlist or project
+--   popover [<id>]                  open a list over the panel (a drop-down's), or close it
 --   dump <path> <w> <h> [<scale>]   write what it draws at that window size as an .ass file, the welcome card
 --                                   (welcome.lua), the cards and the dialog (notify.lua) over it (for checking its
 --                                   look without a window)
@@ -58,16 +54,14 @@ local tagchips = require 'tagchips'
 local notify = require 'notify'
 -- What the window shows with no video: how to begin (welcome.lua); found again as package.loaded.welcome
 require 'welcome'
--- The lens dialog (Source › Lens for the mode › Choose…), one of the panel's popovers
-local lensdlg = require 'lensdialog'
 -- The usage trace's part here (docs/design/usage-trace.md): the tab shown, and "Something's wrong here" (Alt+b, the flag)
 local trace = require('trace').install(mp, J, notify)
 
-local o = { shown = true, open = true, tab = "simple" }
+local o = { shown = true }
 options.read_options(o, "side_panel")
 
 local C = ui.C
-local RAIL, PANEL, HEADER, FOOTER, PAD = 48, 292, 44, 56, 16
+local PANEL, HEADER, PAD = 292, 44, 16
 local platform = mp.get_property("platform") or ""
 -- The picture over the seek bar under the mouse (scrub.lua, made by afp-scrub)
 local scrub = require('scrub').new(mp, require 'mp.utils', J, platform)
@@ -87,14 +81,9 @@ for _, c in ipairs(CURVES) do CURVE_NAMES[c[1]] = c[2] end
 local PROJECTIONS = { { "linear", "Linear", "straight lines" }, { "stereographic", "Fisheye 1", "stereographic" },
                       { "equidistant", "Fisheye 2", "equidistant" }, { "equisolid", "Fisheye 3", "equisolid" },
                       { "orthographic", "Fisheye 4", "orthographic" } }
-local CORNERS = { { "top-left", "Top left" }, { "top-right", "Top right" }, { "bottom-left", "Bottom left" }, { "bottom-right", "Bottom right" } }
-local FIELDS = { { "depth", "Depth" }, { "water", "In or out of water" }, { "pressure", "Pressure" }, { "altitude", "Altitude" }, { "height", "Height (drone)" },
-                 { "gps", "GPS" }, { "speed", "Speed" }, { "temperature", "Sensor temperature" }, { "heartrate", "Heart rate" },
-                 { "exposure", "Exposure" } }
 
--- The parts' names before (side_panel.conf's tab=, the other plugins' messages)
-local RENAMED = { clip = "source", stabilization = "transform", look = "output" }
-local shown, open, tab = o.shown, o.open, RENAMED[o.tab] or o.tab
+-- Shown or not, and the part shown: Simple, or one it opened (playlist, project)
+local shown, tab = o.shown, "simple"
 -- Shown at startup or not: Simple's switch, ~~state/afp-panel says "shown" or "hidden" (until 2026-12-10 Tab and ×
 -- wrote it too; Anton wanted the choice said plainly, and the panel away from the welcome card)
 local PANEL_STATE = mp.command_native({ "expand-path", "~~state/afp-panel" })
@@ -117,30 +106,6 @@ local function set_on_startup(on)
 end
 -- While the welcome card shows (idle, no file) the panel is away; what it was is kept for the next file
 local before_welcome = nil
--- Expert settings: the rail of parts (Source, Transform, Output...) beside the panel. Off, only the Simple part shows,
--- without the rail, always open; its "Show expert settings" switch turns them on. As it was left, for the app
--- (~~state/afp-expert: on or off)
-local EXPERT_STATE = mp.command_native({ "expand-path", "~~state/afp-expert" })
-local expert = false
-do
-    local f = EXPERT_STATE and io.open(EXPERT_STATE, "r")
-    if f then
-        expert = (f:read("*l") or ""):match("^%s*(%a+)") == "on"
-        f:close()
-    end
-    -- Without them it starts on Simple, whatever side_panel.conf's tab says
-    if not expert then tab = "simple" end
-end
-local function set_expert(on)
-    expert = on and true or false
-    if not expert then tab, open = "simple", true end
-    if not EXPERT_STATE or EXPERT_STATE == "" then return end
-    local f = io.open(EXPERT_STATE, "w")
-    if f then f:write(expert and "on\n" or "off\n"); f:close() end
-end
--- The rail's width (none without expert settings), and whether the panel beside it is open (always, without them)
-local function rail_w() return expert and RAIL or 0 end
-local function is_open() return open or not expert end
 local scroll = {}
 local hover, hits = nil, {}
 -- The list open over the panel (its id: "export", a drop-down's), or nil; set_popover opens or closes it (defined with
@@ -181,172 +146,12 @@ local function read_keys()
     end
 end
 
--- The icons, 20 points across, centered at cx, cy
-
-local ICONS = { source = "clip", transform = "stabilization", output = "look" }
-local function icon(u, name, cx, cy, color)
-    name = ICONS[name] or name
-    local s = u.s
-    local stroke = { fill = false, border = 1.5 * s }
-    local function at(x, y) return string.format("%.1f %.1f", cx + x * s, cy + y * s) end
-    if name == "simple" then
-        -- The Simple part: AUTO, as a camera's mode dial says it, in a rounded frame
-        u:shape(ui.rrect_path(cx - 13 * s, cy - 7 * s, 26 * s, 14 * s, 3.5 * s), color, { fill = false, border = 1.3 * s })
-        u:text(cx, cy + 0.3 * s, "AUTO", { align = 5, size = 8.5, bold = true, color = color })
-    elseif name == "project" then
-        -- A folder: its tab, and its body
-        u:shape("m " .. at(-9, -6) .. " l " .. at(-3.5, -6) .. " " .. at(-1.5, -4) .. " " .. at(9, -4) .. " " .. at(9, 6.5) .. " " .. at(-9, 6.5)
-                .. " " .. at(-9, -6), color, stroke)
-        u:box(cx - 9 * s, cy - 1.5 * s, 18 * s, 1.5 * s, 0, color)
-    elseif name == "clip" then
-        u:shape(ui.rrect_path(cx - 8.5 * s, cy - 6.5 * s, 17 * s, 13 * s, 2.5 * s), color, stroke)
-        u:shape("m " .. at(-2, -3.5) .. " l " .. at(3.5, 0) .. " " .. at(-2, 3.5), color)
-    elseif name == "look" then
-        u:shape(ui.circle_path(cx, cy, 7.5 * s), color, stroke)
-        u:shape("m " .. at(0, -7.5) .. " b " .. at(4.2, -7.5) .. " " .. at(7.5, -4.2) .. " " .. at(7.5, 0)
-                .. " b " .. at(7.5, 4.2) .. " " .. at(4.2, 7.5) .. " " .. at(0, 7.5), color)
-    elseif name == "stabilization" then
-        u:shape(ui.circle_path(cx, cy, 6.5 * s), color, stroke)
-        u:box(cx - 10 * s, cy - 0.75 * s, 5 * s, 1.5 * s, 0, color)
-        u:box(cx + 5 * s, cy - 0.75 * s, 5 * s, 1.5 * s, 0, color)
-        u:shape(ui.circle_path(cx, cy, 1.8 * s), color)
-    elseif name == "water" then
-        -- A drop, over a wave
-        u:shape("m " .. at(0, -9) .. " b " .. at(3, -5) .. " " .. at(5.5, -2) .. " " .. at(5.5, 0.5) .. " b " .. at(5.5, 3.8) .. " "
-                .. at(3, 5.5) .. " " .. at(0, 5.5) .. " b " .. at(-3, 5.5) .. " " .. at(-5.5, 3.8) .. " " .. at(-5.5, 0.5)
-                .. " b " .. at(-5.5, -2) .. " " .. at(-3, -5) .. " " .. at(0, -9), color, stroke)
-        u:shape("m " .. at(-9, 8.2) .. " b " .. at(-6, 6.4) .. " " .. at(-3, 6.4) .. " " .. at(0, 8.2) .. " b " .. at(3, 10) .. " "
-                .. at(6, 10) .. " " .. at(9, 8.2), color, { fill = false, border = 1.3 * s })
-    elseif name == "telemetry" then
-        -- A gauge: an arc, and its needle
-        local R, r = 8, 6.4
-        local k1, k2 = R * 0.5523, r * 0.5523
-        u:shape("m " .. at(-R, 3) .. " l " .. at(-R, 0) .. " b " .. at(-R, -k1) .. " " .. at(-k1, -R) .. " " .. at(0, -R)
-                .. " b " .. at(k1, -R) .. " " .. at(R, -k1) .. " " .. at(R, 0) .. " l " .. at(R, 3) .. " " .. at(r, 3) .. " " .. at(r, 0)
-                .. " b " .. at(r, -k2) .. " " .. at(k2, -r) .. " " .. at(0, -r) .. " b " .. at(-k2, -r) .. " " .. at(-r, -k2) .. " " .. at(-r, 0)
-                .. " l " .. at(-r, 3), color)
-        u:shape("m " .. at(-0.9, 1.6) .. " l " .. at(3.6, -4.6) .. " " .. at(4.6, -3.8) .. " " .. at(0.9, 2.6), color)
-        u:shape(ui.circle_path(cx, cy + 2.1 * s, 2 * s), color)
-    elseif name == "quality" then
-        -- A runner: the head, and the body, arms and legs as thick strokes with round joints
-        local function limb(points, wd)
-            u:shape(ui.circle_path(cx + points[1][1] * s, cy + points[1][2] * s, wd / 2 * s), color)
-            for i = 1, #points - 1 do
-                local p0, p1 = points[i], points[i + 1]
-                local dx, dy = p1[1] - p0[1], p1[2] - p0[2]
-                local len = math.sqrt(dx * dx + dy * dy)
-                local nx, ny = -dy / len * wd / 2, dx / len * wd / 2
-                u:shape("m " .. at(p0[1] + nx, p0[2] + ny) .. " l " .. at(p1[1] + nx, p1[2] + ny) .. " " .. at(p1[1] - nx, p1[2] - ny)
-                        .. " " .. at(p0[1] - nx, p0[2] - ny), color)
-                u:shape(ui.circle_path(cx + p1[1] * s, cy + p1[2] * s, wd / 2 * s), color)
-            end
-        end
-        u:shape(ui.circle_path(cx + 3 * s, cy - 7 * s, 2.2 * s), color)
-        limb({ { 1.2, -3.6 }, { -1.2, 2 } }, 2.6)
-        limb({ { 1.2, -3.2 }, { 3.6, -0.4 }, { 6.6, -1.6 } }, 1.7)
-        limb({ { 0.6, -3.2 }, { -2.6, -2 }, { -4.6, 0.6 } }, 1.7)
-        limb({ { -1.2, 2 }, { 2.4, 4.4 }, { 1.6, 8.6 } }, 2)
-        limb({ { -1.2, 2 }, { -3.6, 5 }, { -7.6, 5.4 } }, 2)
-    elseif name == "player" then
-        u:box(cx - 8.5 * s, cy - 4.75 * s, 17 * s, 1.5 * s, 0, color)
-        u:box(cx - 8.5 * s, cy + 3.25 * s, 17 * s, 1.5 * s, 0, color)
-        u:shape(ui.circle_path(cx - 3 * s, cy - 4 * s, 2.8 * s), color)
-        u:shape(ui.circle_path(cx + 3.5 * s, cy + 4 * s, 2.8 * s), color)
-    elseif name == "dv" then
-        -- "DV" over "SDR", and a grading wheel: a circle half filled
-        u:text(cx - 2 * s, cy - 3.6 * s, "DV", { align = 5, size = 9, bold = true, color = color })
-        u:text(cx - 2 * s, cy + 5 * s, "SDR", { align = 5, size = 6.5, bold = true, color = color })
-        local gx, gy, gr = 7.2, -6.6, 2.6
-        u:shape(ui.circle_path(cx + gx * s, cy + gy * s, gr * s), color, { fill = false, border = 1 * s })
-        u:shape("m " .. at(gx, gy - gr) .. " b " .. at(gx + gr * 0.55, gy - gr) .. " " .. at(gx + gr, gy - gr * 0.55) .. " " .. at(gx + gr, gy)
-                .. " b " .. at(gx + gr, gy + gr * 0.55) .. " " .. at(gx + gr * 0.55, gy + gr) .. " " .. at(gx, gy + gr), color)
-    elseif name == "keys" then
-        u:shape(ui.rrect_path(cx - 9 * s, cy - 6 * s, 18 * s, 12 * s, 2.5 * s), color, stroke)
-        for _, x in ipairs({ -5.5, -1, 3.5 }) do u:box(cx + x * s, cy - 3 * s, 2 * s, 2 * s, 0, color) end
-        u:box(cx - 4.5 * s, cy + 1.5 * s, 9 * s, 1.6 * s, 0, color)
-    elseif name == "view360" then
-        -- A globe: its rim, a meridian and the equator
-        u:shape(ui.circle_path(cx, cy, 8 * s), color, stroke)
-        local k = 4 * 0.5523
-        u:shape("m " .. at(0, -8) .. " b " .. at(k, -8) .. " " .. at(4, -k * 2) .. " " .. at(4, 0) .. " b " .. at(4, k * 2) .. " "
-                .. at(k, 8) .. " " .. at(0, 8) .. " b " .. at(-k, 8) .. " " .. at(-4, k * 2) .. " " .. at(-4, 0) .. " b " .. at(-4, -k * 2)
-                .. " " .. at(-k, -8) .. " " .. at(0, -8), color, { fill = false, border = 1.2 * s })
-        u:box(cx - 8 * s, cy - 0.6 * s, 16 * s, 1.2 * s, 0, color)
-    elseif name == "playlist" then
-        -- A list: a play mark by its first line, two more lines below
-        u:shape("m " .. at(-9, -7) .. " l " .. at(-3.5, -4) .. " " .. at(-9, -1), color)
-        u:box(cx - 1 * s, cy - 4.75 * s, 10 * s, 1.5 * s, 0, color)
-        u:box(cx - 9 * s, cy + 0.75 * s, 18 * s, 1.5 * s, 0, color)
-        u:box(cx - 9 * s, cy + 5.25 * s, 18 * s, 1.5 * s, 0, color)
-    elseif name == "mark" then
-        trace.icon(u, cx, cy, color)
-    elseif name == "support" then
-        u:shape(ui.circle_path(cx, cy, 8 * s), color, stroke)
-        u:text(cx, cy + 0.5 * s, "?", { align = 5, size = 12, bold = true, color = color })
-    end
-end
-
--- The parts: { name, title, hidden (not on the rail for now) }. Support is at the rail's bottom
--- Source, Transform, Output: how it's read (the source's input), how it's shown (its transform), where (this screen,
--- a file) (docs/design/moments-and-workspaces.md, "Source and transform")
-local TABS = {
-    { "simple", "Simple" }, { "project", "Project" }, { "playlist", "Playlist" }, { "source", "Source" }, { "transform", "Transform" }, { "output", "Output" },
-    { "water", "Underwater colour" },
-    { "quality", "Performance & Quality" }, { "telemetry", "Telemetry" }, { "player", "Player", true }, { "dv", "Dolby Vision" }, { "view360", "360° view" },
-}
-local TAB_TITLES = { support = "Support" }
-for _, t in ipairs(TABS) do TAB_TITLES[t[1]] = t[2] end
-
--- The parts for a clip only: not on the rail while a photo shows (the live-photo plugin's user-data/afp/photo)
-local FOR_CLIPS = { simple = true, source = true, transform = true, output = true, dv = true, view360 = true }
-
--- The parts the rail has: Dolby Vision only where the dv look can be (the app's mpv on macOS), the 360 view only for a
--- 360° clip, neither of them nor the clip's own parts for a photo
-local function shown_tabs()
-    local list, d, v = {}, state("dlogm"), state("view360")
-    local photo = type(mp.get_property_native("user-data/afp/photo")) == "table"
-    for _, t in ipairs(TABS) do
-        if not t[3] and not (photo and FOR_CLIPS[t[1]]) and (t[1] ~= "dv" or (d and d.dv))
-           and (t[1] ~= "view360" or (type(v) == "table" and (v.available or v.note))) then
-            table.insert(list, t)
-        end
-    end
-    return list
-end
+-- The parts' titles (their "‹ Home" header)
+local TAB_TITLES = { project = "Project", playlist = "Playlist" }
+-- The parts for a clip only: they give way to the playlist while a photo shows (the live-photo plugin's user-data/afp/photo)
+local FOR_CLIPS = { simple = true }
 
 local reveal_playlist
-local function choose(name)
-    if tab == name and open then open = false else tab, open = name, true end
-    if name == "playlist" and open then reveal_playlist() end
-end
-
--- The parts. Each draws into u from y (pixels) in the column x..x+w and returns where it ended
-
-local function passport(d, g, t, h)
-    local parts = {}
-    if t and t.model and t.model ~= "" then
-        table.insert(parts, CAMERAS[t.model] or (t.model:find("^dvtm_") and "DJI" or t.model))
-    end
-    if d then
-        if d.log then table.insert(parts, CURVE_NAMES[d.curve] or d.curve)
-        elseif d.hdr and d.hdr ~= "" then table.insert(parts, "HDR (" .. d.hdr:upper() .. ")")
-        else table.insert(parts, "not log") end
-    end
-    if g then table.insert(parts, g.kind == "project" and "Gyroflow project" or type(g.optical) == "table" and "motion from the picture" or g.motion and "gyro" or "no motion data") end
-    if t and t.available then table.insert(parts, "telemetry")
-    elseif t and type(t.subtitles) == "table" and t.subtitles.camera then table.insert(parts, "camera data as subtitles") end
-    if h and h.times and #h.times > 0 then table.insert(parts, #h.times == 1 and "1 mark" or (#h.times .. " marks")) end
-    return table.concat(parts, " · ")
-end
-
--- The index of value in list (of { value, ... }), nil when it isn't there
-local function index_of(list, value)
-    if value == nil then return nil end
-    for i, it in ipairs(list) do
-        if it[1] == value then return i end
-    end
-    return nil
-end
 
 -- A drop-down's rows from a list of { value, label, note }: each runs cmd .. " " .. value
 local function choices(list, cmd)
@@ -357,218 +162,6 @@ local function choices(list, cmd)
     return rows
 end
 
--- The source: what it is, and its input (docs/design/moments-and-workspaces.md, "Source and transform"): the log curve, the
--- turn it was recorded with, the lens under water. Saved into the source's own file at once, for all its moments and
--- clip previews; what a Gyroflow project has is the project's
-local TURNS = { { 0, "As is" }, { 90, "90° ↻" }, { 180, "180°" }, { 270, "90° ↺" } }
--- An HDR file's log curves shown (Grade as log by hand…), until another file plays
-local grade_open, grade_for = false, nil
-local WATER = { { "auto", "Auto" }, { "yes", "Yes" }, { "no", "No" } }
-
--- The source's input (the log curve, the turn, the lens under water, the underwater colour): for viewing as it's
--- changed, saved into the source's own file with Save (for all its moments and clips). What the saved values are,
--- while something differs from them (the dots), else nil
-local function input_card(u, x, w, y, ws, path)
-    local s = u.s
-    local own = local_file(path) and ws and ws.clip and not ws.export
-    local saved_in = own and ws.input or nil
-    local status = own and ws.input_status or nil
-    local at = y
-    local ix, iw = x + 10 * s, w - 20 * s
-    y = at + 8 * s
-    y = u:heading(ix, iw, y, "Input")
-    if not own then
-        y = u:caption(ix, iw, y - 4 * s, "Not saved: this file isn't a source")
-    else
-        y = u:caption(ix, iw, y - 4 * s, status == "changed" and "Changed for viewing. The dot marks what's saved"
-            or status == "saved" and "Saved in the source, for all its moments and clips"
-            or "Nothing saved: as the file says", status == "changed" and { color = C.text } or nil)
-        local ihalf = (iw - 8 * s) / 2
-        u:button(ix, ihalf, y, "input-save", "Save to the source", "script-message-to workspace input-save",
-                 { primary = status == "changed", disabled = status ~= "changed" })
-        y = u:button(ix + ihalf + 8 * s, ihalf, y, "input-revert", "Revert to saved", "script-message-to workspace input-revert",
-                     { disabled = status ~= "changed" })
-    end
-    u:box(x, at, w, y - at + 4 * s, 8, C.card, { fill = false, border = 1 * s, border_color = C.line })
-    return y + 10 * s, status == "changed" and (saved_in or {}) or nil
-end
-
-local function source_part(u, x, w, y)
-    local s = u.s
-    local path = mp.get_property("path")
-    if not path then return u:caption(x, w, y, "Nothing plays") end
-    if grade_for ~= path then grade_open, grade_for = false, path end
-    local d, g, t, h, ws = state("dlogm"), state("gyroflow"), state("dji_telemetry"), state("highlights"), state("workspace")
-    for i, l in ipairs(ui.wrap(mp.get_property("filename", ""), w, 14, s)) do
-        if i > 2 then break end
-        u:text(x, y + 9 * s, l, { size = 14, bold = true })
-        y = y + 19 * s
-    end
-    y = u:caption(x, w, y + 2 * s, passport(d, g, t, h))
-    local half = (w - 8 * s) / 2
-    y = y + 6 * s
-    u:button(x, half, y, "reveal", REVEAL, "script-message-to footage_menu reveal", { disabled = not local_file(path) })
-    y = u:button(x + half + 8 * s, half, y, "copy", "Copy path", "script-message-to footage_menu copy-path")
-    if ws and ws.moment and not ws.moment.missing then
-        y = u:button(x, w, y, "whole", "Open the whole clip at " .. clock(ws.moment["in"]), "script-message-to workspace open-original")
-    end
-    local saved_input
-    y, saved_input = input_card(u, x, w, y + 6 * s, ws, path)
-
-    if d then
-        y = u:heading(x, w, y + 4 * s, "Color")
-        local hdr = (d.hdr or "") ~= ""
-        local recorded = hdr and ("HDR, " .. d.hdr:upper() .. (d.prim == "bt.2020" and " · BT.2020" or d.prim ~= "" and (" · " .. d.prim) or ""))
-            or (d.recorded or "") ~= "" and ("Log, " .. (CURVE_NAMES[d.recorded] or d.recorded))
-            or "SDR, Rec.709"
-        u:text(x, y + 9 * s, "Recorded", { size = 13 })
-        u:text(x + w, y + 9 * s, recorded, { align = 6, size = 12, color = C.dim })
-        y = y + 22 * s
-        if hdr then
-            u:text(x, y + 9 * s, "Dolby Vision", { size = 13 })
-            u:text(x + w, y + 9 * s, (d.dv_profile or "") ~= "" and ("profile " .. d.dv_profile) or "none", { align = 6, size = 12, color = C.dim })
-            y = y + 22 * s
-        end
-        local saved_curve = saved_input and (saved_input.curve or "auto")
-        if hdr and not d.log and not grade_open then
-            y = u:caption(x, w, y, "Tagged HDR, so not taken for log")
-            y = u:button(x, w, y, "grade", "Grade as log by hand…", function() grade_open = true end)
-        else
-            local rows = { { kind = "auto", label = d.recorded ~= "" and ("From the clip: " .. (CURVE_NAMES[d.recorded] or d.recorded)) or "None, not log",
-                             cmd = "script-message-to dlogm curve auto" } }
-            for _, c in ipairs(CURVES) do
-                if c[1] ~= d.recorded then rows[#rows + 1] = { kind = c[1], label = c[2], cmd = "script-message-to dlogm curve " .. c[1] } end
-            end
-            local chosen = (d.curve == d.recorded or d.curve == "uw") and "auto" or d.curve
-            y = u:select_row(x, w, y + 6 * s, "curve", "Log curve", rows, chosen, {
-                key = keys["script-binding dlogm/curve"], saved = saved_curve,
-                text = chosen == "auto" and (d.recorded ~= "" and (CURVE_NAMES[d.recorded] or d.recorded) or "None, not log") or nil })
-        end
-        -- The underwater colour, the source's too (uwcolor.lua): for a plain SDR clip; its strength and what it measures
-        -- on its own tab
-        local c = state("uwcolor")
-        if type(c) == "table" and (c.ok or c.active) then
-            local now = not c.uw and "off" or c.uw_highlights and "bright" or "on"
-            local was = saved_input and (saved_input.uw ~= true and "off" or saved_input.uw_highlights and "bright" or "on") or nil
-            y = u:select_row(x, w, y + 4 * s, "uw-pick", "Underwater colour", {
-                { kind = "off", label = "Off", cmd = "script-message-to dlogm uw-set uw no" },
-                { kind = "on", label = "On", cmd = "script-message-to dlogm uw-set uw_highlights no; script-message-to dlogm uw-set uw yes" },
-                { kind = "bright", label = "On, brighter highlights", cmd = "script-message-to dlogm uw-set uw_highlights yes; script-message-to dlogm uw-set uw yes" },
-            }, now, { key = keys["script-binding dlogm/uw-toggle"], saved = was })
-            y = u:caption(x, w, y, c.uw and string.format("Strength %d %% (its tab). Plays in HDR: the colour and the light stretched past SDR's",
-                math.floor((c.uw_strength or 1) * 100 + 0.5)) or "Takes out the green and brown the camera put in under water")
-        end
-    end
-
-    if g and local_file(path) then
-        local project = g.kind == "project"
-        if project then
-            y = u:caption(x, w, y + 6 * s, "Turn and lens as defined in the Gyroflow project", { color = C.label })
-        end
-        local turn = project and 0 or (index_of(TURNS, g.rotation or 0) and g.rotation or 0)
-        y = u:select_row(x, w, y + 8 * s, "turn", "Recorded turned", choices(TURNS, "script-message-to gyroflow rotate"), turn,
-                         { disabled = project, saved = saved_input and (tonumber(saved_input.rotation) or 0) or nil })
-        if (g.file_rotation or 0) ~= 0 then
-            y = u:caption(x, w, y, "The file says it's turned " .. g.file_rotation .. "°: shown upright, and turned more by these")
-        end
-
-        y = u:heading(x, w, y + 8 * s, "Lens")
-        local l = type(g.lens) == "table" and g.lens or {}
-        local known = g.available == true
-        -- Motion measured from the picture (<stem>.afp-motion): the lens and water it was measured with are its own. Its
-        -- lens's name as short as it reads: a tool's prefix ("lens_refine own:") and ".json" left out, the end kept
-        local measured = type(g.optical) == "table" and g.optical or nil
-        local measured_lens = measured and tostring(measured.lens or ""):gsub("^[^:]*:", ""):gsub("%.json$", ""):gsub("_", " ") or ""
-        if #measured_lens > 30 then measured_lens = "…" .. measured_lens:sub(-29) end
-        local rows = { { "Camera", (l.camera or "") ~= "" and (l.camera:gsub("^%s+", "")) or (g.lens and "unknown" or "…") },
-                       { "Profile", project and "From the project" or measured and (measured_lens ~= "" and measured_lens or "As measured with")
-                           or (not g.lens and "…") or l.lens == "in the file" and "From the file"
-                           or (l.lens or "") ~= "" and (l.lens:gsub("_", " "))
-                           -- No profile: the lens type it was recorded in (or given) when it's named, and the camera's own
-                           -- number for the mode, for trying lenses on it
-                           or l.type_label and ("No ready lens (" .. l.type_label .. (l.mode and (", mode " .. l.mode) or "") .. ")") or l.mode and ("No ready lens (mode " .. l.mode .. ")") or "No ready lens" },
-                       { "Motion data", project and "Gyroflow project" or measured and ("Measured from the picture" .. (measured.in_water and ", in water" or ", in air"))
-                           or g.motion and "Gyro, in-camera stabilization off"
-                           or "none" .. ((l.camera or "") ~= "" and g.kind ~= "lens" and ": the camera stabilized it (EIS)" or "") } }
-        for _, r in ipairs(rows) do
-            -- A value too long for the row beside its label (a profile's whole name): its end, where the mode is
-            local v = r[2]
-            if #v > 36 then
-                local from = #v - 33
-                while from <= #v and v:byte(from) >= 0x80 and v:byte(from) < 0xC0 do from = from + 1 end
-                v = "…" .. v:sub(from)
-            end
-            u:text(x, y + 9 * s, r[1], { size = 13 })
-            u:text(x + w, y + 9 * s, v, { align = 6, size = 12, color = r[2]:find("^No ready lens") and C.saved or C.dim })
-            y = y + 22 * s
-        end
-        -- The lens for the clip's whole mode, chosen in the lens dialog (lensdialog.lua: the mode's lenses, with Find and
-        -- Estimate run on this clip, as the Library's); not for a clip whose camera wrote its lens into the file
-        local cands = type(l.candidates) == "table" and l.candidates or {}
-        local in_file = l.from == "file" or l.lens == "in the file"
-        if not project and not in_file and (l.camera or "") ~= "" then
-            u:text(x, y + 4 * s + 14 * s, "Lens for the mode", { size = 13 })
-            local bw = 110 * s
-            u:button(x + w - bw, bw, y + 4 * s, "lens-choose", "Choose…", function() lensdlg.open(); set_popover(lensdlg.ID) end)
-            y = y + 4 * s + 34 * s
-            if l.from == "clip" then
-                y = u:caption(x, w, y, "Tried on this clip only: its mode's other clips keep theirs. Choose… makes it the mode's, or forgets it",
-                              { color = C.saved })
-            else
-                y = u:caption(x, w, y, ((l.from or "") == "" and "No ready lens: none is made for exactly this mode, with its readout. " or "")
-                    .. "A lens chosen is kept for every clip of " .. tostring(l.mode_key or "this mode"))
-            end
-        end
-        if not known and g.lens and #cands == 0 then
-            y = u:caption(x, w, y, "Without a lens profile the lens can't be corrected")
-        end
-        -- Measured motion plays in the medium it was measured in: that one shown
-        local water = measured and (measured.in_water and "yes" or "no") or (not project and index_of(WATER, g.underwater)) and g.underwater or nil
-        y = u:select_row(x, w, y + 6 * s, "water", "Under water", choices(WATER, "script-message-to gyroflow underwater"), water,
-                         { key = keys["script-binding gyroflow/above-water"], disabled = project or not known, text = project and "Project's" or nil,
-                           saved = saved_input and (saved_input.underwater or "auto") or nil })
-        y = u:caption(x, w, y, project and "As defined in the Gyroflow project"
-            or measured and ("The motion was measured " .. (measured.in_water and "in water" or "in air") .. ": it plays so. A change here is kept for when it's measured again")
-            or not known and "Needs a known lens"
-            or ("Auto uses the camera's telemetry" .. (g.water and "" or " (this camera doesn't record it: the preset's)")
-                .. ". For a flat port (the camera's own glass, a flat housing); behind a dome port pick No"))
-        if measured then
-            if type(g.measuring) == "number" then
-                y = u:caption(x, w, y + 2 * s, string.format("Measuring the motion again… %d %%", math.floor(g.measuring * 100)))
-            else
-                y = u:button(x, w, y + 2 * s, "measure-again", "Measure the motion again", "script-binding gyroflow/measure-motion",
-                             { key = keys["script-binding gyroflow/measure-motion"] })
-            end
-        end
-        y = u:button(x, w, y + 2 * s, "edit-lens", "Edit in Gyroflow…", "script-binding gyroflow/edit", { key = keys["script-binding gyroflow/edit"] })
-    end
-
-    if h and h.times and #h.times > 0 then
-        y = u:heading(x, w, y + 10 * s, "Marks", keys["script-binding highlights/next"])
-        local pos = tl.shown_time(mp.get_property_number("time-pos"), mp.get_property_native("user-data/gyroflow/gpu_delay")) or 0
-        for i, time in ipairs(h.times) do
-            local m = h.marks and h.marks[i] or {}
-            local label = (m.name and m.name ~= "") and m.name or (m.camera and ("Highlight " .. i) or ("Mark " .. i))
-            y = u:radio(x, w, y, "hl:" .. i, label, math.abs(pos - time) < 0.5, "script-message-to highlights go " .. i, { note = clock(time) })
-        end
-    end
-    return y
-end
-
--- In the folder, at the panel's bottom (Source, Output): conveniences
-local DOCK = 150
-local function dock(u, x, w, y)
-    local s = u.s
-    local half = (w - 8 * s) / 2
-    y = u:heading(x, w, y, "In the folder")
-    local n, count = mp.get_property_number("playlist-pos", 0), mp.get_property_number("playlist-count", 0)
-    u:button(x, half, y, "prev", "Previous clip", "playlist-prev", { disabled = n <= 0 })
-    y = u:button(x + half + 8 * s, half, y, "next", "Next clip", "playlist-next", { disabled = n >= count - 1 })
-    local ws = state("workspace")
-    y = u:switch(x, w, y, "autoplay", "Autoplay next", not (ws and ws.autoplay == false), "script-message-to workspace autoplay toggle")
-    y = u:switch(x, w, y, "loop", "Loop the clip", mp.get_property("loop-file") == "inf", "cycle-values loop-file inf no")
-    return y
-end
 
 -- The project tab's own state: the folder chosen to start a project in (and the list open), which "⋯" is open
 local chosen_root, choosing, card_more, moment_more = nil, false, false, nil
@@ -658,7 +251,6 @@ local function actions(u, x, w, y, id, list)
     behind(u, at, x, top, w, y - top, C.field)
     return y + 4 * s
 end
-
 
 -- The clip's marks, its moments and the part marked now (the Project part's lower half; the Simple part's This clip
 -- shows it as it is): mo, the moment playing
@@ -934,16 +526,16 @@ local function look_note(d, look)
     if look == "dv" then
         if d.dv_own then return "HDR with the file's own Dolby Vision metadata: macOS tones it down by them, as Apple's devices do" end
         if d.hdr == "pq" and not d.log then return "PQ with Dolby Vision metadata (profile 8.1, HDR10 underneath), shown by macOS: in HDR on an HDR screen, "
-            .. "toned down by the trims on an SDR one. " .. (d.dv_custom and "These are your own trims (Dolby Vision, in the rail)." or "The trims are the author's, and can be changed in Dolby Vision.") end
+            .. "toned down by the trims on an SDR one. " .. (d.dv_custom and "These are your own trims (Dolby Vision trims, below)." or "The trims are the author's, and can be changed in Dolby Vision trims, below.") end
         return "HLG with Dolby Vision metadata, shown by macOS: in HDR on an HDR screen, toned down by the metadata's trims "
-            .. "on an SDR one, as QuickTime and Apple's devices show the export. " .. (d.dv_custom and "These are your own trims (Dolby Vision, in the rail)."
-            or "They're picked by Action Footage Player's author, fitted to NBCU's HLG to SDR conversion, and can be changed in Dolby Vision.")
+            .. "on an SDR one, as QuickTime and Apple's devices show the export. " .. (d.dv_custom and "These are your own trims (Dolby Vision trims, below)."
+            or "They're picked by Action Footage Player's author, fitted to NBCU's HLG to SDR conversion, and can be changed in Dolby Vision trims, below.")
     end
     if look == "dvsdr" then
         if d.dv_own then return "The file's own Dolby Vision, toned down to SDR by macOS on any screen, as an SDR screen shows it" end
         return "The same HLG + Dolby Vision, always toned down to SDR by macOS with the trims, on an HDR screen too: "
-            .. "what an SDR screen shows. " .. (d.dv_custom and "These are your own trims (Dolby Vision, in the rail)."
-            or "The trims are the author's, fitted to NBCU's conversion, and can be changed in Dolby Vision.")
+            .. "what an SDR screen shows. " .. (d.dv_custom and "These are your own trims (Dolby Vision trims, below)."
+            or "The trims are the author's, fitted to NBCU's conversion, and can be changed in Dolby Vision trims, below.")
     end
     if look == "tonemap" then return "mpv tones the HDR down to SDR itself, its reference white at SDR white (BT.2408): the same on every system and screen" end
     if look == "nbcu" then return "NBCUniversal's HLG to SDR conversion (LUT v1.2): neutral, the same for every camera" end
@@ -1030,132 +622,6 @@ local function subtitles_block(u, x, w, y, heading, no_key)
     return y
 end
 
--- An export's settings (the gyroflow plugin's exportsettings.lua publishes them with their choices: docs/
--- export-settings.md): kind (video, photo)'s rows, a pick kept for this computer at once. why: the reason they can't
--- be had for this export (greyed, said under them)
-local SETTING_LABELS = { size = "Size", encode = "Encoding", quality = "Quality", denoise = "Temporal denoise",
-                         radius = "Denoised from", edges = "Edge fill", chromatic = "Colour fringes" }
--- xk: the kind of export (360's: denoise, edges and chromatic aberration greyed out, saying why)
-local function settings_rows(u, x, w, y, g, kind, xk)
-    local es = type(g) == "table" and g.export_settings
-    if type(es) ~= "table" or type(es.choices) ~= "table" then return y end
-    local now = type(es[kind]) == "table" and es[kind] or {}
-    local note
-    -- Quality first; Custom's parts (the size and encoder too) under it while it's Custom
-    local keys = { "quality" }
-    if (now.quality or "displayed") == "displayed" then
-        for _, k in ipairs(kind == "photo" and { "size", "radius", "edges", "chromatic" } or { "size", "encode", "denoise", "edges", "chromatic" }) do
-            if es.choices[k] then keys[#keys + 1] = k end
-        end
-    end
-    for _, k in ipairs(keys) do
-        local rows = {}
-        for _, c in ipairs(es.choices[k] or {}) do
-            rows[#rows + 1] = { kind = c[1], label = c[2], cmd = "script-message-to gyroflow export-setting " .. kind .. " " .. k .. " " .. c[1] }
-            if k == "quality" and c[1] == now[k] then note = c[3] end
-        end
-        local why = exportkind.part_unavailable(xk, k)
-        if why then note = "Denoise, edge fill, chromatic aberration: " .. why end
-        y = u:select_row(x, w, y, kind .. "-" .. k, SETTING_LABELS[k], rows, now[k], { disabled = why ~= nil })
-    end
-    return u:caption(x, w, y, note or "")
-end
-
-local function output_part(u, x, w, y)
-    local s = u.s
-    local path = mp.get_property("path")
-    if not path then return u:caption(x, w, y, "Nothing plays") end
-    local d, g = state("dlogm"), state("gyroflow")
-    if d then
-        y = u:heading(x, w, y, "Display", keys["script-binding dlogm/sdr"])
-        local from = d.log and ("Log, " .. (CURVE_NAMES[d.curve] or d.curve)) or (d.hdr or "") ~= ""
-            and ("HDR, " .. d.hdr:upper() .. ((d.dv_profile or "") ~= "" and (" + Dolby Vision " .. d.dv_profile) or "")) or "SDR, Rec.709"
-        y = u:caption(x, w, y - 4 * s, "From " .. from)
-        if not d.log and (d.hdr or "") == "" then
-            y = u:radio(x, w, y, "look:sdr", "SDR, as recorded", true, function() end)
-            y = u:caption(x, w, y + 6 * s, "An SDR picture shows as it is. If it's log in fact, pick its curve in Source", { color = C.label })
-        else
-            if d.screen == "hdr" then y = u:caption(x, w, y, "HDR screen: SDR shows as an SDR screen would") end
-            local rows = {}
-            for _, look in ipairs(d.looks or {}) do
-                rows[#rows + 1] = { kind = look, label = look_title(d, look), cmd = "script-message-to dlogm look " .. look,
-                                    note = look == "hdr" and keys["script-binding dlogm/hdr"] or nil }
-            end
-            if d.log then
-                rows[#rows + 1] = { kind = "off", label = "As recorded, log", cmd = "script-binding dlogm/off", note = keys["script-binding dlogm/off"] }
-            end
-            y = u:select(x, w, y, "look", rows, d.look)
-            if d.log and d.maker == "" then
-                y = u:caption(x, w, y + 2 * s, d.curve == "dlogm" and "DJI's LUT isn't downloaded" or ("No maker's LUT for " .. (CURVE_NAMES[d.curve] or d.curve) .. " yet"))
-            end
-            local note = look_note(d, d.look)
-            if note then y = u:caption(x, w, y + 6 * s, note, { color = C.label }) end
-        end
-        if (d.look == "dv" or d.look == "dvsdr") and not d.dv_own and d.dv_trims then
-            y = u:button(x, w, y + 4 * s, "to-dv", "Dolby Vision trims…", function() tab, open = "dv", true end)
-        end
-        -- The log curve is the source's input: shown here, changed on the Source tab (or Ctrl+l)
-        local curve = d.curve ~= "" and (CURVE_NAMES[d.curve] or d.curve) or "none, not log"
-        local from = d.curve ~= "" and d.curve == d.recorded and ", from the clip" or ""
-        y = u:heading(x, w, y + 10 * s, "Log curve", keys["script-binding dlogm/curve"])
-        y = u:caption(x, w, y - 4 * s, curve .. from .. ": the source's, saved with it", { color = C.label })
-        y = u:button(x, w, y, "to-source", "Change in Source", function() tab, open = "source", true end)
-    end
-
-    y = subtitles_block(u, x, w, y + 10 * s, true)
-
-    if g and local_file(path) then
-        y = u:heading(x, w, y + 10 * s, "Export", keys["script-binding gyroflow/export"])
-        y = u:caption(x, w, y - 2 * s, "A file of what plays: its source, its transform, in this look")
-        local half = (w - 8 * s) / 2
-        local a, b = mp.get_property_number("ab-loop-a"), mp.get_property_number("ab-loop-b")
-        u:button(x, half, y, "mark-a", a and ("Start " .. clock(a)) or "Mark start", "script-message-to side_panel part-a")
-        y = u:button(x + half + 8 * s, half, y, "mark-b", b and ("End " .. clock(b)) or "Mark end", "script-message-to side_panel part-b", { disabled = not a })
-        if a or b then y = u:button(x, w, y, "clear", "Clear the part", "set ab-loop-a no; set ab-loop-b no") end
-        if g.exporting then
-            y = u:button(x, w, y, "export", "Cancel export", "script-message-to gyroflow cancel-export")
-        else
-            -- One button, its kind picked in its list (docs/design/360-reframe.md, "One Export button in the Output tab"),
-            -- remembered for the session per kind of clip
-            local v = state("view360")
-            local rows = exportkind.rows(d, v)
-            local clip_kind = exportkind.clip_kind(v)
-            local kind = exportkind.chosen(rows, export_choice[clip_kind])
-            for _, r in ipairs(rows) do
-                local k = r.kind
-                r.cmd = function() export_choice[clip_kind] = k; set_popover(nil) end
-            end
-            local busy = exportkind.busy(kind, v)
-            -- Its settings: size, encoding, quality (360° exports: no denoise, edges or chromatic aberration)
-            y = settings_rows(u, x, w, y + 4 * s, g, "video", kind)
-            -- Cut only when it's sure not to fit: the part's times are digits, which the estimate takes as wide
-            local label, room = exportkind.label(kind, d, a, b, clock), w - (ui.SPLIT_ARROW + 12) * s
-            if ui.text_width(label, 12, s, true) > room then label = fit(label, room, 12, s, true) end
-            local top = y
-            y = u:split_button(x, w, y, "export", label, "script-message-to gyroflow export " .. kind,
-                               function() set_popover("export") end, { open = popover == "export", disabled = busy ~= nil })
-            if popover == "export" then u:dropdown(x, x + w, top, top + 28 * s, "export-kind", rows, kind) end
-            if busy then y = u:caption(x, w, y, busy) end
-        end
-        y = u:button(x, w, y, "last", "Show the last export", "script-message-to gyroflow reveal-last-export", { disabled = (g.last_export or "") == "" })
-        -- A photo of the frame on screen, as its key makes it (Alt+s); its kind, size and quality are Simple's Save photo's
-        y = u:heading(x, w, y + 10 * s, "Photo", keys["script-binding gyroflow/photo"])
-        y = u:button(x, w, y - 2 * s, "photo", "Save a photo of this frame", "script-message-to gyroflow photo", { primary = true })
-        y = u:caption(x, w, y, "Its kind (Live Photo…), size and quality, and framing it: Simple's Save photo")
-    end
-    return y
-end
-
-local LEVEL_NOTES = { weak = "10 % cropped, smoothness 50 %", medium = "20 % cropped, smoothness 75 %", strong = "30 % cropped, smoothness 100 %" }
-local VIEWS = { { "normal", "On" }, { "wide", "Wider" }, { "off", "Off" } }
-local LEVELS = { { "weak", "Weak" }, { "medium", "Medium" }, { "strong", "Strong" } }
-local HORIZONS = { { "yes", "Level" }, { "no", "Free" } }
--- The frame's ratios, landscape-wise, drawn as their shape; and its orientation: as the source is, landscape, portrait
-local RATIOS = { { "original", "Own", 1, 0.75 }, { "16:9", "16:9", 1, 0.5625 }, { "4:3", "4:3", 1, 0.75 }, { "5:4", "5:4", 1, 0.8 }, { "1:1", "1:1", 0.75, 0.75 } }
-local ORIENTS = { { "as-is", "As is" }, { "landscape", "Landscape" }, { "portrait", "Portrait" } }
-local WHERE = { session = "this session (nothing saved for it)", source = "the source", moment = "the moment", preview = "the clip preview" }
-local TO = { source = "Save to the source", moment = "Save to the moment", preview = "Save to the clip preview" }
-
 -- The Lens drop-down (the gyroflow plugin's `lens`): the lens corrected in a projection (over a Gyroflow project,
 -- first the project's own), or as recorded. Returns its rows, the kind playing, and the kind saved (nil: none)
 local function lens_rows(g, project, saved)
@@ -1177,344 +643,15 @@ local function lens_rows(g, project, saved)
     return rows, kind(g.lens_mode or "corrected", g.projection), saved and kind(saved.lens, saved.projection) or nil
 end
 
-local function frame_controls(u, x, w, y, g, saved, disabled)
-    -- Drawn as it shows: turned when the frame is portrait (as is: when the source is)
-    local sw, sh = tostring(g.source_aspect or ""):match("^(%d+):(%d+)$")
-    local source_portrait = sw ~= nil and tonumber(sw) < tonumber(sh)
-    local orient = g.orientation or "as-is"
-    local portrait = orient == "portrait" or (orient == "as-is" and source_portrait)
-    local rows = {}
-    for _, r in ipairs(RATIOS) do
-        local label = r[1] == "original" and "Its own" or r[2]
-        if r[1] ~= "original" and r[1] ~= "1:1" and portrait then
-            local a, b = r[1]:match("^(%d+):(%d+)$")
-            label = b .. ":" .. a
-        end
-        rows[#rows + 1] = { kind = r[1], label = label, note = r[1] == "original" and (g.frame_aspect ~= "original" and g.frame_aspect or g.source_aspect or nil) or nil,
-                            cmd = "script-message-to gyroflow aspect " .. r[1] }
-    end
-    local aspect = index_of(RATIOS, g.aspect or "original") and (g.aspect or "original") or nil
-    y = u:select_row(x, w, y, "ratio", "Aspect", rows, aspect, { key = "a", disabled = disabled, saved = saved and saved.aspect or nil })
-    y = u:select_row(x, w, y, "orient", "Orientation", choices(ORIENTS, "script-message-to gyroflow orientation"), orient,
-                     { disabled = disabled or g.aspect == "1:1", saved = saved and saved.orientation or nil })
-    if orient == "as-is" then
-        y = u:caption(x, w, y - 2 * u.s, source_portrait and "As is: portrait, as the source is" or "As is: as the source is")
-    end
-    return y
-end
-
--- The transform: where it's defined (a bundle saved for it, else the session's), Save, Revert, Use as default, Auto save,
--- a moment's or clip preview's own settings; then what it has, or what its Gyroflow project has
--- The filter makes the frame (stabilized, or the lens alone): else mpv's own crop and turn do
-local function filtering_note(g) return (g.filter or "") ~= "" end
-
--- Where the transform is defined (a bundle saved for it, else the session's), Save, Revert, Use as default, Auto save,
--- a moment's or clip preview's own settings
-local function view_card(u, x, w, y, ws)
-    local s = u.s
-    local status = ws and ws.view_status
-    local target = ws and ws.view_target
-    -- Where it's defined
-    local at = y
-    local ix, iw = x + 10 * s, w - 20 * s
-    y = y + 8 * s
-    y = u:heading(ix, iw, y, "Transform defined in")
-    y = u:caption(ix, iw, y - 4 * s, WHERE[ws and ws.view_from or "session"] or "this session", { color = C.text })
-    local note
-    if ws and ws.fresh then note = "Saved as it opened (Auto save): changes are saved, and stick for the next ones"
-    elseif status == "changed" then note = "Changed for viewing. The dot marks what's saved"
-    elseif status == "saved" then note = "As saved"
-    else note = target and "Nothing saved: changes stick for the next clips" or "Nothing to save into" end
-    y = u:caption(ix, iw, y, note, status == "changed" and { color = C.text } or nil)
-    local half = (iw - 8 * s) / 2
-    u:button(ix, half, y, "view-save", target and TO[target] or "Save", "script-message-to workspace view-save",
-             { primary = target ~= nil and status ~= "saved", disabled = not target or status == "saved" })
-    y = u:button(ix + half + 8 * s, half, y, "view-revert", "Revert to saved", "script-message-to workspace view-revert",
-                 { disabled = status ~= "changed" })
-    y = u:button(ix, iw, y, "view-default", "Use as default", "script-message-to gyroflow remember")
-    u:box(x, at, w, y - at + 4 * s, 8, C.card, { fill = false, border = 1 * s, border_color = C.line })
-    y = y + 14 * s
-    return y
-end
-
-local function transform_part(u, x, w, y)
-    local s = u.s
-    local g, ws = state("gyroflow"), state("workspace")
-    if not local_file(mp.get_property("path")) then return u:caption(x, w, y, "Nothing to transform") end
-    if not g then return u:caption(x, w, y, "Needs the gyroflow plugin") end
-    local edit = keys["script-binding gyroflow/edit"]
-    local project = g.kind == "project"
-    local saved = ws and type(ws.saved) == "table" and ws.saved or nil
-    local status = ws and ws.view_status
-    local target = ws and ws.view_target
-
-    y = view_card(u, x, w, y, ws)
-    local ix, iw = x + 10 * s, w - 20 * s
-
-    -- Stabilization: with motion data (a project, or the clip's own). Over a project too it's saved with the clip: on (the
-    -- project as it is), wider (its zoom left out), off (the project kept, not used)
-    local views = choices(VIEWS, "script-message-to gyroflow view")
-    local stab_key = keys["script-binding gyroflow/toggle"]
-    if type(g.unstabilized) == "string" then
-        -- Motion data the warp can't play with (a lens it doesn't have, this mpv): as recorded, and why
-        y = u:select_row(x, w, y, "view", "Stabilization", views, "off", { disabled = true, key = stab_key })
-        y = u:caption(x, w, y, g.unstabilized)
-    elseif not g.motion then
-        y = u:select_row(x, w, y, "view", "Stabilization", views, "off", { disabled = true, key = stab_key })
-        y = u:caption(x, w, y, "No motion data in this clip: it can be measured in the picture (optical flow)")
-        if type(g.measuring) == "number" then
-            y = u:caption(x, w, y, string.format("Measuring the motion… %d %%", math.floor(g.measuring * 100)))
-        else
-            y = u:button(x, w, y, "measure", "Measure motion from the picture", "script-binding gyroflow/measure-motion",
-                         { key = keys["script-binding gyroflow/measure-motion"] })
-        end
-        if g.waiting then y = u:caption(x, w, y, "Waiting for the project from Gyroflow…")
-        else y = u:button(x, w, y, "edit", "Stabilize in Gyroflow…", "script-binding gyroflow/edit", { key = edit }) end
-    else
-        y = u:select_row(x, w, y, "view", "Stabilization", views, g.view,
-                         { key = stab_key, saved = saved and saved.view or (project and "normal" or nil) })
-    end
-    local off = g.view == "off"
-    if g.motion and project then
-        y = u:caption(x, w, y, g.view == "wide" and "The project without its zoom: the whole picture, the edges show at times"
-            or off and "The project kept but not used: as recorded" or "The project as it is")
-    elseif g.motion then
-        y = u:caption(x, w, y, g.view == "wide" and "No zoom: the edges show at times" or off and "Not stabilized: the lens below still applies"
-            or "Zoomed in so no edge shows")
-        y = u:select_row(x, w, y + 2 * s, "level", "Level", choices(LEVELS, "script-message-to gyroflow level"), g.level,
-                         { key = keys["script-binding gyroflow/level"], disabled = off, saved = saved and saved.level or nil })
-        y = u:caption(x, w, y, LEVEL_NOTES[g.level] or "")
-        local optical = type(g.optical) == "table"
-        y = u:select_row(x, w, y + 2 * s, "horizon", "Horizon", choices(HORIZONS, "script-message-to gyroflow horizon-lock"), optical and "no" or g.horizon_lock,
-                         { disabled = off or optical, saved = (not optical and saved) and saved.horizon_lock or nil })
-        if optical then y = u:caption(x, w, y, "Motion measured from the picture has no gravity in it: no horizon to lock") end
-    end
-
-    -- The lens, apart from the stabilization: corrected in a projection, or as recorded; it needs a lens profile. Over a
-    -- Gyroflow project too, saved with the clip: the project's own projection, another, or the lens as recorded
-    local known = g.available == true
-    local rows, chosen, saved_lens = lens_rows(g, project, saved)
-    y = u:select_row(x, w, y + 2 * s, "lens", "Lens", rows, known and chosen or "as-recorded",
-                     { disabled = not known, saved = saved and saved_lens or nil, field = math.floor(w * 0.62) })
-    local corrected = known and chosen ~= "as-recorded"
-    if not known then
-        y = u:caption(x, w, y, "The lens is unknown: Source › Lens")
-    else
-        local l = type(g.lens) == "table" and g.lens or {}
-        local what = ((l.camera or "") ~= "" and (l.camera:gsub("^%s+", "")) or "The lens") .. (l.lens == "in the file" and " (from the file)" or "")
-        local water = type(g.optical) == "table" and (g.optical.in_water and ", under water (as measured)" or ", above water (as measured)")
-            or g.underwater == "yes" and ", under water" or g.underwater == "auto" and ", under water as the camera says" or ", above water"
-        if project then
-            what, water = chosen == "project" and "As the Gyroflow project has it" or "The project's lens correction, in this projection in place of its own", ""
-        end
-        y = u:caption(x, w, y, not corrected and "The lens as the camera recorded it"
-            or (what .. water .. (g.filter == "only" and ": only the lens is corrected, nothing is smoothed" or "")))
-    end
-
-    if project then
-        -- What the project has: values, changed only in Gyroflow
-        local info = type(g.project_info) == "table" and g.project_info or {}
-        local rows = { { "Smoothing", "its own" },
-                       { "Horizon", (info.horizon or 0) > 0 and string.format("locked, %g %%", info.horizon) or "free" },
-                       { "Frame", (info.width and info.height) and string.format("%d×%d", info.width, info.height) or "as the video" },
-                       { "Projection", info.projection and info.projection:gsub("^%l", string.upper) or "Linear" } }
-        local bat = y + 8 * s
-        y = bat + 8 * s
-        y = u:heading(ix, iw, y, "In the Gyroflow project")
-        for _, r in ipairs(rows) do
-            u:text(ix, y + 9 * s, r[1], { size = 13 })
-            u:text(ix + iw, y + 9 * s, r[2], { align = 6, size = 12, color = C.dim })
-            y = y + 22 * s
-        end
-        y = u:button(ix, iw, y + 4 * s, "edit", "Edit in Gyroflow…", "script-binding gyroflow/edit", { key = edit })
-        u:box(x, bat, w, y - bat + 4 * s, 8, C.card, { fill = false, border = 1 * s, border_color = C.line })
-        y = y + 6 * s
-    else
-        y = u:heading(x, w, y + 8 * s, "Frame")
-        y = frame_controls(u, x, w, y, g, saved, false)
-        if not filtering_note(g) then y = u:caption(x, w, y, "Frame and turn by mpv's own crop") end
-        if g.motion then y = u:button(x, w, y + 4 * s, "edit", "Make a Gyroflow project…", "script-binding gyroflow/edit", { key = edit }) end
-    end
-
-    y = u:heading(x, w, y + 8 * s, "Water", keys["script-binding gyroflow/fringes"])
-    local saved_fringes = nil
-    if saved then saved_fringes = saved.chromatic == true end
-    y = u:switch(x, w, y, "fringes", "Reduce color aberration", g.chromatic == true, "script-message-to gyroflow chromatic toggle",
-                 nil, not g.chromatic_available or g.underwater == "no" or not filtering_note(g), saved_fringes)
-    y = u:caption(x, w, y - 2 * s, g.chromatic_skip and "Skipped on this screen (Performance & Quality): exports and photos have it"
-        or "The water's color fringes, where the lens is under water; exports and photos too")
-
-    -- The temporal denoise: on or off (Ctrl+p, the clip's: kept with its transform, off where it harms, as on the
-    -- water's surface); how much of it this computer does is Performance & Quality's, where Off leaves it out
-    y = u:heading(x, w, y + 8 * s, "Temporal denoise", keys["script-binding gyroflow/still"])
-    local none = g.temporal_denoise == "off"
-    local saved_denoise = nil
-    if saved and type(saved.denoise) == "boolean" then saved_denoise = saved.denoise end
-    local denoise_on = g.still
-    if type(g.denoise) == "boolean" then denoise_on = g.denoise end
-    y = u:switch(x, w, y, "still", "Denoise", not none and denoise_on, "script-binding gyroflow/still", nil, none, saved_denoise)
-    local gpu = type(g.gpu) == "table"
-    y = u:caption(x, w, y - 2 * s, none and ("Off on this computer (Performance & Quality)" .. (denoise_on and "" or "; off for this clip too"))
-        or gpu and "Each frame from the frames around it, moved onto it, while it plays and paused. The picture shows that many frames later; the sound follows. Exports too"
-        or "Only where it's stabilized; exports each frame so")
-    -- Stronger: the clip's (its transform)
-    local saved_strong = nil
-    if saved then saved_strong = saved.denoise_strong == true end
-    y = u:switch(x, w, y, "strong", "Stronger, for a very noisy clip", g.denoise_strong == true, "script-message-to gyroflow denoise-strong toggle",
-                 nil, none or not g.still or not gpu, saved_strong)
-    y = u:caption(x, w, y - 2 * s, "No grain kept, more frames taken in, dark specks out and the flat areas smoothed: open water smooth, fine texture softer")
-
-    -- (the hand's sideways jerks, Ctrl+j, are left out of the panel: Anton 2026-12-12, the feature stays)
-    return y
-end
-
--- What the right-click menu's Quality has, for a GPU that doesn't keep up (kept in gyroflow.conf as it's picked, a
--- setting of this computer's), and what fills the edges
-local function quality_part(u, x, w, y)
-    local s = u.s
-    local g = state("gyroflow")
-    if not g or not g.available or not local_file(mp.get_property("path")) then
-        return u:caption(x, w, y, "Only for a clip that's stabilized")
-    end
-    y = u:caption(x, w, y, "Lighter settings for a GPU that doesn't keep up, kept for this computer as you pick them")
-    local function q(key) return "script-message-to gyroflow quality " .. key end
-    y = u:select_row(x, w, y + 6 * s, "size", "Size", choices({ { "auto", "Auto" }, { "display", "Screen" }, { "1080", "1080p" }, { "720", "720p" },
-                                                                { "video", "Video" } }, q("resolution")), tostring(g.resolution))
-    y = u:caption(x, w, y, "The size it's rendered at. Auto: the screen's, at most 1080p while the temporal denoise is on. Video: the video's own")
-    y = u:select_row(x, w, y + 4 * s, "denoise", "Temporal denoise", choices({ { "off", "Off" }, { "light", "Light" }, { "full", "Full" } }, q("temporal_denoise")),
-                     tostring(g.temporal_denoise or "light"), { field = math.floor(w * 0.42) })
-    y = u:caption(x, w, y, "Full: 5 frames on each side. Light: 3, a quarter lighter on the GPU, a little more noise left. Off: none on this computer, whatever Transform's switch says")
-    y = u:select_row(x, w, y + 4 * s, "edges", "Edges", choices({ { "sphere", "Trail by direction" }, { "smooth", "Frame's edge spread out" },
-                                                                  { "off", "Background color" } }, "script-message-to gyroflow edges"), g.edges,
-                     { key = keys["script-binding gyroflow/edges"], field = math.floor(w * 0.62) })
-    y = u:heading(x, w, y + 8 * s, "More")
-    -- On this screen only, for smooth playback: the clip's transform keeps the fringes taken out (exports, photos)
-    y = u:switch(x, w, y, "fringes-skip", "Skip color aberration correction", g.chromatic_skip == true,
-                 "script-message-to gyroflow quality chromatic_skip " .. (g.chromatic_skip and "no" or "yes"))
-    y = u:switch(x, w, y, "ask", "Pause and ask when slow", g.ask_when_slow ~= false,
-                 "script-message-to gyroflow quality ask_when_slow " .. (g.ask_when_slow == false and "yes" or "no"))
-    return y
-end
-
-local function telemetry_part(u, x, w, y)
-    local s = u.s
-    local t = state("dji_telemetry")
-    if not mp.get_property("path") then return u:caption(x, w, y, "Nothing plays") end
-    if not t then return u:caption(x, w, y, "Needs the dji-telemetry plugin") end
-    if not t.available then
-        if type(t.subtitles) == "table" and t.subtitles.camera then
-            y = u:caption(x, w, y, "This clip's camera data is in a subtitle track, as text: it shows in place of subtitles")
-            return subtitles_block(u, x, w, y + 4 * s, false)
-        end
-        return u:caption(x, w, y, "No telemetry in this clip")
-    end
-    y = u:switch(x, w, y, "show", "Show over the video", t.visible, "script-binding dji_telemetry/toggle", keys["script-binding dji_telemetry/toggle"])
-    y = u:select_row(x, w, y + 4 * s, "corner", "Corner", choices(CORNERS, "script-message-to dji_telemetry position"), t.position)
-    y = u:select_row(x, w, y, "units", "Units", choices({ { "metric", "Metric" }, { "imperial", "Imperial" } }, "script-message-to dji_telemetry units"),
-                     t.units == "imperial" and "imperial" or "metric")
-    y = u:heading(x, w, y + 8 * s, "Fields")
-    for _, f in ipairs(FIELDS) do
-        local on = t.shown and t.shown[f[1]]
-        y = u:switch(x, w, y, "field:" .. f[1], f[2], on, "script-message-to dji_telemetry field " .. f[1])
-    end
-    return y
-end
-
--- Underwater colour (the dlogm plugin's uwcolor.lua): its switches, its strength, and what it measured in the frame
-local function signed(v, n) return v and ((v < 0 and "−" or "+") .. string.format("%." .. (n or 2) .. "f", math.abs(v))) or "–" end
-local function water_part(u, x, w, y)
-    local s = u.s
-    local c, ws = state("uwcolor"), state("workspace")
-    if type(c) ~= "table" then return u:caption(x, w, y, "Needs the dlogm plugin") end
-    if not local_file(mp.get_property("path")) then return u:caption(x, w, y, "Nothing plays") end
-    y = u:caption(x, w, y, "For plain SDR clips filmed under water (GoPro and the like): the green and the brown mud taken out, "
-                  .. "the water blue and never purple, as light as Action 6's footage, shown in HDR. The source's, as its log curve",
-                  { color = C.label })
-    local saved
-    y, saved = input_card(u, x, w, y + 6 * s, ws, mp.get_property("path"))
-    local on = c.uw == true
-    y = u:switch(x, w, y, "uw-on", "Correct underwater colour", on, "script-message-to dlogm uw-set uw toggle", keys["script-binding dlogm/uw-toggle"],
-                 nil, saved and saved.uw)
-    if on and not c.active and not c.ok then
-        y = u:caption(x, w, y, "Not this clip: it's log or HDR, or has a curve set by hand")
-    end
-    y = u:switch(x, w, y, "uw-hl", "Brighter highlights", c.uw_highlights == true, "script-message-to dlogm uw-set uw_highlights toggle", nil,
-                 not on, saved and saved.uw_highlights)
-    y = u:caption(x, w, y, "Sunlit water and sand get more of HDR's room. Careful at night: a torch's spot gets brighter still")
-    local strength = c.uw_strength or 1
-    u:text(x, y + 10 * s, "Strength", { size = 12, color = C.label, alpha = on and "00" or "80" })
-    if saved and saved.uw_strength ~= nil and saved.uw_strength ~= strength then
-        u:shape(ui.circle_path(x + ui.text_width("Strength", 12, s) + 8 * s, y + 10 * s, 2.6 * s), C.saved)
-    end
-    u:text(x + w, y + 10 * s, string.format("%d %%", math.floor(strength * 100 + 0.5)), { size = 12, color = C.label, align = 6 })
-    y = u:slider(x, w, y + 18 * s, "uw-strength", strength, function(p)
-        mp.commandv("script-message-to", "dlogm", "uw-set", "uw_strength", string.format("%.2f", p))
-    end, "Camera's colour", "Corrected", not on)
-    local t = c.stats
-    if not (c.active and type(t) == "table" and t.under_water) then return y end
-    y = u:heading(x, w, y + 10 * s, "This frame")
-    local function line(label, value)
-        u:text(x, y + 9 * s, label, { size = 12, color = C.label })
-        u:text(x + w, y + 9 * s, value, { size = 12, align = 6 })
-        y = y + 20 * s
-    end
-    line("Under water", t.under_water >= 0.995 and "yes" or t.under_water <= 0.005 and "no: left as recorded"
-         or string.format("partly, %d %%", math.floor(t.under_water * 100 + 0.5)))
-    line("Smooth water", string.format("%d %% of the frame", math.floor((t.water or 0) * 100 + 0.5)))
-    if t.water_hue then
-        line("Water hue", string.format("%d° → %d°", t.water_hue, t.water_hue_after or t.water_hue))
-        line("Water purple (Oklab a)", signed(t.water_a, 3) .. " → " .. signed(t.water_a_after, 3))
-    end
-    line("Green leaking into red", string.format("%d %% taken out", math.floor((t.leak or 0) * 100 + 0.5)))
-    line("Red (log R/G)", signed(t.red))
-    line("Blue (log B/G)", signed(t.blue) .. ((t.blue_water or 0) > 0 and (" " .. signed(t.blue_water) .. " for green water") or ""))
-    line("Lightness", signed(t.lift) .. " stops")
-    y = u:caption(x, w, y + 2 * s, string.format("Hue under 228° reads green, Oklab a above −0.052 purple. Lightness to Action 6's "
-                  .. "median under water; this frame's is %.2f of SDR white. What plays eases to this over a second "
-                  .. "(now red %s, blue %s, leak %d %%, %s stops). Measured in %d ms", t.median or 0,
-                  signed(t.applied and t.applied.red), signed(t.applied and t.applied.blue),
-                  math.floor(((t.applied and t.applied.leak) or 0) * 100 + 0.5), signed(t.applied and t.applied.lift), t.ms or 0))
-    return y
-end
-
-local SPEEDS = { 0.5, 1, 1.5, 2 }
-
-local function player_part(u, x, w, y)
-    local s = u.s
-    local speed, chosen = mp.get_property_number("speed", 1), nil
-    local opts = {}
-    for _, v in ipairs(SPEEDS) do
-        if math.abs(speed - v) < 1e-3 then chosen = v end
-        table.insert(opts, { kind = v, label = string.format("%g×", v), cmd = "set speed " .. v })
-    end
-    y = u:select_row(x, w, y, "speed", "Speed", opts, chosen, { text = not chosen and string.format("%g×", speed) or nil })
-    y = u:heading(x, w, y + 8 * s, "Window")
-    y = u:switch(x, w, y, "loop", "Loop the clip", mp.get_property("loop-file") == "inf", "cycle-values loop-file inf no")
-    y = u:switch(x, w, y, "fs", "Fullscreen", mp.get_property_native("fullscreen"), "cycle fullscreen", keys["cycle fullscreen"])
-    y = u:switch(x, w, y, "ontop", "Always on top", mp.get_property_native("ontop"), "cycle ontop", keys["cycle ontop"])
-    local audio = {}
-    for _, tr in ipairs(mp.get_property_native("track-list") or {}) do
-        if tr.type == "audio" then table.insert(audio, tr) end
-    end
-    if #audio > 1 then
-        local rows, aid = {}, nil
-        for _, tr in ipairs(audio) do
-            rows[#rows + 1] = { kind = tr.id, label = tr.title or tr.lang or ("Track " .. tr.id), cmd = "set aid " .. tr.id }
-            if tr.selected then aid = tr.id end
-        end
-        y = u:select_row(x, w, y + 8 * s, "aid", "Sound", rows, aid)
-    end
-    return y
-end
-
 local function open_url(url)
     local args = platform == "darwin" and { "open", url } or platform == "windows" and { "rundll32", "url.dll,FileProtocolHandler", url }
                  or { "xdg-open", url }
     mp.command_native_async({ name = "subprocess", args = args, playback_only = false }, function() end)
 end
 
--- What the right-click menu had about the app: its version, help and links (footage-menu runs the commands; the app
--- gives it its version and setup script)
+-- Help & about (Simple's view, linked at the bottom of Home; the expert view's Support until 2026-12-14): the app's
+-- version, help and links, and with the usage trace on "Something's wrong here" (footage-menu runs the commands; the
+-- app gives it its version and setup script)
 local function support_part(u, x, w, y)
     local s = u.s
     local opts = mp.get_property_native("script-opts") or {}
@@ -1536,216 +673,16 @@ local function support_part(u, x, w, y)
         y = u:button(x, w, y + 4 * s, "setup", "Set up again…", "script-message-to footage_menu setup", { disabled = not menu })
         y = u:caption(x, w, y, "Runs the app's first setup again")
     end
+    if trace.on() then
+        y = u:button(x, w, y + 4 * s, "mark", "Something's wrong here", function() trace.drop("panel") end, { key = "Alt+b" })
+        y = u:caption(x, w, y, "Marks this moment in the usage trace, for the report")
+    end
     y = u:heading(x, w, y + 10 * s, "Links")
     local half = (w - 8 * s) / 2
     u:button(x, half, y, "website", "Website", function() open_url(WEBSITE) end)
     return u:button(x + half + 8 * s, half, y, "github", "GitHub", function() open_url(REPO) end)
 end
 
--- The 360 view (the view360 plugin): a 360° clip as a view to look around in, the head turned by the mouse and the
--- trackpad; the projection, the FOV, the horizon, what the view follows
-local PROJECTION_ROWS = { { { "auto", "Auto" }, { "rectilinear", "Rectilinear" } }, { { "stereographic", "Stereographic" }, { "planet", "Little planet" } } }
--- What the view follows: along the way you move (GPS), the camera, north (the compass, or GPS), the world
-local HEADING_OPTIONS = { { "travel", "Way" }, { "camera", "Camera" }, { "north", "North" }, { "world", "World" } }
-local FOLLOWS_NAMES = { travel = "the way", camera = "the camera", north = "north", world = "the world" }
--- The smoothing's strengths (reframe.rs: a Gaussian of 0.25, 0.6, 1.5 s)
-local TIDY_TURNS = { { "light", "Light" }, { "medium", "Medium" }, { "strong", "Strong" } }
-local FLAT_FRAMES = { { "16:9", 1, 9 / 16 }, { "9:16", 9 / 16, 1 }, { "1:1", 0.8, 0.8 } }
--- Clear the recording asks first: a second click within this many seconds clears
-local CLEAR_SECONDS = 4
-local clear_asked = nil
--- The panel drawn again (update, set once it's defined below)
-local redraw_flat = nil
-
--- The 360° tab's Flat video (docs/design/360-reframe.md, step 1): Record / Stop, what's recorded, playing it, the frame and
--- the size, the exports, undo and clear. v: user-data/view360; r: its recording
-local function flat_video_part(u, x, w, y, v, r)
-    local s = u.s
-    local function msg(...) return "script-message-to view360 " .. table.concat({ ... }, " ") end
-    local alt_shift = (keys["script-binding view360/play-recording"] or ""):gsub("%+(%u)$", function(c) return "+Shift+" .. c:lower() end)
-    y = u:heading(x, w, y + 10 * s, "Flat video", keys["script-binding view360/record"])
-    if r.taking then
-        y = u:button(x, w, y, "view360-record", "■  Stop · " .. clock(r.seconds or 0), msg("view360-record", "stop"), { primary = true })
-    else
-        y = u:button(x, w, y, "view360-record", "●  Record", msg("view360-record", "start"), { primary = true, disabled = not r.can })
-    end
-    if not r.can then return u:caption(x, w, y, "Can't record here: " .. tostring(r.why or "this clip can't keep a recording")) end
-    if (r.parts or 0) == 0 then
-        y = u:caption(x, w, y, "Look around as it plays: what you see becomes a flat video. Pausing, seeking or the clip's end "
-                               .. "stop a take")
-    else
-        local spans = {}
-        for _, sp in ipairs(r.spans or {}) do table.insert(spans, clock(sp[1]) .. "–" .. clock(sp[2])) end
-        local listed = #spans > 3 and (spans[1] .. ", " .. spans[2] .. " … " .. spans[#spans]) or table.concat(spans, " and ")
-        y = u:caption(x, w, y, string.format("Recorded %s · %d part%s", listed, #spans, #spans == 1 and "" or "s"), { color = C.label })
-        y = u:switch(x, w, y, "view360-play-recording", "Play the recording", r.playing == true, msg("view360-play-recording", "toggle"),
-                     alt_shift ~= "" and alt_shift or nil, r.taking)
-        y = u:caption(x, w, y, "Relative to what the view follows: " .. (FOLLOWS_NAMES[r.follows] or tostring(r.follows))
-                               .. (r.playing and "" or ". A drag, a scroll or a pinch gives you the view"))
-
-        -- How it's tidied: for the preview and the export alike, relative to what the view follows
-        local tidy = type(r.tidy) == "table" and r.tidy or {}
-        local smooth = tidy.turns ~= nil and tidy.turns ~= "off"
-        y = u:switch(x, w, y, "view360-tidy-turns", "Smooth the turns", smooth, msg("view360-tidy", "turns", "toggle"), nil, r.taking)
-        if smooth then
-            y = u:select_row(x, w, y, "view360-tidy-strength", "How much", choices(TIDY_TURNS, msg("view360-tidy", "turns")), tidy.turns,
-                             { disabled = r.taking })
-        end
-        y = u:switch(x, w, y, "view360-tidy-level", "Level the horizon", tidy.level == true, msg("view360-tidy", "level", "toggle"), nil, r.taking)
-        y = u:switch(x, w, y, "view360-tidy-picture", "Hold on what's in the middle", tidy.picture == true, msg("view360-tidy", "picture", "toggle"), nil, r.taking)
-        if r.measuring then
-            y = u:caption(x, w, y, string.format("Measuring… %d %%. The smoothed turns play meanwhile", r.measuring))
-        elseif r.tidying then
-            y = u:caption(x, w, y, "Tidying the recording…")
-        elseif tidy.picture then
-            y = u:caption(x, w, y, "By the picture: the view follows what's in its middle, up to 8°")
-        end
-    end
-
-    -- The frame of the flat video (its size: the export's Quality, in Output, as every export's)
-    local frames = {}
-    for _, f in ipairs(FLAT_FRAMES) do frames[#frames + 1] = { f[1] } end
-    y = u:select_row(x, w, y + 6 * s, "view360-frame", "Frame", choices(frames, msg("view360-frame")), r.frame)
-
-    -- The exports: the recorded view flat, or the whole sphere; a part marked (A-B) or the recorded parts' span
-    local g = state("gyroflow") or {}
-    local half = (w - 8 * s) / 2
-    local a, b = mp.get_property_number("ab-loop-a"), mp.get_property_number("ab-loop-b")
-    local part = (a and b and b > a) and (" " .. clock(a) .. "–" .. clock(b)) or ""
-    if g.exporting then
-        y = u:button(x, w, y + 4 * s, "view360-export-cancel", "Cancel export", "script-message-to gyroflow cancel-export")
-    else
-        u:button(x, half, y + 4 * s, "view360-export-flat", "Export flat" .. part, "script-message-to gyroflow export flat",
-                 { primary = true, disabled = (r.parts or 0) == 0 or r.taking })
-        y = u:button(x + half + 8 * s, half, y + 4 * s, "view360-export-360", "Export 360°" .. part, "script-message-to gyroflow export 360",
-                     { disabled = r.taking })
-    end
-    y = u:caption(x, w, y, (part ~= "" and "The part marked" or "Flat: the recorded parts' span") .. ", in the look it plays in. "
-                           .. "360°: the whole sphere, level, along what the view follows. Their size: the export's Quality (Output)")
-    y = u:button(x, w, y, "view360-last", "Show the last export", "script-message-to gyroflow reveal-last-export",
-                 { disabled = (g.last_export or "") == "" })
-
-    if (r.parts or 0) > 0 then
-        local asking = clear_asked and mp.get_time() < clear_asked + CLEAR_SECONDS
-        u:button(x, half, y + 4 * s, "view360-undo", "Undo the last take", msg("view360-undo"), { disabled = (r.undo or 0) == 0 or r.taking })
-        y = u:button(x + half + 8 * s, half, y + 4 * s, "view360-clear", asking and "Sure? Click again" or "Clear the recording",
-                     function()
-                         if clear_asked and mp.get_time() < clear_asked + CLEAR_SECONDS then
-                             clear_asked = nil
-                             mp.commandv("script-message-to", "view360", "view360-clear")
-                         else
-                             clear_asked = mp.get_time()
-                             mp.add_timeout(CLEAR_SECONDS + 0.05, function() if redraw_flat then redraw_flat() end end)
-                         end
-                     end)
-    end
-    return y
-end
-
-local function view360_part(u, x, w, y)
-    local s = u.s
-    local v = state("view360")
-    if type(v) ~= "table" or not (v.available or v.note) then return u:caption(x, w, y, "Open a 360° clip to look around in it") end
-    if not v.available then return u:caption(x, w, y, v.note) end
-    local function msg(...) return "script-message-to view360 " .. table.concat({ ... }, " ") end
-    y = u:switch(x, w, y, "view360", "Look around", v.active == true, msg("view360", "toggle"), keys["script-binding view360/toggle"])
-    if not v.active then
-        return u:caption(x, w, y, "Off: the sphere as it was recorded, unrolled flat")
-    end
-    local function value_row(label, value)
-        u:text(x, y + 8 * s, label, { size = 12, color = C.label })
-        u:text(x + w, y + 8 * s, value, { size = 12, color = C.dim, align = 6 })
-    end
-
-    local projections = {}
-    for _, row in ipairs(PROJECTION_ROWS) do
-        for _, p in ipairs(row) do projections[#projections + 1] = p end
-    end
-    y = u:select_row(x, w, y + 10 * s, "view360-projection", "Projection", choices(projections, msg("view360-projection")), v.projection,
-                     { key = keys["script-binding view360/projection"] })
-    local notes = { auto = "Straight lines straight up to 100°, then more and more of the sphere: from 160° all of it, as a stereographic",
-                    rectilinear = "Straight lines straight, as a camera's lens; stretched towards the edges above about 110°",
-                    stereographic = "Shapes kept to the edges, up to nearly the whole sphere",
-                    planet = "Looking straight down, the way ahead at the top: drag around the middle to spin it" }
-    y = u:caption(x, w, y, notes[v.projection] or "")
-
-    y = u:heading(x, w, y + 10 * s, "View")
-    local fmin, fmax = v.fov_min or 20, v.fov_max or 300
-    value_row("Field of view", string.format("%.0f°", v.fov or 100))
-    y = u:slider(x, w, y + 14 * s, "view360:fov", math.log((v.fov or 100) / fmin) / math.log(fmax / fmin),
-                 function(p) mp.commandv("script-message-to", "view360", "view360-set", "fov", string.format("%.2f", fmin * (fmax / fmin) ^ p)) end,
-                 "Closer", "Wider")
-    y = y + 6 * s
-    value_row("Horizon", string.format("%.1f°", v.roll or 0))
-    y = u:slider(x, w, y + 14 * s, "view360:roll", math.max(0, math.min(1, ((v.roll or 0) + 45) / 90)),
-                 function(p) mp.commandv("script-message-to", "view360", "view360-set", "roll", string.format("%.1f", p * 90 - 45)) end, "−45°", "45°")
-    local function turn(a, plus, minus)
-        if math.abs(a or 0) < 0.05 then return nil end
-        return string.format("%.0f° %s", math.abs(a), a > 0 and plus or minus)
-    end
-    local parts = {}
-    for _, t in ipairs({ turn(v.yaw, "right", "left"), turn(v.pitch, "up", "down") }) do table.insert(parts, t) end
-    y = u:caption(x, w, y + 4 * s, #parts > 0 and ("Looking " .. table.concat(parts, ", ")) or "Looking ahead")
-    y = u:button(x, w, y + 4 * s, "view360-reset", "Look ahead again", msg("view360-reset"), { key = "BS" })
-    y = u:caption(x, w, y + 4 * s, "Drag, or two fingers on a trackpad: look around. Wheel or pinch: zoom. "
-                                   .. "Alt+drag or turning two fingers: the horizon. Double click: ahead again")
-
-    -- What the view follows comes with the camera's motion in each frame (a 360 camera's own file): a stitched clip has none.
-    -- Along the way and north need what the clip records besides (GPS, a compass): greyed out without it, saying why
-    local modes = type(v.modes) == "table" and v.modes or nil
-    local function has(m) return m == "camera" or m == "world" or (modes and type(modes[m]) == "table" and modes[m].available == true) end
-    local options = choices(HEADING_OPTIONS, msg("view360-heading"))
-    for _, o in ipairs(options) do o.disabled = v.stamped and not has(o.kind) end
-    -- The recording's own while a take records or the recording plays
-    local r = type(v.recording) == "table" and v.recording or {}
-    local locked = r.taking == true or r.playing == true
-    y = u:select_row(x, w, y + 10 * s, "view360-heading", "Follows", options, v.heading,
-                     { key = keys["script-binding view360/heading"], disabled = not v.stamped or locked })
-    if locked then
-        y = u:caption(x, w, y, (r.taking and "Recording" or "Playing the recording") .. ": following "
-                               .. (FOLLOWS_NAMES[v.heading] or tostring(v.heading)), { color = C.label })
-    end
-    if not v.stamped then
-        return u:caption(x, w, y, "This clip has no motion data in its frames: the camera as it was stitched, level and still, "
-                                  .. "and only your head turns")
-    end
-    local function pct(c) return string.format("%d %%", math.floor((tonumber(c) or 0) * 100 + 0.5)) end
-    local m = modes and modes[v.heading] or {}
-    local now = tonumber(v.heading_confidence)
-    local text
-    if v.heading == "travel" then
-        text = "Along the way you move: the GPS course, the camera's turns tied to it"
-               .. (m.sigma and string.format(" within ±%.1f°", m.sigma) or "") .. ". Standing, the way it went is held"
-        if now then text = text .. (now < 0.05 and " (standing, or no GPS fix, now)" or ("; sure now: " .. pct(now))) end
-    elseif v.heading == "camera" then
-        text = "Along the camera: where it points, smoothed over a few seconds"
-    elseif v.heading == "north" then
-        text = m.source == "gps" and "True north, from the GPS track" or "Magnetic north, by the camera's compass"
-        if m.source ~= "gps" and m.against_gps then text = text .. string.format(" (%.0f° from the GPS's true north)", m.against_gps) end
-        if now then text = text .. "; sure now: " .. pct(now) end
-    else
-        local wm = modes and modes.world or {}
-        text = "In the world: where the camera looked at the start, held"
-        if wm.held_by == "north" or wm.held_by == "gps" then
-            text = text .. " in the real world, the gyro's drift taken out by " .. (wm.held_by == "north" and "the compass" or "GPS")
-        elseif modes then
-            text = text .. ": turns slowly with the gyro's drift (no compass or GPS to hold it)"
-        end
-    end
-    y = u:caption(x, w, y, text)
-    -- The modes this clip hasn't, and why
-    if not modes then
-        y = u:caption(x, w, y, "Reading the clip's GPS and compass…")
-    else
-        for _, h in ipairs(HEADING_OPTIONS) do
-            local mm = modes[h[1]]
-            if type(mm) == "table" and mm.available ~= true then
-                y = u:caption(x, w, y, h[2] .. ": " .. tostring(mm.why or "not in this clip"))
-            end
-        end
-    end
-    return flat_video_part(u, x, w, y, v, r)
-end
 
 -- The playlist: the files mpv plays one after the other (the videos in the clip's folder: autocreate-playlist, then
 -- those of its subfolders, stabilized/, as it goes on into them), what has played kept, the one playing marked; a
@@ -1800,9 +737,11 @@ local function playlist_part(u, x, w, y)
     return y
 end
 
-local PARTS = { project = project_part, playlist = playlist_part, source = source_part, transform = transform_part, output = output_part,
-                dv = dv_part, water = water_part, quality = quality_part, telemetry = telemetry_part, player = player_part, support = support_part,
-                view360 = view360_part }
+-- The parts besides Simple: shown with "‹ Home" (project), in Simple's look (playlist), or drawn in Simple's own
+-- views (dv: the Dolby Vision trims; support: Help & about)
+local PARTS = { project = project_part, playlist = playlist_part, dv = dv_part, support = support_part }
+-- The ones the panel shows by themselves (the tab message)
+local SHOWN_PARTS = { simple = true, project = true, playlist = true }
 -- The Simple part (simpleview.lua, docs/design/simple-panel.md): × closes the whole panel, Tab opens it again
 local simple_closed -- the mouse let go once it's closed (capture, further down)
 local redraw_panel -- update, further down
@@ -1822,10 +761,6 @@ local simple = require('simpleview').new({
     -- The key a command is bound to ("Alt+p"), for the lists of keys
     key = function(cmd) return keys[cmd] end,
     close = function() shown = false; before_welcome = nil; simple_closed() end,
-    open_lens = function() lensdlg.open(); set_popover(lensdlg.ID) end,
-    choose = function(name) tab, open = name, true end,
-    expert = function() return expert end,
-    set_expert = function(on) set_expert(on) end,
     -- The lens's projections, as the Transform part's Lens drop-down has them (without As recorded: the row's switch)
     lens_rows = function(g)
         local rows, chosen = lens_rows(g, g.kind == "project")
@@ -1838,19 +773,20 @@ local simple = require('simpleview').new({
     curve_name = function(id) return CURVE_NAMES[id] end,
     curves = CURVES,
     look_title = function(d, look) return look_title(d, look) end,
+    look_note = function(d, look) return look_note(d, look) end,
     -- The clip's subtitles (camera data or a drone's .SRT) in Advanced telemetry, without the key chip
     subtitles = function(u, x, w, y) return subtitles_block(u, x, w, y, true, true) end,
     tick = function(dur) motion.tick(dur) end,
-    -- Save photo… and Export… (simpleout.lua): an export's settings rows, the kind picked per kind of clip
-    out = { settings_rows = settings_rows, clock = clock, platform = platform, export_choice = export_choice },
-    -- An expert part drawn under an Advanced panel's block (Custom quality's settings too)
+    -- Save photo… and Export… (simpleout.lua): the kind picked per kind of clip
+    out = { clock = clock, platform = platform, export_choice = export_choice },
+    -- A part drawn in one of Simple's views: the Dolby Vision trims, Help & about (the support part)
     part = function(name, u, x, w, y) return PARTS[name] and PARTS[name](u, x, w, y) or y end,
     -- The camera that recorded the telemetry, by its format
     camera = function(model) return CAMERAS[model or ""] end,
     -- This clip (simpleclip.lua): its rating and tags, the Project part's marks, moments and part as they are
     clip = function(u, x, w, y)
         return require('simpleclip').draw(u, x, w, y, { ws = state("workspace") or {}, moments = function(...) return moments_section(...) end,
-                                                        choose = function(name) tab, open = name, true end })
+                                                        choose = function(name) tab = name end })
     end,
 })
 PARTS.simple = simple.part
@@ -1858,9 +794,9 @@ PARTS.simple = simple.part
 local hints = require('simplehints').new({
     notify = notify,
     facts = function() return simple.facts() end,
-    panel_open = function() return shown and open and tab == "simple" end,
+    panel_open = function() return shown and tab == "simple" end,
     open_panel = function(what)
-        tab, open, shown = "simple", true, true
+        tab, shown = "simple", true
         simple.light_up(what)
         redraw_panel()
         mp.add_timeout(simple.LIT_FOR + 0.05, function() redraw_panel() end)
@@ -1868,26 +804,20 @@ local hints = require('simplehints').new({
     state_file = mp.command_native({ "expand-path", "~~state/afp-simple-hints.json" }),
 })
 -- Unsaved changes asked about at the clip's end, before the next clip and before the window closes (unsaved.lua)
-require('unsaved').init({ notify = notify, expert = function() return expert end })
+require('unsaved').init({ notify = notify })
 -- The tour over the sample dive (tour.lua; the welcome card's sample tile starts it): the panel kept open on Simple,
 -- the part each step is about outlined
 require('tour').init({
     facts = function() return simple.facts() end,
-    open_panel = function() tab, open, shown = "simple", true, true end,
+    open_panel = function() tab, shown = "simple", true end,
     highlight = function(what) simple.tour_hl = what end,
     open_row = function(a) if a then simple.open_row = a end end,
     redraw = function() redraw_panel() end,
 })
--- Each part's "these as the defaults" (Transform has its own, Use as default)
-local REMEMBER = { output = "script-message-to dlogm remember", quality = "script-message-to gyroflow remember-quality",
-                   telemetry = "script-message-to dji_telemetry remember" }
--- Parts with In the folder at their bottom
-local DOCKED = { source = true, output = true }
-
 -- How wide it is, in pixels, at scale s
 local function width(s)
     if not shown then return 0 end
-    return (is_open() and rail_w() + PANEL or rail_w()) * s
+    return PANEL * s
 end
 
 -- The window sized as a clip opens: the video's place and the panel beside it (winsize.lua)
@@ -1908,50 +838,38 @@ local function draw(w, h, s, hovered, final)
         if popover then set_popover(nil) end
         return u
     end
-    local rx = w - rail_w() * s
     -- What shows of the scrolled area, once it's drawn
     local seen, rise = nil, nil
     local t0 = (platform == "darwin" and not mp.get_property_native("fullscreen") and mp.get_property_native("border") ~= false)
                and TITLE_BAR * s or 0
 
-    if is_open() then
-        local px = w - (rail_w() + PANEL) * s
+    do
+        local px = w - PANEL * s
         u:box(px, 0, PANEL * s, h, 0, C.panel)
         rise = #u.events + 1
         local x, cw = px + PAD * s, (PANEL - 2 * PAD) * s
-        -- The header: the part's name, and the arrow that leaves the rail; Simple's has the clip's name, Tab and ×
-        -- Without the rail: the Playlist's header in Simple's look (F8), the other parts' with "‹ Home"
+        -- The header: Simple's has the clip's name, Tab and ×; the Playlist's is in Simple's look (F8); the Project's
+        -- has "‹ Home"
         if tab == "simple" then simple.header(u, px, PANEL * s, t0, HEADER)
-        elseif tab == "playlist" and not expert then simple.header(u, px, PANEL * s, t0, HEADER, "Playlist", "plays one after the other", "F8")
-        elseif not expert then simple.back_header(u, px, PANEL * s, t0, HEADER, TAB_TITLES[tab] or tab, "Home", function() tab = "simple" end) else
-        u:text(x, t0 + HEADER / 2 * s, TAB_TITLES[tab] or tab, { size = 15, bold = true })
-        local ax = px + (PANEL - 22) * s
-        if u:hovered("collapse") then u:box(ax - 12 * s, t0 + 10 * s, 24 * s, 24 * s, 6, C.field) end
-        local cy = t0 + HEADER / 2 * s
-        local function at(x, y) return string.format("%.1f %.1f", ax + x * s, cy + y * s) end
-        u:shape("m " .. at(-3, -4.6) .. " l " .. at(-1.9, -5.7) .. " " .. at(3.4, 0) .. " " .. at(-1.9, 5.7) .. " " .. at(-3, 4.6)
-                .. " " .. at(1.2, 0), u:hovered("collapse") and C.text or C.dim)
-        -- (without the rail: back to Simple)
-        u:hit(ax - 12 * s, t0 + 10 * s, 24 * s, 24 * s, "collapse", function() if expert then open = false else tab = "simple" end end)
-        end
+        elseif tab == "playlist" then simple.header(u, px, PANEL * s, t0, HEADER, "Playlist", "plays one after the other", "F8")
+        else simple.back_header(u, px, PANEL * s, t0, HEADER, TAB_TITLES[tab] or tab, "Home", function() tab = "simple" end) end
         u:divider(px, PANEL * s, t0 + HEADER * s)
 
-        local footer = (DOCKED[tab] and mp.get_property("path") and DOCK * s) or (REMEMBER[tab] and mp.get_property("path") and FOOTER * s) or 0
-        local top, bottom = t0 + HEADER * s + 1, h - footer
+        local top, bottom = t0 + HEADER * s + 1, h
         seen = { top, bottom }
         local before = #u.events
         u.clip = { px, top, px + PANEL * s, bottom }
         local y0 = top + 14 * s
         local off = scroll[tab] or 0
         local fn = PARTS[tab]
-        -- A part that fails says so in its place, and the log names the cause: the rail, the other parts and the bar
+        -- A part that fails says so in its place, and the log names the cause: the other parts and the bar
         -- are still drawn (an error here once left the panel and the bar black)
         local ok, y_end = true, y0
         if fn then
             ok, y_end = xpcall(fn, debug.traceback, u, x, cw, y0 - off)
-            -- An expert part opened from Simple (its header "‹ Home"): Done at its end, back to Simple, as ‹ does
+            -- A part opened from Simple (its header "‹ Home"): Done at its end, back to Simple, as ‹ does
             -- (Anton 2026-12-13: a Done at the bottom of every sub-panel with nothing else finishing it)
-            if ok and not expert and tab ~= "simple" and tab ~= "playlist" and type(y_end) == "number" then
+            if ok and tab ~= "simple" and tab ~= "playlist" and type(y_end) == "number" then
                 u:box(x, y_end + 10 * s, cw, 1 * s, 0, C.divider)
                 y_end = u:button(x, cw, y_end + 20 * s, "part:done", "Done", function() tab = "simple" end)
             end
@@ -1998,41 +916,10 @@ local function draw(w, h, s, hovered, final)
                 redraw = true,
             })
         end
-        if footer > 0 and DOCKED[tab] then
-            u:divider(px, PANEL * s, bottom)
-            dock(u, x, cw, bottom + 10 * s)
-        elseif footer > 0 then
-            u:divider(px, PANEL * s, bottom)
-            u:button(x, cw, bottom + 14 * s, "remember", "Make these the defaults", REMEMBER[tab])
-        end
     end
 
-    -- The rail, with expert settings
-    if expert then
-    u:box(rx, 0, RAIL * s, h, 0, C.rail)
-    u:box(rx, 0, math.max(1, s), h, 0, C.divider)
-    local function rail_button(i, name, label, cmd, active, y)
-        local bx, by, bs = rx + 6 * s, y, 36 * s
-        if active then u:box(bx, by, bs, bs, 8, C.accent)
-        elseif u:hovered("rail:" .. name) then u:box(bx, by, bs, bs, 8, C.field) end
-        icon(u, name, bx + bs / 2, by + bs / 2, active and C.knob or (u:hovered("rail:" .. name) and C.text or C.dim))
-        u:hit(bx, by, bs, bs, "rail:" .. name, cmd)
-    end
-    for i, t in ipairs(shown_tabs()) do
-        rail_button(i, t[1], t[2], function() choose(t[1]) end, open and tab == t[1], t0 + (8 + (i - 1) * 44) * s)
-    end
-    rail_button(0, "support", "Support", function() choose("support") end, open and tab == "support", h - (8 + 36) * s)
-    -- With the usage trace on: "Something's wrong here" above it
-    if trace.on() then rail_button(0, "mark", "Something's wrong here", function() trace.drop("panel") end, false, h - (8 + 36 + 44) * s) end
-    end
     -- The list open over it all; closed when what it's for isn't there any more (another tab, the export started)
-    local where
-    if popover == lensdlg.ID then
-        u.pending = nil
-        where = lensdlg.draw(u, state("gyroflow") or {}, w - width(s), h, t0, function() set_popover(nil) end)
-    else
-        where = u:popover(t0 + 8 * s, h - 8 * s, seen)
-    end
+    local where = u:popover(t0 + 8 * s, h - 8 * s, seen)
     shown_list = u.shown_list
     if not where and popover then set_popover(nil) end
     -- Opening: what's in the panel rises into place and shows, over its background
@@ -2065,7 +952,7 @@ local remaining = false
 
 -- Below the video, always there, while the panel's open; else over it
 local function docked()
-    return shown and is_open() and not bar_never
+    return shown and not bar_never
 end
 
 local function bar_shown()
@@ -2082,7 +969,7 @@ function drawn(w, h, s, hovered)
         local ok, u = xpcall(draw, debug.traceback, w, h, s, hovered, i == 4)
         if not ok then
             mp.msg.error("the panel failed to draw, hidden: " .. tostring(u))
-            shown, open = false, false
+            shown = false
             if popover then popover = nil end
             return ui.new(s)
         end
@@ -2111,7 +998,7 @@ local function render_bar()
     local previewed = false
     bar.draw(u, 0, d.w - width(s), d.h, bar.snapshot(), {
         docked = docked(), hover = hover, mouse = over_bar and mouse or nil, dragging = drag_t ~= nil, drag_t = drag_t,
-        remaining = remaining, keys = keys, panel = shown and is_open() and (tab == "playlist" and "playlist" or "adjust") or nil,
+        remaining = remaining, keys = keys, panel = shown and (tab == "playlist" and "playlist" or "adjust") or nil,
         toggle_time = function() remaining = not remaining end,
         seek = function(t, exact)
             drag_t = not exact and t or nil
@@ -2161,12 +1048,12 @@ local function render()
     -- The video beside it, not under it
     mp.set_property_number("video-margin-ratio-right", d.w > 0 and width(s) / d.w or 0)
     render_bar()
-    notify.set_panel_open(shown and open)
+    notify.set_panel_open(shown)
     hints.update()
-    trace.tab(shown and (is_open() and tab or "closed") or "hidden")
+    trace.tab(shown and tab or "hidden")
     -- What the panel shows, said for the others ("reframe": Advanced 360°, where a flat video's frame is chosen, so
     -- the 360 view outlines the frame; "home", a part's name; "" closed)
-    local view = (shown and is_open()) and (tab == "simple" and simple.top() or tab) or ""
+    local view = (shown) and (tab == "simple" and simple.top() or tab) or ""
     if view ~= panel_view then
         panel_view = view
         mp.set_property_native("user-data/afp/panel_view", view)
@@ -2192,7 +1079,6 @@ end
 
 local update = render
 redraw_panel = function() update() end
-redraw_flat = update
 
 -- The mouse: clicks and the wheel are the panel's and the bar's while it's over them, the player's elsewhere
 local captured = false
@@ -2220,11 +1106,6 @@ end
 local function wheel(dir)
     return function(info)
         if info.event == "up" then return end
-        -- The lens dialog scrolls its list
-        if popover == lensdlg.ID then
-            if dir == 1 or dir == -1 then lensdlg.wheel(dir) end
-            return render()
-        end
         -- The list open closes as the panel scrolls; over the video (the mouse is the panel's while it's open), that's all
         if popover then
             set_popover(nil)
@@ -2377,7 +1258,6 @@ end)
 local LIST_KEYS = { { "UP", "popover-up" }, { "DOWN", "popover-down" }, { "ENTER", "popover-enter" }, { "KP_ENTER", "popover-kp-enter" } }
 
 local function list_move(dir)
-    if popover == lensdlg.ID then lensdlg.move(dir); return update() end
     local l = shown_list
     if not l then return end
     local rows = {}
@@ -2393,10 +1273,6 @@ local function list_move(dir)
 end
 
 local function list_enter()
-    if popover == lensdlg.ID then
-        if lensdlg.enter() then set_popover(nil) end
-        return update()
-    end
     local l = shown_list
     local at = popover_focus
     if l and at == nil then at = l.chosen end
@@ -2426,7 +1302,7 @@ set_popover = function(id)
         for _, k in ipairs(LIST_KEYS) do mp.remove_key_binding(k[2]) end
     end
     capture((in_panel(mouse) or over_bar or popover ~= nil) and true or false)
-    precise_scroll(in_panel(mouse) and id ~= lensdlg.ID, false)
+    precise_scroll(in_panel(mouse), false)
 end
 
 mp.observe_property("mouse-pos", "native", function(_, pos)
@@ -2443,8 +1319,7 @@ mp.observe_property("mouse-pos", "native", function(_, pos)
     over_bar = (pos.hover and not inside and not bar_never and pos.y >= dims.h - bar.HEIGHT * s) or false
     if over_bar and not was_over and scrub.available then scrub.warm() end
     capture((inside or over_bar or popover ~= nil) and true or false)
-    -- (the lens dialog's list scrolls by the wheel's steps)
-    precise_scroll(inside and popover ~= lensdlg.ID, pos.hover and not inside and not over_bar)
+    precise_scroll(inside, pos.hover and not inside and not over_bar)
     -- Over the video, a move shows it; leaving the window hides it
     if pos.hover then bar_until = mp.get_time() + SHOW_FOR else bar_until = 0 end
     local h = (inside or over_bar) and hit_at(pos.x, pos.y) or nil
@@ -2471,19 +1346,18 @@ mp.register_event("playback-restart", function() render_bar() end)
 local MENU_CMD = "script-message-to side_panel panel toggle"
 local function toggle_shown()
     shown = not shown
-    if shown then open = true end
     before_welcome = nil
     capture(false)
     update()
 end
--- Tab and F8, and the bar's Adjustments and Playlist buttons: each opens its own (the Playlist, or the settings:
--- Simple, or the part chosen on the rail), and closes the panel when it's the one open
+-- Tab and F8, and the bar's Adjustments and Playlist buttons: each opens its own (the Playlist, or Simple), and closes
+-- the panel when it's the one open
 local function panel_key(root)
-    if shown and is_open() and ((root == "playlist") == (tab == "playlist")) then
+    if shown and ((root == "playlist") == (tab == "playlist")) then
         shown = false
     else
         if not shown then motion.panel = mp.get_time(); motion.tick(motion.RISE) end
-        shown, open = true, true
+        shown = true
         if root == "playlist" then tab = "playlist"; reveal_playlist()
         elseif tab == "playlist" then tab = "simple"; simple.home() end
     end
@@ -2542,24 +1416,17 @@ mp.add_key_binding("[", "part-a-key", function() mark_part("a") end)
 mp.add_key_binding("]", "part-b-key", function() mark_part("b") end)
 
 mp.register_script_message("tab", function(name)
-    name = RENAMED[name] or name
-    if PARTS[name] then tab, open, shown = name, true, true; reveal_playlist(); update() end
+    if SHOWN_PARTS[name] then tab, shown = name, true; reveal_playlist(); update() end
 end)
 
 -- Simple's views, for the rigs and the tour: "view home|clip", "row <aspect>|none", "input open|closed"
 mp.register_script_message("simple", function(what, arg)
-    tab, open, shown = "simple", true, true
+    tab, shown = "simple", true
     -- (view a/b: b opened over a, as photo/photo-quality)
     if what == "view" then simple.home(); for name in (arg or ""):gmatch("[^/]+") do if name ~= "home" then simple.go(name) end end
     elseif what == "row" then simple.open_row = arg ~= "none" and arg or nil
     elseif what == "input" then simple.input_open = arg == "open"
     elseif what == "look" then require('simpleadv').set_look(arg == "open") end
-    update()
-end)
-
--- The expert settings (the rail of all the parts): on, off or toggle (toggle when none), as Simple's switch does
-mp.register_script_message("expert", function(v)
-    if v == "on" then set_expert(true) elseif v == "off" then set_expert(false) else set_expert(not expert) end
     update()
 end)
 
@@ -2591,7 +1458,7 @@ mp.register_script_message("dump", function(path, w, h, s, mx, my, hovered, prev
         b.hover = hovered
         local pw, ph = tostring(preview or ""):match("^(%d+)x(%d+)$")
         bar.draw(b, 0, w - width(s), h, bar.snapshot(), { docked = docked(), hover = hovered, keys = keys,
-                 panel = shown and is_open() and (tab == "playlist" and "playlist" or "adjust") or nil,
+                 panel = shown and (tab == "playlist" and "playlist" or "adjust") or nil,
                  mouse = mx and { x = tonumber(mx), y = tonumber(my) } or nil, remaining = remaining,
                  preview = pw and function(t, px, x0, x1, top)
                      local x, y = require('scrub').place(px, tonumber(pw), tonumber(ph), x0, x1, top, s)
@@ -2632,7 +1499,7 @@ for _, prop in ipairs({ "user-data/dlogm", "user-data/uwcolor", "user-data/gyrof
                         "user-data/view360",
                         "user-data/footage_menu", "user-data/agent", "osd-dimensions",
                         "display-hidpi-scale", "border", "path", "pause", "fullscreen", "ontop", "loop-file", "speed",
-                        "ab-loop-a", "ab-loop-b", "playlist-pos", "playlist-count", "playlist", "mute", "duration",
+                        "ab-loop-a", "ab-loop-b", "playlist-pos", "playlist-count", "playlist", "mute", "duration", "aid",
                         "chapter-list" }) do
     mp.observe_property(prop, "native", function() update() end)
 end
@@ -2659,31 +1526,17 @@ mp.observe_property("user-data/gyroflow/crop", "native", function(_, c)
         crop_on = on
         if on then
             local opened = not (tab == "simple" and PHOTO_VIEWS[simple.top()])
-            before_crop = { tab = tab, open = open, shown = shown, opened = opened }
-            tab, open, shown = "simple", true, true
+            before_crop = { tab = tab, shown = shown, opened = opened }
+            tab, shown = "simple", true
             if opened then simple.home(); simple.go("photo") end
         elseif before_crop then
             local was = before_crop
             before_crop = nil
             if was.opened and tab == "simple" and simple.top() == "photo" then simple.back() end
-            if tab == "simple" then tab, open, shown = was.tab, was.open, was.shown end
+            if tab == "simple" then tab, shown = was.tab, was.shown end
         end
     end
     -- The camera's numbers as it turns
-    update()
-end)
-
--- A 360° clip: its part shows, if the panel's open; another clip: back to the one there was
-local sphere_on, before_sphere = false, nil
-mp.observe_property("user-data/view360", "native", function(_, v)
-    local on = type(v) == "table" and v.available == true
-    if on == sphere_on then return end
-    sphere_on = on
-    if on then
-        if open and tab ~= "view360" then before_sphere, tab = tab, "view360" end
-    elseif before_sphere and tab == "view360" then
-        tab, before_sphere = before_sphere, nil
-    end
     update()
 end)
 
@@ -2695,7 +1548,7 @@ mp.register_event("file-loaded", function()
     update()
 end)
 -- The highlight that plays now
-mp.add_periodic_timer(1, function() if shown and open and (tab == "source" or tab == "project" or tab == "output") then render() end end)
+mp.add_periodic_timer(1, function() if shown and tab == "project" then render() end end)
 read_keys()
 -- For footage-menu: right click is mpv's own menu while the panel is there
 mp.set_property_native("user-data/side_panel/loaded", true)

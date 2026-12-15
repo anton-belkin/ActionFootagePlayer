@@ -964,7 +964,7 @@ mp.register_script_message("photo", photo)
 mp.add_key_binding("Alt+S", "photo-full", photo_full)
 mp.register_script_message("photo-full", photo_full)
 
--- A photo of any clip at a time, with its saved view, for the workspace plugin (the Project tab's photos of marks):
+-- A photo of any clip at a time, with its saved view, for the workspace plugin (the Project view's photos of marks):
 -- { id, clip, t, view, reply, crop, camera, link, still }. As Save frame's choice has it (a still, Live or Motion Photo) and the clean still
 -- frame on or off; into `out_dir` (the run's Generated/ folder), else the project's Generated/<date> Photos. The
 -- answer: photo-done (or req.done) <id> { ok, error, out }

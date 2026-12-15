@@ -55,7 +55,15 @@ end
 local function show(v)
     if not S.current_source then return no_source() end
     if S.current_source.kind == "lens" then
-        return mp.osd_message("Gyroflow: no motion data in this clip, only its lens is corrected (Ctrl+e: optical flow in Gyroflow)", 2.5)
+        -- No motion data: the switch switches all the same (never locked, docs/design/simple-panel.md); off is off, on
+        -- stabilizes once the clip has motion (the Simple panel's light says it needs it: no card each time, Anton
+        -- 2026-12-14). The warp doesn't change: the lens and the denoise are what it does here
+        local enabled = v ~= "off"
+        if enabled then S.view = v end
+        S.stab_off = not enabled
+        publish()
+        return mp.osd_message(enabled and "Gyroflow: stabilization on, once the clip has motion data (Estimate the motion from the picture)"
+                              or "Gyroflow: stabilization off", 1.5)
     end
     local enabled = v ~= "off"
     if enabled then S.view = v end
@@ -217,7 +225,7 @@ function M.denoise_strong(value)
     dn_sync()
     publish()
     local note = ""
-    if v and not (S.gpu and S.gpu.denoise) then note = still.enabled() and " (where it's stabilized)" or " (with Ctrl+p on)" end
+    if v and not (S.gpu and S.gpu.denoise) and not still.enabled() then note = " (with Ctrl+p on)" end
     mp.msg.info("temporal denoise: " .. (v and "stronger" or "as usual"))
     mp.osd_message("Temporal denoise: " .. (v and "stronger, for this clip" or "as usual") .. note, 2)
 end

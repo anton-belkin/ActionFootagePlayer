@@ -225,8 +225,10 @@ function sourceBody(c) {
     mprov = one.measured ? "In " + esc(one.name.replace(/\.[^.]+$/, "")) + ".afp-motion" + (p.measured && p.measured.in_water ? ", measured in water" : ", measured in air") : "";
     if (one.readoutLeftOut) mprov += esc(" · measured without its lens’s rolling shutter (" + Number(one.readoutLeftOut).toFixed(1) + " ms): the edges wobble. Measure again");
     if (one.camStab) mprov += (mprov ? " · " : "") + esc("the camera stabilized it itself (" + one.camStab + ")" + (one.motion === false ? ": its gyro can’t be used" : ""));
-    // Its own motion data plays (a HERO12+ with HyperSmooth on): a motion file measured before is left aside
-    if (p.measured_aside) mprov += (mprov ? " · " : "") + esc(one.name.replace(/\.[^.]+$/, "") + ".afp-motion beside it is left aside: its own motion data plays");
+    // Its own motion data plays (a HERO12+ with HyperSmooth on): a motion file measured before is left aside, unless
+    // the source chose it (its input's motion "picture", picked in the player: Anton 2026-12-14)
+    if (p.measured_aside) mprov += (mprov ? " · " : "") + esc(one.name.replace(/\.[^.]+$/, "") + ".afp-motion" + (srcOf(one).motion === "picture"
+      ? " beside it plays, chosen in the player over its own motion data" : " beside it is left aside: its own motion data plays"));
   } else if (motions.size > 1) mprov = esc(tallyText(motions, (x) => lc(MOTION_TEXT[x])));
   else if (motions.size === 1) mprov = "All " + n;
   let mbtn = "";

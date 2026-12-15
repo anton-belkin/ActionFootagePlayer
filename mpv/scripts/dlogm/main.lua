@@ -1138,7 +1138,7 @@ mp.register_script_message("remember", function()
     local saved = save_options({ hdr_screen = chosen.hdr, sdr_screen = chosen.sdr })
     local NAMES = { hdr = "HDR, HLG", maker = "the maker's SDR", nbcu = "NBCU's SDR", tonemap = "mpv's tone mapping to SDR",
                     dv = "HDR, HLG+DV", dvsdr = "SDR, HLG+DV" }
-    mp.osd_message(saved and ("Log clips start in " .. NAMES[chosen.hdr] .. " on HDR screens, in " .. NAMES[chosen.sdr]
+    mp.osd_message(saved and ("Log and HDR clips start in " .. NAMES[chosen.hdr] .. " on HDR screens, in " .. NAMES[chosen.sdr]
                               .. " on SDR screens (dlogm.conf)")
                    or "Couldn't write dlogm.conf", 3)
 end)

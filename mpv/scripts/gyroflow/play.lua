@@ -3,6 +3,7 @@
 local mp = require 'mp'
 local utils = require 'mp.utils'
 local crop = require 'crop'
+local still = require 'still'
 
 local M = {}
 -- Set by install (main.lua's W): the state the parts share, and what this part takes from the others
@@ -97,10 +98,20 @@ local function add_filter(source, done)
     end
     -- Nothing stabilizes it (no motion data: its lens alone could be corrected): as recorded unless saved for it so
     -- (Anton, 2026-11-11: such a clip is the camera's own picture, a stabilized one's often; a corrected lens is a choice)
-    if source.kind == "lens" and not (type(saved) == "table" and saved.lens == "corrected") then S.lens_mode = "as-recorded" end
+    -- A clip with no lens profile keeps the lens as set: there's nothing to correct, its Lens row says it needs the lens
+    -- (Anton 2026-12-14); it plays as recorded all the same (filter_lens)
+    if source.kind == "lens" and not source.no_lens and not (type(saved) == "table" and saved.lens == "corrected") then S.lens_mode = "as-recorded" end
     S.stab_off = off
+    -- Nothing steadies the picture (the stabilization off, or nothing to stabilize with; not the camera's own): the
+    -- denoise off as it opens, unless saved for the clip so. It can be switched on: it then runs on the picture as
+    -- recorded, for a camera that stayed still (Anton 2026-12-14: "off by default, but not forbidden")
+    if not (type(saved) == "table" and type(saved.denoise) == "boolean") and (off or source.kind == "lens")
+       and not (type(source.in_camera) == "string" and source.in_camera ~= "") then
+        still.set(false)
+    end
     -- A clip the camera steadied: its own picture above water, steadied again or its lens corrected under it
     require('steadied').start(source, saved)
+    W.opened_now()
 
     -- render_args (afp-stream, tools/stream): what it would play with, written down instead of played
     if o.render_args ~= "" then
@@ -125,6 +136,8 @@ local function add_filter(source, done)
     if filter_lens(source) == nil then
         gpu_unhold()
         S.gpu = { shader = nil }
+        -- The frame shader turns and cuts it meanwhile (framing.lua), mpv not
+        mpv_frame()
         return done()
     end
     -- Opening: mpv opens the clip while the table is written, paused on black; the window in the shape it will
@@ -195,7 +208,10 @@ end
 local function setup(done)
     S.current_source, S.stab_off, S.spherical, S.rig360, S.unstabilized = nil, false, false, false, nil
     S.render_dump = nil
-    if S.gpu then gpu_set_shader(S.gpu.shader, nil) end
+    S.opened = nil
+    if S.gpu then gpu_set_shader(S.gpu.shader or S.framing, nil) end
+    -- No frame shader in mpv's list any more (framing.lua)
+    S.framing = nil
     S.gpu = nil
     dn_sync()
     -- Crop mode's camera stays with the clip it was turned on
@@ -327,7 +343,9 @@ function M.lens_loaded()
         end)
     end
     local label
-    if S.current_source and S.current_source.kind == "lens" then
+    if filter_lens() == "plain" then
+        label = nil
+    elseif S.current_source and S.current_source.kind == "lens" then
         if filtering() then label = "Gyroflow: no motion data, the lens corrected" end
     elseif S.current_source and filtering() then
         label = "Gyroflow: " .. (S.stab_off and "the lens corrected, not stabilized" or "stabilized") .. KIND_LABELS[S.current_source.kind] .. (has_project(S.current_source) and "" or ", " .. S.level)

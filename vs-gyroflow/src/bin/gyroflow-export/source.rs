@@ -67,10 +67,11 @@ pub(crate) fn find_source(path: &Path, project: Option<&Path>, lens: vs_gyroflow
     if let Some(sidecar) = vs_gyroflow::workspace::gyroflow_project(path) {
         return Ok(Source { project: sidecar.to_string_lossy().to_string(), preset: None, label: "project", lens });
     }
-    // Nothing to stabilize with: the lens alone when it has a lens profile and the lens is to be corrected
+    // Nothing to stabilize with: the lens alone when it has a lens profile and the lens is to be corrected; as
+    // recorded for the denoise (plain), with a lens profile or without (load_manager_as's neutral one)
     let lens_alone = |why: String| -> Result<Source, String> {
         let has_lens = probe::camera_and_lens(&s).is_some_and(|(_, l)| !l.is_empty());
-        if lens != vs_gyroflow::LensMode::Recorded && has_lens {
+        if lens == vs_gyroflow::LensMode::Plain || (lens != vs_gyroflow::LensMode::Recorded && has_lens) {
             // As recorded (plain): through the warp still, for the denoise after it
             let alone = if lens == vs_gyroflow::LensMode::Plain { lens } else { vs_gyroflow::LensMode::Only };
             Ok(Source { project: s.clone(), preset: None, label: "the lens alone", lens: alone })

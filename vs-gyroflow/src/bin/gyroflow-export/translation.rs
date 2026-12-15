@@ -16,7 +16,7 @@ pub(crate) fn translation(file: &str, opts: &Options) -> Result<Outcome, String>
     let fps = info.fps.0 as f64 / info.fps.1.max(1) as f64;
     let (sw, sh) = (960usize, ((960.0 * info.height as f64 / info.width.max(1) as f64).round() as usize) & !1);
     let engine = Engine::load(&source.project, source.preset.as_deref(), opts.fov, opts.horizon_lock, opts.underwater, opts.level,
-                              0.0, (sw, sh), 1, (1, 1), None, SampleKind::U16, 1023.0, true, Interpolation::Bilinear, 2, None, None, opts.frame, source.lens)?;
+                              0.0, (sw, sh), 1, (1, 1), None, SampleKind::U16, 1023.0, true, Interpolation::Bilinear, 2, None, None, opts.frame, source.lens, opts.motion)?;
     let (rw, rh) = engine.render_size;
     let view = if opts.fov == Fov::Wide { vs_gyroflow::edges::VIEW_WIDE } else { vs_gyroflow::edges::VIEW_NORMAL };
     let params = engine.views.params[engine.views.index(view, opts.level).min(engine.views.params.len() - 1)].clone();

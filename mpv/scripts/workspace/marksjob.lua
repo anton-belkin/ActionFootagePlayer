@@ -1,4 +1,4 @@
--- marksjob: the project's marks all at once (the Project tab's, the Library's batch): a moment of each mark in no
+-- marksjob: the project's marks all at once (the Project view's, the Library's batch): a moment of each mark in no
 -- moment yet, or a photo of each. main.lua wires it
 local mp = require 'mp'
 local utils = require 'mp.utils'
@@ -24,7 +24,7 @@ local function need_project(...) return W.need_project(...) end
 local function native(...) return W.native(...) end
 local function generated_runs(...) return W.generated_runs(...) end
 
--- The project's marks, all at once (the Project tab's): a moment for each mark in no moment yet, 2 s on each side,
+-- The project's marks, all at once (the Project view's): a moment for each mark in no moment yet, 2 s on each side,
 -- those that overlap joined into one (the clip's marks: its own file's, else the camera's); or a photo of each mark,
 -- except those that have one somewhere in the project's folder (its link: the clip and the time). A run's go into a
 -- folder of its own, Generated/<date> <time> Moments or Photos (docs/design/library-management.md §8). One at a time in the background, each with its clip's saved view (else the defaults); a

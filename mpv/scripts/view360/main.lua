@@ -333,7 +333,7 @@ end
 -- window's size sets the height")
 local FRAME_ASPECT = { ["16:9"] = 16 / 9, ["9:16"] = 9 / 16, ["1:1"] = 1 }
 -- The side panel's views where the frame is chosen (user-data/afp/panel_view)
-local FRAME_VIEWS = { reframe = true, view360 = true }
+local FRAME_VIEWS = { reframe = true }
 local function frame_outline(a, frame)
     local aspect = FRAME_ASPECT[frame]
     if not a or not aspect then return nil end
@@ -357,7 +357,7 @@ function draw_rec()
     if not rec_overlay then return end
     local a = area()
     local taking = rec:taking()
-    -- (and while the side panel shows where the frame is chosen: Advanced 360°, or the expert settings' 360° tab, so
+    -- (and while the side panel shows where the frame is chosen: Advanced 360°, so
     -- a frame picked shows at once, paused too; Anton 2026-12-13: "the Frame doesn't take effect right away", as it
     -- was drawn only once a take recorded)
     local choosing = FRAME_VIEWS[mp.get_property_native("user-data/afp/panel_view") or ""]

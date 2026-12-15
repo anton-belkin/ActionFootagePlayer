@@ -44,7 +44,18 @@ local function defaults_view()
     if type(d) ~= "table" then return nil end
     return (transform.complete(d, transform.session(mp.get_property_native)))
 end
-local function baseline() return state.saved or defaults_view() end
+-- Nothing saved: the defaults as the clip opened with them (the gyroflow plugin's `opened`: where it departs from them
+-- as a clip opens, as the denoise off without motion data), so opening it isn't a change
+local function baseline()
+    if state.saved then return state.saved end
+    local d = defaults_view()
+    local opened = mp.get_property_native("user-data/gyroflow/opened")
+    if d and type(opened) == "table" then for k, v in pairs(opened) do d[k] = v end end
+    return d
+end
+-- A clip the gyroflow plugin plays (its kind; a photo has none): its transform can change, whether or not it has
+-- anything to stabilize or correct it with (a phone's clip: its denoise and stabilization switch, Anton 2026-12-14)
+local function plays_transform(g) return type(g) == "table" and type(g.kind) == "string" and g.kind ~= "" end
 
 -- What shows over the picture, saved with the clip beside its transform (`show` in its file): color, the log
 -- conversion (log clips only: the dlogm plugin's color off); telemetry and telemetry_fields, the overlay and its lines
@@ -91,7 +102,7 @@ local function changes()
     if not state.loaded then return false end
     local g = mp.get_property_native("user-data/gyroflow") or {}
     local b = baseline()
-    if b and type(g) == "table" and g.available and transform.status(b, current_view(), g.kind == "project") == "changed" then return true end
+    if b and plays_transform(g) and transform.status(b, current_view(), g.kind == "project") == "changed" then return true end
     return input_status() == "changed" or show_changed()
 end
 M.changes = changes
@@ -195,6 +206,8 @@ local function input_pack(from)
         if pack[k] == nil then pack[k] = uw_defaults[k] end
         if pack[k] == nil then pack[k] = d end
     end
+    -- The motion chosen, where it was (input-keep: no default of its own)
+    pack.motion = (from or {}).motion
     return pack
 end
 input_status = function()
@@ -238,7 +251,12 @@ end
 -- One key of the input kept in the source's own file at once (input-keep <key> <value>): the Simple panel's answers
 -- (under water or not), which are decisions, not a try. The rest of the input stays as it was, saved or not
 function M.input_keep(key, value)
-    if INPUT_DEFAULTS[key] == nil or key == "rotation" or key == "uw_strength" or not input_place() then return end
+    -- (motion: camera or picture, what a clip with both its own motion data and a measured one plays with; never a
+    -- default written in, so a source that didn't choose renders as it did)
+    if key == "motion" then
+        if value ~= "camera" and value ~= "picture" then return end
+    elseif INPUT_DEFAULTS[key] == nil or key == "rotation" or key == "uw_strength" then return end
+    if not input_place() then return end
     if key == "uw" or key == "uw_highlights" then value = value == "yes" or value == "true" end
     local ok, err = sidecar.update(state.clip, function(d)
         d.source = type(d.source) == "table" and d.source or {}
@@ -278,7 +296,7 @@ function M.changes_save()
     if not changes() then return end
     local g = mp.get_property_native("user-data/gyroflow") or {}
     local b = baseline()
-    if type(g) == "table" and g.available and (not state.saved or transform.status(b, current_view(), g.kind == "project") == "changed") then
+    if plays_transform(g) and (not state.saved or transform.status(b, current_view(), g.kind == "project") == "changed") then
         if not state.view_target then return mp.osd_message("Not saved: this file isn't a source", 2) end
         local v = current_view()
         if not write_bundle(v, false) then return end
