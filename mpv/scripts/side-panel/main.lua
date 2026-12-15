@@ -1285,6 +1285,12 @@ local function transform_part(u, x, w, y)
                          { key = keys["script-binding gyroflow/level"], disabled = off, saved = saved and saved.level or nil })
         y = u:caption(x, w, y, LEVEL_NOTES[g.level] or "")
         local optical = type(g.optical) == "table"
+        -- Both its own motion data and one measured from the picture: which stabilizes it (kept for the clip)
+        if g.motion_both == true then
+            y = u:select_row(x, w, y + 2 * s, "motion", "Motion", choices({ { "camera", "Camera's gyro" }, { "picture", "From the picture" } },
+                                                                          "script-message-to gyroflow motion-source"),
+                             g.motion_from == "picture" and "picture" or "camera", { disabled = off })
+        end
         y = u:select_row(x, w, y + 2 * s, "horizon", "Horizon", choices(HORIZONS, "script-message-to gyroflow horizon-lock"), optical and "no" or g.horizon_lock,
                          { disabled = off or optical, saved = (not optical and saved) and saved.horizon_lock or nil })
         if optical then y = u:caption(x, w, y, "Motion measured from the picture has no gravity in it: no horizon to lock") end

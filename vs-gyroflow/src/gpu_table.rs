@@ -145,7 +145,7 @@ impl PlayerClip {
     /// The same with the stretch given (s into the clip; None: all of it), whatever the JSON asks for, and the table
     /// it extends (`prev`, the same clip and settings: see `prev`)
     pub fn load_range(j: &serde_json::Value, range: Option<(f64, f64)>, prev: Option<std::sync::Arc<PlayerClip>>) -> Result<PlayerClip, String> {
-        use crate::{ Fov, Frame, LensMode, Level };
+        use crate::{ Fov, Frame, LensMode, Level, MotionPref };
         let s = |k: &str| j.get(k).and_then(|v| v.as_str()).filter(|v| !v.is_empty());
         let f = |k: &str| j.get(k).and_then(|v| v.as_f64());
         let project = s("project").ok_or("no project")?;
@@ -157,11 +157,12 @@ impl PlayerClip {
         let alone = j.get("alone").and_then(|v| v.as_bool());
         let frame = Frame::new(j.get("rotation").and_then(|v| v.as_i64()).unwrap_or(0), s("aspect"), j.get("projection").and_then(|v| v.as_i64()))?;
         let lens = match s("lens") { None => LensMode::Stabilized, Some(v) => LensMode::parse(v).ok_or(format!("lens {v}"))? };
+        let motion_pref = match s("motion") { None => MotionPref::Auto, Some(v) => MotionPref::parse(v).ok_or(format!("motion {v}"))? };
         let input = (f("input_width").unwrap_or(0.0) as usize, f("input_height").unwrap_or(0.0) as usize);
         // A clip's own motion data before it plays (lookahead 0): all of it, or the stretch (motion_range); a project
         // has its own
         let range = if crate::is_project_file(project) { None } else { range };
-        let p = crate::prepare(project, s("preset"), fov, f("horizon_lock").map(|v| v.clamp(0.0, 100.0)), underwater, level, 0.0, input, None, trim, alone, frame, lens, range)?;
+        let p = crate::prepare(project, s("preset"), fov, f("horizon_lock").map(|v| v.clamp(0.0, 100.0)), underwater, level, 0.0, input, None, trim, alone, frame, lens, motion_pref, range)?;
         let sp = p.stab.params.read();
         let video = if crate::is_project_file(project) { gyroflow_core::filesystem::url_to_path(&p.stab.input_file.read().url) } else { project.to_string() };
         // All of the clip after all: a stretch past both its ends

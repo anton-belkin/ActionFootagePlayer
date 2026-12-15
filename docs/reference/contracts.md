@@ -483,6 +483,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | gyroflow | `level` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleview.lua`, `tests/sidepanel_test.lua` |
 | gyroflow | `live-photo` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/side-panel/simpleout.lua` |
 | gyroflow | `moment-picture` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/workspace/momentsave.lua` |
+| gyroflow | `motion-source` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simplepick.lua`, `mpv/scripts/side-panel/simpleview.lua`, `tests/sidepanel_test.lua` |
 | gyroflow | `notify-answer` | `mpv/scripts/side-panel/notify_client.lua` | — |
 | gyroflow | `orientation` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleadv.lua` |
 | gyroflow | `photo` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/gyroflow/crop.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/simpleout.lua`, `tests/sidepanel_test.lua` |
@@ -550,7 +551,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | workspace | `export-name` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/gyroflow/export.lua` |
 | workspace | `folder-set` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/simplehints.lua`, `mpv/scripts/side-panel/simplepick.lua`, `mpv/scripts/side-panel/simpleview.lua`, `tests/sidepanel_test.lua` |
 | workspace | `init-project` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
-| workspace | `input-keep` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/simplehints.lua`, `mpv/scripts/side-panel/simplepick.lua`, `mpv/scripts/side-panel/simpleview.lua`, `tests/sidepanel_test.lua` |
+| workspace | `input-keep` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/gyroflow/main.lua`, `mpv/scripts/side-panel/simplehints.lua`, `mpv/scripts/side-panel/simplepick.lua`, `mpv/scripts/side-panel/simpleview.lua` and 1 more |
 | workspace | `input-revert` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/main.lua` |
 | workspace | `input-save` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/main.lua`, `tests/sidepanel_test.lua` |
 | workspace | `input-set` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/dlogm/main.lua`, `mpv/scripts/dlogm/uwcolor.lua`, `mpv/scripts/gyroflow/controls.lua`, `mpv/scripts/gyroflow/framing.lua` |
@@ -580,7 +581,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | workspace | `view-revert` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/main.lua` |
 | workspace | `view-save` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 
-159 messages in 10 plugins. A message with no sender by name is sent by the panel's or menu's tables, a forwarding helper, or the Library's IPC with a computed name.
+160 messages in 10 plugins. A message with no sender by name is sent by the panel's or menu's tables, a forwarding helper, or the Library's IPC with a computed name.
 <!-- END GENERATED: script-messages -->
 ### user-data keys
 <!-- BEGIN GENERATED: user-data -->
@@ -687,6 +688,8 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | `gyroflow/live_photo` | `mpv/scripts/gyroflow/export.lua`, `mpv/scripts/gyroflow/main.lua`, `mpv/scripts/workspace/batch.lua` | `mpv/scripts/gyroflow/export.lua` |
 | `gyroflow/measuring` | `mpv/scripts/gyroflow/measure.lua` | — |
 | `gyroflow/motion` | `mpv/scripts/gyroflow/bundle.lua` | — |
+| `gyroflow/motion_both` | `mpv/scripts/gyroflow/bundle.lua` | — |
+| `gyroflow/motion_from` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/opened` | `mpv/scripts/gyroflow/bundle.lua` | `mpv/scripts/workspace/viewsave.lua` |
 | `gyroflow/optical` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/orientation` | `mpv/scripts/gyroflow/bundle.lua` | — |
@@ -828,6 +831,7 @@ A key read with nothing listed as its writer is covered by a key above or below 
 | `wide` | bool | table, export | `--wide` | The wider view (Ctrl+g) |
 | `horizon_lock` | number 0–100 | table, export | `--horizon-lock` | Absent: the project's or preset's |
 | `underwater` | yes \| no \| auto \| project | table, export | `--underwater` |  |
+| `motion` | auto \| camera \| picture | table, export | `--motion` | What stabilizes a clip with both its own motion data and motion measured from the picture beside it (<stem>.afp-motion): the camera's, the picture's; absent or auto, the camera's (the source's input motion) |
 | `trim_start` | number | table | — | Not the export's: the export's part is the job's (--from, --to, --alone, --whole) |
 | `trim_end` | number | table | — | Not the export's: the job's, as trim_start |
 | `alone` | bool | table | — | Not the export's: the job's, as trim_start |
@@ -875,7 +879,7 @@ A key read with nothing listed as its writer is covered by a key above or below 
 | `urgent` | bool | table (request: playback adds it) | — |  |
 | `full` | bool | table (request: playback adds it) | — |  |
 
-53 keys, from `mpv/scripts/workspace/registry.json` `settings_json`.
+54 keys, from `mpv/scripts/workspace/registry.json` `settings_json`.
 <!-- END GENERATED: settings-json -->
 
 ### gyroflow-export flags
@@ -897,6 +901,7 @@ A key read with nothing listed as its writer is covered by a key above or below 
 | `--lens-only` |  | the lens corrected (and --projection), nothing smoothed | — |
 | `--lens-recorded` |  | stabilized with the lens left as recorded (no lens correction, no projection) | — |
 | `--lens-plain` |  | the picture as recorded, nothing smoothed, for the temporal denoise after it | — |
+| `--motion` | <auto\|camera\|picture> | what stabilizes a clip with both its own motion data and motion measured from the picture beside it (.afp-motion) | — |
 | `--horizon-lock` | <%> | the horizon lock's amount (0-100, 0 off) instead of the project's or preset's | — |
 | `--underwater` | <yes\|no\|auto\|project> | the lens under water or not (Gyroflow's "Lens is underwater"), or as the camera says over the clip, the default: its In water / Out of water (Osmo Action 6), … | — |
 | `--wide` |  | the gyroflow plugin's wider view (Ctrl+g) | — |
@@ -958,5 +963,5 @@ A key read with nothing listed as its writer is covered by a key above or below 
 | `--view` | <p> | a reframe's projection | — |
 | `--background` |  | start at background priority (SIGUSR1 / SIGUSR2 switch it later) | `mpv/scripts/gyroflow/export.lua`, `mpv/scripts/view360/main.lua`, `mpv/scripts/workspace/clippreviews.lua` |
 
-73 flags, from the argument match in `vs-gyroflow/src/bin/gyroflow-export/options.rs`; the full text is `gyroflow-export --help`.
+74 flags, from the argument match in `vs-gyroflow/src/bin/gyroflow-export/options.rs`; the full text is `gyroflow-export --help`.
 <!-- END GENERATED: export-flags -->

@@ -390,4 +390,22 @@ end
 require('compare').setup(W)
 
 -- Ctrl+m: the clip's motion measured from its picture into its .afp-motion (measure.lua), then played again with it
-require('measure').setup({ source = function() return S.current_source end, path = clip_path, again = function() play_again() end, notify = mp.notify, options = o })
+require('measure').setup({ source = function() return S.current_source end, path = clip_path, again = function() play_again() end, notify = mp.notify, options = o,
+                          choose = function(path, value)
+                              sources.choose_motion(path, value)
+                              mp.commandv("script-message-to", "workspace", "input-keep", "motion", value)
+                          end })
+
+-- motion-source camera|picture: what a clip with both its own motion data and motion measured from the picture is
+-- stabilized with (Anton 2026-12-14), kept in its source's file (its input's motion) and played again so; the
+-- denoise's alignment and the exports follow it (sources.lua, bundle.lua player_args)
+mp.register_script_message("motion-source", function(value)
+    local src = S.current_source
+    if (value ~= "camera" and value ~= "picture") or not (src and src.both) then return end
+    sources.choose_motion(clip_path(), value)
+    mp.commandv("script-message-to", "workspace", "input-keep", "motion", value)
+    if (src.motion_pref == "picture") == (value == "picture") then return end
+    mp.notify({ id = "gyroflow:motion", kind = "info", seconds = 3, title = value == "picture" and "Stabilized with the motion from the picture"
+                or "Stabilized with the camera's gyro", detail = "Kept for this clip" })
+    play_again()
+end)

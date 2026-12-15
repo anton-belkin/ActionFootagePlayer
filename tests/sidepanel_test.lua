@@ -1166,6 +1166,31 @@ expect("simple: optical motion: no horizon lock", find("simple:horizon"), nil)
 mp.set_property_native("user-data/gyroflow", g0)
 click("simple:row:stab")
 redraw()
+-- Both the gyro and motion measured from the picture (Anton 2026-12-14): a switch in Input data and in Advanced
+-- stabilization, the same message; one kind: no switch, Advanced says which
+mp.set_property_native("user-data/gyroflow", setmetatable({ motion_both = true, motion_from = "camera" }, { __index = g0 }))
+click("simple:row:stab")
+redraw()
+local opened_input = false
+if not find("simple:motion:2") and find("simple:input") then click("simple:input"); opened_input = true; redraw() end
+expect("simple: both: the switch in Input data", find("simple:motion:2") ~= nil, true)
+if find("simple:motion:2") then click("simple:motion:2"); expect("simple: the picture picked", last_ran(), "script-message-to gyroflow motion-source picture") end
+redraw()
+click("simple:adv:stab")
+redraw()
+expect("adv stab: both: the switch", find("adv:motion:2") ~= nil, true)
+mp.set_property_native("user-data/gyroflow", setmetatable({ motion_both = true, motion_from = "picture", optical = { in_water = false } }, { __index = g0 }))
+redraw()
+expect("adv stab: the picture in use: the gyro to pick", find("adv:motion:1") ~= nil and find("adv:motion:2") == nil, true)
+if find("adv:motion:1") then click("adv:motion:1"); expect("adv stab: the gyro picked", last_ran(), "script-message-to gyroflow motion-source camera") end
+mp.set_property_native("user-data/gyroflow", g0)
+redraw()
+expect("adv stab: one kind: no switch", find("adv:motion:1") == nil and find("adv:motion:2") == nil, true)
+click("simple:back")
+redraw()
+if opened_input then click("simple:input"); redraw() end
+click("simple:row:stab")
+redraw()
 
 -- No lens known and no motion data: Input data says what to do, in a fixed order
 mp.set_property_native("user-data/gyroflow", { available = false, motion = false, kind = "", view = "normal", lens_mode = "corrected", underwater = "yes", water = false,
