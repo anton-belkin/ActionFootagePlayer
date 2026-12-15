@@ -204,11 +204,12 @@ local function input()
     if type(ws) == "table" and ws.path == mp.get_property("path") and type(ws.input) == "table" then return ws.input end
     return nil
 end
--- Under water, as answered for the clip, else its folder; unanswered: yes (the player is made for divers)
+-- Under water, as answered for the clip, else its folder, else its camera (the gyroflow plugin's camera_answers: kept
+-- on this computer); unanswered: yes (the player is made for divers)
 local function under_water()
     local ws = mp.get_property_native("user-data/workspace")
     if type(ws) ~= "table" or ws.path ~= mp.get_property("path") then return true end
-    for _, t in ipairs({ ws.input, ws.folder }) do
+    for _, t in ipairs({ ws.input, ws.folder, mp.get_property_native("user-data/gyroflow/camera_answers") }) do
         if type(t) == "table" and (t.underwater == "yes" or t.underwater == "no") then return t.underwater == "yes" end
     end
     return true
@@ -260,7 +261,7 @@ publish()
 local M = {}
 -- The answer (under water or not) given or changed as it plays: the auto rule follows it, where the source has no uw
 -- of its own and it wasn't switched by hand
-mp.observe_property("user-data/workspace", "native", function()
+local function answer_changed()
     if not auto_file or by_hand or o.on ~= "auto" then return end
     local i = input()
     if i and type(i.uw) == "boolean" then return end
@@ -269,7 +270,9 @@ mp.observe_property("user-data/workspace", "native", function()
     local was = cur.uw
     DEFAULTS.uw, cur.uw = want, want
     apply(was)
-end)
+end
+mp.observe_property("user-data/workspace", "native", answer_changed)
+mp.observe_property("user-data/gyroflow/camera_answers", "native", answer_changed)
 
 -- At a file's start (the dlogm plugin's on_preloaded, before it picks the curve): the source's settings taken;
 -- whether the correction is on for it. auto: the file is a GoPro's in its plain SDR colour (the auto rule's)

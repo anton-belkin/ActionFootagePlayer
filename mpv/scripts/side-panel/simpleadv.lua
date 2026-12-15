@@ -78,10 +78,39 @@ local function stab(u, x, w, y, env)
     elseif g.motion then
         y = kv(u, x, w, y + 6 * s, "Motion data", type(g.optical) == "table" and "measured from the picture" or "the camera's gyro")
     end
+    -- The motion from the picture, whatever else the clip has (its gyro, the camera's own stabilization): measured here,
+    -- then chosen in Input data › Motion where the clip has both (Anton 2026-12-15: this is where it's looked for)
+    if not (env.facts and env.facts.is360) then y = M.estimate(u, x, w, y, env) end
     y = u:heading(x, w, y + 8 * s, "Gyroflow")
     y = u:button(x, w, y, "adv:edit", g.motion and "Make a Gyroflow project…" or "Stabilize in Gyroflow…", "script-binding gyroflow/edit")
     y = u:caption(x, w, y, "Past the frame's edge: Quality › Custom… › Edge fill")
     return y
+end
+
+-- Estimate the motion from the picture (gyroflow's measure-motion, Ctrl+m): the button, or how far it is; a clip
+-- measured before is measured again. It waits for the lens (Input data › Lens)
+function M.estimate(u, x, w, y, env)
+    local s = u.s
+    local g = st(env, "gyroflow")
+    local f = env.facts or {}
+    local measured = type(g.optical) == "table" or g.motion_both == true
+    y = u:heading(x, w, y + 8 * s, "Motion from the picture")
+    if type(g.measuring) == "number" then
+        y = u:caption(x, w, y, string.format("Measuring the motion… %d %%", math.floor(g.measuring * 100)))
+        u:box(x, y, w, 6 * s, 3, C.line)
+        u:box(x, y, math.max(6 * s, w * g.measuring), 6 * s, 3, C.accent)
+        y = y + 12 * s
+    else
+        y = u:button(x, w, y, "adv:measure", measured and "Measure again" or "Estimate motion from the picture",
+                     "script-binding gyroflow/measure-motion", { disabled = not f.lens })
+    end
+    local what = not f.lens and "Waits for the lens"
+        or (g.motion and not measured) and "Plays with it once measured, the gyro kept to go back to"
+        or (f.in_camera and not g.motion) and "Steadied again from the picture, over the camera's own"
+        or "Optical flow: the camera's turns measured in the video itself. Once per clip, kept beside it"
+    y = u:caption(x, w, y, what)
+    return link(u, x, y - 2 * s, "adv:to-motion", f.lens and "Input data › Motion" or "Input data › Lens",
+                function() env.go(f.lens and "inmotion" or "inlens") end)
 end
 
 -- Lens & frame: the frame's aspect and orientation; the lens profile is Input data's

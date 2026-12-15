@@ -100,6 +100,14 @@ props["user-data/gyroflow"].denoise = true
 expect("…playing as saved: nothing to save", viewsave.changes(), false)
 state.saved = nil
 
+-- An old iPhone (an iPhone 4: Anton 2026-12-15): it opens denoised and Stronger, its stabilization off (steadied or
+-- not, nothing to stabilize with): as it opened, nothing to save; Stronger switched off, a change
+plays({ available = false, kind = "lens", motion = false, view = "off", denoise = true, denoise_strong = true })
+props["user-data/gyroflow"].opened = { view = "off", lens = "corrected", denoise = true, denoise_strong = true }
+expect("an iPhone 4, as it opened (denoised, Stronger): nothing to save", viewsave.changes(), false)
+props["user-data/gyroflow"].denoise_strong = false
+expect("…Stronger switched off: a change to save", viewsave.changes(), true)
+
 -- No clip the gyroflow plugin plays (a photo; kind ""): nothing of its transform to save
 plays({ available = false, kind = "", denoise = false })
 expect("nothing the gyroflow plugin plays: nothing to save", viewsave.changes(), false)

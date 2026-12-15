@@ -158,6 +158,7 @@ local function clip_settings(source)
     local i = input()
     local r = tonumber(i.rotation)
     S.frame.rotation = (r == 90 or r == 180 or r == 270) and r or 0
+    S.water_by = nil
     if has_project(source) then
         S.horizon, S.underwater = nil, "project"
     elseif (source and source.optical) then
@@ -167,12 +168,19 @@ local function clip_settings(source)
         local own = (UNDERWATER_LABELS[i.underwater] and i.underwater ~= "project") and i.underwater or nil
         local f = folder().underwater
         local by_folder = not (source and source.water) and (f == "yes" or f == "no") and f or nil
+        -- The answer kept for the camera (clipcamera.lua, cameras.lua), where its name is known as the clip opens (else
+        -- once its lens answer names it: clipcamera's lens_known)
+        local camera = source and type(source.camera) == "string" and source.camera or nil
+        local c = not (source and source.water) and require('clipcamera').answers(camera).underwater or nil
+        local by_camera = (c == "yes" or c == "no") and c or nil
         -- Nobody said, and the camera doesn't record the water: an action camera (its motion recorded, or its own
         -- stabilization known) plays as under water, the Simple panel's hint asking (docs/design/simple-panel.md,
-        -- built for divers); gyroflow.conf's underwater=no or yes still decides where it's set
+        -- built for divers); a phone doesn't (phones.lua: an iPhone is rarely under water); gyroflow.conf's
+        -- underwater=no or yes still decides where it's set
         local unanswered = default_underwater == "auto" and source and not source.water
-                           and (source.kind ~= "lens" or source.in_camera ~= nil) and "yes" or nil
-        S.underwater = own or by_folder or unanswered or default_underwater
+                           and (source.kind ~= "lens" or source.in_camera ~= nil) and not require('phones').of(camera) and "yes" or nil
+        S.underwater = own or by_folder or by_camera or unanswered or default_underwater
+        if not own and not by_folder and not (source and source.water) then S.water_by = by_camera and "camera" or "unanswered" end
     end
     S.underwater_back = S.underwater ~= "no" and S.underwater or (has_project(source) and "project" or "auto")
 end
@@ -244,10 +252,11 @@ filter_lens = function(source)
 end
 -- What the clip opened with where the plugin itself departs from the defaults as it opens (nothing saved for it: no
 -- motion data, the lens as recorded and the denoise off; the camera steadied it, steadied.lua's): the workspace's Save
--- compares what plays with this, not with the defaults (Anton 2026-12-14: "there's no Save button!"). keys: those to
--- take now (steadied.lua's later ones), else all three
+-- compares what plays with this, not with the defaults (Anton 2026-12-14: "there's no Save button!"); an old iPhone's
+-- denoise on, and Stronger (clipcamera.lua). keys: those to take now (steadied.lua's and clipcamera's later ones), else
+-- all four
 local function opened_now(keys)
-    local now = { view = S.stab_off and "off" or S.view, lens = S.lens_mode, denoise = still.switched() }
+    local now = { view = S.stab_off and "off" or S.view, lens = S.lens_mode, denoise = still.switched(), denoise_strong = S.denoise_strong }
     if not keys then S.opened = now return end
     S.opened = S.opened or {}
     for _, k in ipairs(keys) do S.opened[k] = now[k] end
@@ -300,6 +309,10 @@ function publish()
         -- How the camera stabilized the picture itself (the probe's stabilized_in_camera): "" off, its mode ("HyperSmooth",
         -- "EIS: RockSteady", "FlowState", ...), false where the file doesn't say. The Simple panel's lights read it
         in_camera = S.current_source and S.current_source.in_camera or false,
+        -- The camera, as the player names it ("" not known yet), the answers kept for it on this computer
+        -- ({ underwater }), and an iPhone's: { model, generation, steadied (the phone stabilized the video itself),
+        -- denoise ("strong", "normal", "none": what it opens with) } (clipcamera.lua, phones.lua), false for another camera
+        camera = S.camera_name or "", camera_answers = require('clipcamera').answers(S.camera_name), phone = S.phone or false,
         -- The session's bundle and the app's defaults (the workspace plugin fills and makes bundles with them)
         session = session, defaults = S.DEFAULTS,
         -- What the clip opened with where the plugin departs from the defaults (opened_now); false before it's decided

@@ -90,12 +90,30 @@ clips: the camera moved its picture off the lens's centre, so the port's bending
 | Flat port | RockSteady | motion estimated from the picture |
 | Flat port | AutoBoost, RockSteady+ (zoom changes as it goes) | yellow, not supported yet |
 
+**iPhones** (Anton 2026-12-15; `gyroflow/phones.lua`, keyed off the model #415 reads from the file's tags): every
+iPhone from the 4S on steadies its back camera's video itself in the stock Camera app, always on; the front camera from
+the XS and XR on (and the SE of 2020 and 2022). Such a clip is steadied in the camera like an action camera's: the row
+says *Not needed · Steadied in the camera (iPhone's own)* with the ring, its switch off as it opens (no motion data
+either way: on, it would say it lacks the motion). The file doesn't record whether the stabilization was on: an app
+that turned it off (Blackmagic Camera, Filmic) looks the same. Which camera recorded it (front or back) comes with the
+lens answer a moment after the clip opens; until then the back camera's is assumed, and an older phone's front camera
+then gets its switch back as any clip's. An iPhone unanswered doesn't play as under water (an action camera does).
+The water question, once answered *No* for the camera (the hint's and the panel's *Never under water with this camera*, or *Same for every clip of
+this camera*), isn't asked again for its clips: `afp-cameras.json`, docs/reference/files-and-formats.md.
+
+Advanced stabilization has *Estimate motion from the picture* for every clip but a project's, whatever motion it has
+(Anton 2026-12-15): measured, a clip with its own gyro plays with the measured motion, the gyro kept to choose in Input
+data › Motion; *Make a Gyroflow project…* stays the last step.
+
 ### Denoise
 
 Needed when ISO, **watched while playing**, ever crosses the camera's threshold for its mode (a lower threshold when
 the camera didn't steady, since its own noise reduction then copes less; the lowest under water, 200, where open
 water shows the grain at almost any ISO). Once crossed, it is remembered for the clip.
-No ISO in the file: not needed. A clip the camera steadied may denoise without motion data. Thresholds are still to
+No ISO in the file: not needed. A clip the camera steadied may denoise without motion data. An iPhone's by its model
+(Anton 2026-12-15): the iPhone 5 and older always need it, *Stronger* (the 5c too); the 5s, 6 and 6s (their Plus, the
+first SE) need it as usual; from the 7 on the phone cleans its video itself: not needed, *The phone denoised it*. As the
+clip opens with nothing saved for it, the denoise is set so, and that's what it opened with (no Save for it). Thresholds are still to
 be measured per camera. Inside: the ISO line ("ISO reached 1600 at 0:09: over 800…") and *Stronger*.
 
 **Without the stabilization** (Anton 2026-12-14: "sometimes the camera is mechanically still; off by default, but not

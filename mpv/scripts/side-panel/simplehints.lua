@@ -1,7 +1,8 @@
 -- The Simple panel's hints over the video (docs/design/simple-panel.md, "Hints over the video"), one at a time:
 --   1. where the clip was shot, when nothing says: "Under water, behind a flat port?" Yes · No answered in place, a
---      box "Remember for this folder" (ticked), More settings… (the panel, the question lit), × for this clip,
---      Don't ask in a hint again;
+--      box "Remember for this folder" (ticked), "Never under water with this camera" where the camera is known (No, kept for the
+--      camera on this computer: its clips aren't asked again; Anton 2026-12-15), More settings… (the panel, the question
+--      lit), × for this clip, Don't ask in a hint again;
 --   2. once that's known, what an aspect that's on lacks, said as what it gains: Details… (the panel, Input data open
 --      and lit), Ignore (this clip), Don't ask again.
 -- None while the Simple panel is open (it shows the same), for a photo, or before the plugins have said what the clip
@@ -52,8 +53,17 @@ function M.new(env)
         if folder then mp.commandv("script-message-to", "workspace", "folder-set", "underwater", value) end
     end
 
+    local function water_buttons(camera)
+        local b = { { id = "no", label = "No" }, { id = "yes", label = "Yes", primary = true } }
+        b[#b + 1] = { id = "more", label = "More settings…", link = true }
+        b[#b + 1] = { id = "never", label = "Don't ask in a hint again", link = true }
+        -- (a line of its own: the row is full)
+        if camera then b[#b + 1] = { id = "camera-no", label = "Never under water with this camera", link = true, below = true } end
+        return b
+    end
+
     local function show(hint, path)
-        local key = hint.kind .. "\0" .. table.concat(hint.lines or {}, "\0")
+        local key = hint.kind .. "\0" .. (hint.camera or "") .. "\0" .. table.concat(hint.lines or {}, "\0")
         if h.shown == key then return end
         h.shown = key
         local shut = h.shut[path] or {}
@@ -63,11 +73,13 @@ function M.new(env)
                 id = M.ID, kind = "hint", title = "Under water, behind a flat port?",
                 detail = "The lens bends the picture there: the player corrects it once it knows.",
                 check = { label = "Remember for this folder", on = true },
-                buttons = { { id = "no", label = "No" }, { id = "yes", label = "Yes", primary = true },
-                            { id = "more", label = "More settings…", link = true }, { id = "never", label = "Don't ask in a hint again", link = true } },
+                buttons = water_buttons(hint.camera),
                 on_answer = function(button, checked)
                     h.shown = nil
                     if button == "yes" or button == "no" then answer_water(path, button, checked)
+                    elseif button == "camera-no" then
+                        -- (this clip plays above water through the camera's answer: nothing kept for it alone)
+                        mp.commandv("script-message-to", "gyroflow", "camera-set", "underwater", "no")
                     elseif button == "more" then shut.water = true; env.open_panel("water")
                     elseif button == "never" then h.never.water = true; save_never()
                     else shut.water = true end
@@ -101,9 +113,10 @@ function M.new(env)
         end
         local f, raw = env.facts()
         -- A camera that records the water is listened to first (its telemetry is read as it plays)
-        if f.can_auto and not f.gimbal and raw.t.water == "unknown" and not f.answer and not f.folder then return hide() end
+        if f.can_auto and not f.gimbal and raw.t.water == "unknown" and not f.answer and not f.folder and not f.camera_answer then return hide() end
         local hint = model.hint(f, h.shut[path], h.never)
         if not hint then return hide() end
+        hint.camera = f.camera
         show(hint, path)
     end
 

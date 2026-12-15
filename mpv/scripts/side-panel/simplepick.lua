@@ -108,7 +108,7 @@ function M.new(env)
     -- Under water? Auto (where the camera senses water), Yes, No; the folder's answer under them
     local function water(u, x, w, y, f)
         local s = u.s
-        local now = f.own or f.folder
+        local now = f.own or f.folder or f.camera_answer
         local shown = (pv and pv.view == "inwater") and pv.value or now
         y = u:heading(x, w, y, "Under water?")
         if env.model.auto_offered(f) then
@@ -126,6 +126,15 @@ function M.new(env)
             y = u:button(x, w, y + 4 * s, "simple:folder-forget", "Forget for the folder",
                          function() mp.commandv("script-message-to", "workspace", "folder-set", "underwater", "forget") end)
         end
+        -- The camera's answer, kept on this computer: its clips that answer nothing themselves aren't asked again
+        if f.camera and f.own and f.own ~= "auto" and f.own ~= f.camera_answer then
+            y = u:button(x, w, y + 4 * s, "simple:camera-set", "Same for every clip of this camera",
+                         function() mp.commandv("script-message-to", "gyroflow", "camera-set", "underwater", f.own) end)
+        elseif f.camera and f.camera_answer then
+            y = u:button(x, w, y + 4 * s, "simple:camera-forget", "Forget for this camera",
+                         function() mp.commandv("script-message-to", "gyroflow", "camera-set", "underwater", "forget") end)
+        end
+        if f.camera then y = u:caption(x, w, y, "This camera: " .. f.camera) end
         return bar(u, x, w, y, "inwater")
     end
 

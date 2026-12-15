@@ -120,7 +120,11 @@ function M.new(env)
         local here = ws.path == mp.get_property("path")
         local input = here and type(ws.input) == "table" and ws.input or {}
         local folder = here and type(ws.folder) == "table" and ws.folder or {}
-        local in_camera = type(g.in_camera) == "string" and g.in_camera or nil
+        -- How the camera steadied it: an action camera's mode, or an iPhone's own (the gyroflow plugin's phones.lua)
+        local phone = type(g.phone) == "table" and g.phone or nil
+        local in_camera = type(g.in_camera) == "string" and g.in_camera ~= "" and g.in_camera
+                          or phone and type(phone.how) == "string" and phone.how or nil
+        local cam = type(g.camera_answers) == "table" and g.camera_answers or {}
         local drone = type(t.subtitles) == "table" and t.subtitles.camera and true or false
         local optical = type(g.optical) == "table"
         local f = {
@@ -133,6 +137,11 @@ function M.new(env)
             -- the clip's own answer, Auto included: the question is answered
             own = (input.underwater == "yes" or input.underwater == "no" or input.underwater == "auto") and input.underwater or nil,
             folder = (folder.underwater == "yes" or folder.underwater == "no") and folder.underwater or nil,
+            -- the answer kept for the camera on this computer, and the camera's name ("" not known yet)
+            camera_answer = (cam.underwater == "yes" or cam.underwater == "no") and cam.underwater or nil,
+            camera = type(g.camera) == "string" and g.camera ~= "" and g.camera or nil,
+            -- an iPhone's own denoise: "strong", "normal" (an old one: it needs it), "none" (it denoised it itself)
+            phone_dn = phone and phone.denoise or nil,
             -- (a picture already straight, an iPhone's: its focal length is the lens, nothing to correct, the motion
             -- measured from the picture with it)
             lens = g.available == true or (type(g.lens) == "table" and g.lens.focal_only == true),
@@ -177,7 +186,7 @@ function M.new(env)
         local v360 = st("view360")
         if v360.available == true then
             f.is360, f.stamped = true, v360.stamped == true
-            f.answer, f.own, f.folder, f.plays_flat, f.water = "no", "no", nil, nil, nil
+            f.answer, f.own, f.folder, f.camera_answer, f.plays_flat, f.water = "no", "no", nil, nil, nil, nil
             f.lens, f.zoom_varies, f.in_camera, f.measured = true, false, nil, false
             f.gyro, f.turn = f.stamped, f.stamped
             f.on.lens, f.on.stab, f.on.dn = v360.active == true, true, false
@@ -332,7 +341,7 @@ function M.new(env)
             mp.commandv("script-message-to", "workspace", "input-keep", "underwater", value)
         end
     end
-    local function asked(f) return not f.is360 and not f.project and f.own == nil and f.folder == nil end
+    local function asked(f) return not f.is360 and not f.project and f.own == nil and f.folder == nil and f.camera_answer == nil end
     local function water_card(u, x, w, y, f)
         local s = u.s
         local top = y
@@ -352,6 +361,13 @@ function M.new(env)
         elseif f.can_auto then note = "Not answered: the camera hasn't felt water. In a housing? Answer for it"
         else note = "Not answered: plays " .. (model.flat(f) and "as under water" or "as above water") .. ". This camera doesn't sense water" end
         y = u:caption(x + 10 * s, w - 20 * s, y - 2 * s, note, { color = AMBER }) + 4 * s
+        -- A camera never under water (Anton 2026-12-15, his iPhone): No for every clip of it, not asked again
+        if f.camera then
+            y = link(u, x + 10 * s, y - 4 * s, "simple:camera-no", "Never under water with this camera", function()
+                v.fold = { h = v.card_h or 0, asked = mp.get_time() }
+                mp.commandv("script-message-to", "gyroflow", "camera-set", "underwater", "no")
+            end) + 2 * s
+        end
         local hl = lit("water") or v.tour_hl == "master"
         u:box(x, top, w, y - top, 10, C.card, { border = (hl and 2 or 1) * s, border_color = hl and C.accent or C.line })
         table.insert(u.events, h0 + 1, table.remove(u.events))
@@ -395,16 +411,24 @@ function M.new(env)
         local function to(view) return function() v.go(view) end end
         -- Under water, once answered (the question asks it above till then)
         if not asked(f) and not f.project and not f.is360 then
-            local a = f.own or f.folder
+            local a = f.own or f.folder or f.camera_answer
             local what = a == "auto" and ("Auto, " .. (model.flat(f) and "yes" or "no")) or a
-            y = input_line(u, ix, iw, y, "water", "✓", "Under water: " .. what .. (f.own == nil and ", the folder's answer" or ""), { "Change", to("inwater") })
-            -- The folder's answer: given, or forgotten (the Under water picker will hold these)
+            local whose = f.own == nil and (f.folder and ", the folder's answer" or ", the camera's answer") or ""
+            y = input_line(u, ix, iw, y, "water", "✓", "Under water: " .. what .. whose, { "Change", to("inwater") })
+            -- The folder's answer and the camera's: given, or forgotten
             if f.own and f.own ~= "auto" and f.own ~= f.folder then
                 y = link(u, ix + 18 * s, y - 4 * s, "simple:folder-set", "Same for the whole folder",
                          run("script-message-to", "workspace", "folder-set", "underwater", f.own))
             elseif f.folder then
                 y = link(u, ix + 18 * s, y - 4 * s, "simple:folder-forget", "Forget for the folder",
                          run("script-message-to", "workspace", "folder-set", "underwater", "forget"))
+            end
+            if f.camera and f.own and f.own ~= "auto" and f.own ~= f.camera_answer then
+                y = link(u, ix + 18 * s, y - 4 * s, "simple:camera-set", "Same for every clip of this camera",
+                         run("script-message-to", "gyroflow", "camera-set", "underwater", f.own))
+            elseif f.camera and f.camera_answer then
+                y = link(u, ix + 18 * s, y - 4 * s, "simple:camera-forget", "Forget for this camera",
+                         run("script-message-to", "gyroflow", "camera-set", "underwater", "forget"))
             end
         end
         -- The camera, as Gyroflow or the file's tags name it, and which of a phone's cameras recorded it

@@ -57,6 +57,8 @@
 --   level weak|medium|strong  the level (Ctrl+k)
 --   horizon-lock yes|no|project|toggle   lock the horizon, or not, or leave it to the project
 --   underwater yes|auto|project|no  the lens under water, as the camera says, as the project says, or above water
+--   camera-set underwater yes|no|forget  kept for the clip's camera on this computer (~~state/afp-cameras.json): its
+--                           clips that answer nothing themselves play so, and aren't asked (clipcamera.lua)
 --   lens-mode corrected|as-recorded|toggle  the lens corrected (Gyroflow's lens correction and the projection) or as
 --                           recorded, apart from the stabilization: off with the lens corrected is the lens alone, nothing
 --                           smoothed; a clip with a lens profile and no motion data (kind "lens") plays that way
@@ -259,7 +261,8 @@ local play = require 'play'
 local controls = require 'controls'
 local gyroflowapp = require 'gyroflowapp'
 local steadied = require 'steadied'
-for _, part in ipairs({ sources, framing, denoise, translation, bundle, shaders, gpupath, camera360, play, controls, gyroflowapp, steadied }) do
+for _, part in ipairs({ sources, framing, denoise, translation, bundle, shaders, gpupath, camera360, play, controls, gyroflowapp, steadied,
+                        require('clipcamera') }) do
     part.install(W)
 end
 
