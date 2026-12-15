@@ -142,7 +142,7 @@ local PLAIN = { mode = "default", width = 3840, height = 2160, fps = 50, water =
 -- HERO12 with HyperSmooth, above water (answered no): the camera's own picture, the denoise through the plain warp
 load(HERO12, nil, "no")
 expect("HERO12 in air: not steadied again", props["user-data/gyroflow/view"], "off")
-expect("…the lens as recorded", props["user-data/gyroflow/lens_mode"], "as-recorded")
+expect("…the lens as recorded (the Lens & frame switch off)", props["user-data/gyroflow/lens_mode"], "off")
 expect("…through the warp for the denoise", lens(), "plain")
 -- The denoise off (Ctrl+p): no warp at all
 messages.still()
@@ -151,21 +151,24 @@ messages.still()
 expect("…on again: plain", lens(), "plain")
 -- Under water (unanswered, step 3's default): steadied again on top of HyperSmooth
 load(HERO12, nil, nil)
-expect("HERO12 unanswered (under water): steadied", lens(), "stabilized")
+-- (the default lens, As recorded, is the lens in air: under water the warp corrects it as Linear for now)
+expect("HERO12 unanswered (under water): steadied", lens(), "recorded_air")
 -- Answered no while it plays: its own picture then
 messages.underwater("no")
 expect("…answered no: off", props["user-data/gyroflow/view"], "off")
 expect("…plain", lens(), "plain")
 -- Back under water
 messages.underwater("yes")
-expect("…answered yes: steadied again", lens(), "stabilized")
+expect("…answered yes: steadied again", lens(), "recorded_air")
 -- Turned on by hand above water: stays on as the water changes
 load(HERO12, nil, "no")
-messages["lens-mode"]("corrected")
+messages.lens("linear")
 expect("by hand: the lens corrected", lens(), "only")
 messages.underwater("yes")
 messages.underwater("no")
 expect("…kept through the answers", props["user-data/gyroflow/lens_mode"], "corrected")
+-- (back to the default lens for the session's next clips)
+messages.lens("recorded")
 -- Saved for the clip: the saved view wins
 load(HERO12, { view = "normal", lens = "corrected" }, "no")
 expect("saved on: steadied above water too", lens(), "stabilized")
@@ -174,13 +177,13 @@ expect("saved on: steadied above water too", lens(), "stabilized")
 load(ROCKSTEADY, nil, nil)
 expect("RockSteady, telemetry not read: as recorded (plain for the denoise)", lens(), "plain")
 mp.set_property_native("user-data/dji_telemetry", { available = true, water = "in" })
-expect("…in the water: its lens corrected alone", lens(), "only")
+expect("…in the water: its lens alone, in air (corrected for now)", lens(), "only_air")
 mp.set_property_native("user-data/dji_telemetry", { available = true, water = "out" })
 expect("…out again: as recorded", lens(), "plain")
 
 -- A clip the camera didn't steady: as before
 load(PLAIN, nil, "no")
-expect("not steadied in the camera, in air: stabilized", lens(), "stabilized")
+expect("not steadied in the camera, in air: stabilized, the camera's own lens", lens(), "recorded_air")
 
 os.execute("rm -rf '" .. dir .. "'")
 print(("%d checks, %d failed"):format(checks, failures))

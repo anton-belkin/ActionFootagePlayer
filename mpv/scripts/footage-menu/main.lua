@@ -242,11 +242,25 @@ end
 
 local function stabilization_menu(g, key)
     local toggle, lens, level = key["script-binding gyroflow/toggle"], key["script-binding gyroflow/above-water"], key["script-binding gyroflow/level"]
-    -- The lens, apart from the stabilization: corrected or as recorded (with a lens profile)
-    local lens_items = submenu("Lens", {
-        item(g.kind == "project" and "As in the project" or "Corrected", "script-message-to gyroflow lens-mode corrected", { checked = g.lens_mode == "corrected" }),
-        item("As recorded", "script-message-to gyroflow lens-mode as-recorded", { checked = g.lens_mode == "as-recorded" }),
-    }, { disabled = not g.available })
+    -- The lens, apart from the stabilization (with a lens profile), as the side panel's Lens drop-down has it
+    -- (side-panel main.lua lens_rows): over a project its own first, As recorded (not under water, where it plays as
+    -- Linear for now), Linear and the fisheyes, under water last as recorded with the water's distortion
+    local wet = g.underwater == "yes" or (g.underwater == "auto" and g.water == true)
+    local playing = g.lens_mode == "off" and (wet and "linear" or "recorded")
+                    or g.lens_mode == "as-recorded" and (wet and "as-recorded" or "recorded")
+                    or (g.projection == "recorded" and (wet and "linear" or "recorded"))
+                    or ((g.projection == "project" or g.projection == nil) and (g.kind == "project" and "project" or "linear")) or g.projection
+    local rows = {}
+    if g.kind == "project" then rows[#rows + 1] = { "project", "As in the project" } end
+    if not wet then rows[#rows + 1] = { "recorded", "As recorded" } end
+    for _, p in ipairs({ { "linear", "Linear" }, { "stereographic", "Stereographic (fisheye)" }, { "equidistant", "Equidistant (fisheye)" },
+                         { "equisolid", "Equisolid (fisheye)" }, { "orthographic", "Orthographic (fisheye)" } }) do rows[#rows + 1] = p end
+    if wet then rows[#rows + 1] = { "as-recorded", "As recorded with the water's distortion" } end
+    local lens_list = {}
+    for _, r in ipairs(rows) do
+        lens_list[#lens_list + 1] = item(r[2], "script-message-to gyroflow lens " .. r[1], { checked = playing == r[1] })
+    end
+    local lens_items = submenu("Lens", lens_list, { disabled = not g.available })
     if not g.motion then
         return {
             info("No motion data in this clip"),

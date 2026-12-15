@@ -361,6 +361,13 @@ pub enum LensMode {
     /// (docs/design/simple-panel.md), or any clip with its stabilization off or nothing to stabilize with, for the
     /// denoise. Loaded as Only is; a clip with no lens profile through a neutral one (load_manager_as)
     Plain,
+    /// Stabilized, the output through the camera's own lens in air: the lens "As recorded" in the player's Lens list
+    /// (projection `recorded`, docs/design/lens-as-recorded.md). Above water it is Recorded. Under water the water's
+    /// distortion is to be taken out (step 2); until then it plays as Stabilized, the lens corrected (`resolved`)
+    RecordedAir,
+    /// The same with nothing smoothed (no motion data, or the stabilization off): above water Plain, the picture as
+    /// recorded; under water, until step 2, Only
+    OnlyAir,
 }
 
 /// Which motion stabilizes a clip that has both its own (the gyro, as the probe takes it) and motion measured from the
@@ -382,7 +389,27 @@ impl MotionPref {
 
 impl LensMode {
     pub fn parse(v: &str) -> Option<LensMode> {
-        match v { "stabilized" => Some(LensMode::Stabilized), "only" => Some(LensMode::Only), "recorded" => Some(LensMode::Recorded), "plain" => Some(LensMode::Plain), _ => None }
+        match v {
+            "stabilized" => Some(LensMode::Stabilized), "only" => Some(LensMode::Only), "recorded" => Some(LensMode::Recorded), "plain" => Some(LensMode::Plain),
+            "recorded_air" => Some(LensMode::RecordedAir), "only_air" => Some(LensMode::OnlyAir), _ => None,
+        }
+    }
+
+    /// The lens alone, nothing smoothed (loaded without motion data where there's none)
+    pub fn alone(self) -> bool {
+        matches!(self, LensMode::Only | LensMode::OnlyAir | LensMode::Plain)
+    }
+
+    /// What it plays as, the loaded clip's lens `wet` (its refraction above 1 anywhere: water::wet) or not. The water
+    /// can't be taken out of the lens yet: under water the lens in air is corrected as Linear is, as it played before
+    pub fn resolved(self, wet: bool) -> LensMode {
+        match (self, wet) {
+            (LensMode::RecordedAir, false) => LensMode::Recorded,
+            (LensMode::RecordedAir, true) => LensMode::Stabilized,
+            (LensMode::OnlyAir, false) => LensMode::Plain,
+            (LensMode::OnlyAir, true) => LensMode::Only,
+            (m, _) => m,
+        }
     }
 }
 
@@ -495,7 +522,7 @@ fn neutral_lens(stab: &StabilizationManager) -> bool {
 /// profile a neutral one (neutral_lens). `motion_pref`: the motion measured from the picture over the clip's own where
 /// it has both (MotionPref::Picture)
 pub fn load_manager_as(project: &str, preset: Option<&str>, horizon_lock: Option<f64>, underwater: Underwater, lookahead: f64, lens: LensMode, motion_pref: MotionPref, range: Option<(f64, f64)>) -> Result<(StabilizationManager, Option<serde_json::Value>, Option<Arc<motion::Motion>>), String> {
-    let lens_only = lens == LensMode::Only || lens == LensMode::Plain;
+    let lens_only = lens.alone();
     let stab = lens_pick::manager();
     let url = filesystem::path_to_url(project);
     let mut motion = None;
@@ -540,7 +567,7 @@ pub fn load_manager_as(project: &str, preset: Option<&str>, horizon_lock: Option
         };
         if lens_only && stab.lens.read().fisheye_params.camera_matrix.len() != 3 {
             // As recorded (the denoise after it): any clip, its lens known or not
-            if lens != LensMode::Plain || !neutral_lens(&stab) {
+            if !matches!(lens, LensMode::Plain | LensMode::OnlyAir) || !neutral_lens(&stab) {
                 return Err(format!("{project}: no lens profile to correct the lens with"));
             }
             log::info!("{project}: no lens profile, played as recorded through a neutral one");
@@ -610,9 +637,17 @@ pub struct Prepared {
 
 pub fn prepare(project: &str, preset: Option<&str>, fov: Fov, horizon_lock: Option<f64>, underwater: Underwater, level: Level, lookahead: f64, input_size: (usize, usize), output_override: Option<(usize, usize)>, trim: Option<(f64, f64)>, alone: Option<bool>, frame: Frame, lens: LensMode, motion_pref: MotionPref, range: Option<(f64, f64)>) -> Result<Prepared, String> {
         let t = std::time::Instant::now();
-        let lens_only = lens == LensMode::Only || lens == LensMode::Plain;
+        let lens_only = lens.alone();
         let horizon_lock = if lens_only { Some(0.0) } else { horizon_lock };
         let (stab, project_json, motion) = load_manager_as(project, preset, horizon_lock, underwater, lookahead, lens, motion_pref, range)?;
+        // The lens in air: as recorded above water; under water (a real lens, not load_manager_as's neutral one) the
+        // lens corrected for now
+        let lens = {
+            let wet = water::wet(&stab) && stab.lens.read().calibrator_version != "afp-neutral";
+            let resolved = lens.resolved(wet);
+            if resolved != lens { log::info!("{project}: the lens in air ({lens:?}) plays as {resolved:?}{}", if wet { ": under water, the water can't be taken out yet" } else { "" }); }
+            resolved
+        };
         log::debug!("prepare: loaded in {:.0} ms", t.elapsed().as_secs_f64() * 1000.0);
         match lens {
             LensMode::Only => {
@@ -637,6 +672,8 @@ pub fn prepare(project: &str, preset: Option<&str>, fov: Fov, horizon_lock: Opti
                 stab.set_zooming_center_y(flip * (h / 2.0 - kp.c[1] as f64) / h);
             }
             LensMode::Stabilized => {}
+            // Resolved above
+            LensMode::RecordedAir | LensMode::OnlyAir => {}
         }
         // The frame's rotation on top of the file's own turn: the frames come unturned (mpv's video-rotate off)
         let frame = {
@@ -1469,6 +1506,32 @@ mod plane_tests {
         let padded = chroma_vs_luma(&mut planes, out, 64);
         assert!(tight < 600.0 && padded < 600.0, "chroma off the luma by {tight} (rows as wide as the picture), {padded} (padded)");
         assert_eq!(planes[1].buffers, ((SIZE.0 / 2 + 32) * 2 * SIZE.1 / 2, (out.0 / 2 + 32) * 2 * out.1 / 2));
+    }
+}
+
+#[cfg(test)]
+mod lens_mode_tests {
+    use crate::LensMode;
+
+    // The Lens list's As recorded (docs/design/lens-as-recorded.md): the camera's own lens in air, as the settings say it
+    #[test]
+    fn the_lens_in_air() {
+        assert_eq!(LensMode::parse("recorded_air"), Some(LensMode::RecordedAir));
+        assert_eq!(LensMode::parse("only_air"), Some(LensMode::OnlyAir));
+        assert_eq!(LensMode::parse("air"), None);
+        assert!(LensMode::OnlyAir.alone() && LensMode::Only.alone() && LensMode::Plain.alone());
+        assert!(!LensMode::RecordedAir.alone() && !LensMode::Recorded.alone() && !LensMode::Stabilized.alone());
+        // Above water: as recorded, stabilized or not
+        assert_eq!(LensMode::RecordedAir.resolved(false), LensMode::Recorded);
+        assert_eq!(LensMode::OnlyAir.resolved(false), LensMode::Plain);
+        // Under water, until the water can be taken out of the lens: corrected, as Linear played
+        assert_eq!(LensMode::RecordedAir.resolved(true), LensMode::Stabilized);
+        assert_eq!(LensMode::OnlyAir.resolved(true), LensMode::Only);
+        // The others as they are
+        for m in [LensMode::Stabilized, LensMode::Only, LensMode::Recorded, LensMode::Plain] {
+            assert_eq!(m.resolved(true), m);
+            assert_eq!(m.resolved(false), m);
+        }
     }
 }
 

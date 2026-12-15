@@ -141,8 +141,8 @@ function stabText(st) {
   if (!st || typeof st !== "object") return null;
   const d = {};
   deriveTransform(d, st);
-  return [["Stabilization", d.stab], ["Horizon", d.horizon], ["Frame", d.frame], ["Projection", d.proj],
-    ["Level", st.level], ["Lens", st.lens === "corrected" ? "Corrected" : st.lens], ["Color fringes", st.chromatic === true ? "Taken out" : st.chromatic === false ? "As recorded" : null]];
+  return [["Stabilization", d.stab], ["Horizon", d.horizon], ["Frame", d.frame], ["Lens", d.proj],
+    ["Level", st.level], ["Color fringes", st.chromatic === true ? "Taken out" : st.chromatic === false ? "As recorded" : null]];
 }
 function resText(p) {
   if (!p) return "";

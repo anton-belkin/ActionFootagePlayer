@@ -482,7 +482,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | gyroflow | `forget-lens` | `mpv/scripts/gyroflow/measure.lua` | — |
 | gyroflow | `gesture` | `mpv/scripts/gyroflow/gestures.lua` | — |
 | gyroflow | `horizon-lock` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/simpleview.lua`, `tests/afp_motion_ipc.py`, `tests/sidepanel_test.lua` |
-| gyroflow | `lens` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/side-panel/main.lua`, `tests/sidepanel_test.lua` |
+| gyroflow | `lens` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua`, `tests/sidepanel_test.lua` |
 | gyroflow | `lens-apply` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/gyroflow/measure.lua`, `mpv/scripts/side-panel/simpleadv.lua`, `mpv/scripts/side-panel/simplepick.lua`, `tests/sidepanel_test.lua` |
 | gyroflow | `lens-cancel` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua`, `tests/sidepanel_test.lua` |
 | gyroflow | `lens-dialog` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua`, `tests/lens_dialog_ipc.py`, `tests/sidepanel_test.lua` |
@@ -490,7 +490,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | gyroflow | `lens-estimate-linear` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua` |
 | gyroflow | `lens-find` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua`, `tests/lens_dialog_ipc.py` |
 | gyroflow | `lens-forget` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua`, `tests/lens_dialog_ipc.py`, `tests/sidepanel_test.lua` |
-| gyroflow | `lens-mode` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/simpleview.lua`, `mpv/scripts/side-panel/tour.lua`, `tests/tour_test.lua` |
+| gyroflow | `lens-mode` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/side-panel/simpleview.lua`, `mpv/scripts/side-panel/tour.lua`, `tests/tour_test.lua` |
 | gyroflow | `lens-preview` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua`, `tests/sidepanel_test.lua` |
 | gyroflow | `lens-quick` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua` |
 | gyroflow | `lens-try` | `mpv/scripts/gyroflow/measure.lua` | `tests/lens_dialog_ipc.py` |
@@ -616,7 +616,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | `afp/photo` | `mpv/scripts/live-photo/main.lua` | `mpv/scripts/gyroflow/crop.lua`, `mpv/scripts/gyroflow/platform.lua`, `mpv/scripts/highlights/main.lua`, `mpv/scripts/live-photo/main.lua` and 7 more |
 | `afp/window_dragging` | `mpv/scripts/gyroflow/gestures.lua`, `mpv/scripts/side-panel/main.lua` | `mpv/scripts/gyroflow/gestures.lua`, `mpv/scripts/side-panel/main.lua` |
 | `agent` | `mpv/scripts/agent/main.lua` | `mpv/scripts/side-panel/main.lua` |
-| `dji_telemetry` | — | `mpv/scripts/gyroflow/steadied.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/workspace/viewsave.lua` |
+| `dji_telemetry` | — | `mpv/scripts/gyroflow/bundle.lua`, `mpv/scripts/gyroflow/steadied.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/workspace/viewsave.lua` |
 | `dji_telemetry/asked` | `mpv/scripts/dji-telemetry/main.lua` | — |
 | `dji_telemetry/available` | `mpv/scripts/dji-telemetry/main.lua` | `mpv/scripts/workspace/main.lua` |
 | `dji_telemetry/defaults` | `mpv/scripts/dji-telemetry/main.lua` | — |
@@ -697,6 +697,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | `gyroflow/last_export` | `mpv/scripts/gyroflow/export.lua` | — |
 | `gyroflow/last_view` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/lens` | `mpv/scripts/gyroflow/bundle.lua` | — |
+| `gyroflow/lens_back` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/lens_job` | `mpv/scripts/gyroflow/measure.lua` | — |
 | `gyroflow/lens_mode` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/lens_preview` | `mpv/scripts/gyroflow/measure.lua` | — |
@@ -858,7 +859,7 @@ A key read with nothing listed as its writer is covered by a key above or below 
 | `rotation` | number | table, export | `--rotation` |  |
 | `aspect` | string | table, export | `--aspect` | The frame's W:H as it shows |
 | `projection` | number 0–4 | table, export | `--projection` | Gyroflow's output projection, 0-4 |
-| `lens` | stabilized \| recorded \| only \| plain \| off | table, export | `--lens-recorded`, `--lens-only`, `--lens-plain`, `--no-stabilize` | What the warp does: stabilized, stabilized with the lens as recorded, the lens alone, plain: the picture as recorded (only for the denoise after it); off: nothing (the table is never asked then) |
+| `lens` | stabilized \| recorded \| only \| plain \| off \| recorded_air \| only_air | table, export | `--lens-recorded`, `--lens-only`, `--lens-plain`, `--no-stabilize`, `--lens-recorded-air`, `--lens-only-air` | What the warp does: stabilized, stabilized with the lens as recorded, the lens alone, plain: the picture as recorded (only for the denoise after it); off: nothing (the table is never asked then); recorded_air, only_air: through the camera's own lens in air, stabilized or not (the Lens list's As recorded; above water recorded and plain, under water the lens corrected for now: vs-gyroflow LensMode::resolved) |
 | `interpolation` | bilinear \| bspline \| bicubic \| lanczos \| ewa | table, export | `--gpu-interpolation` | The GPU warp's (bicubic: bicubic9); absent, the export's by the frame rate, as the player's |
 | `engine_interpolation` | bilinear \| bicubic \| lanczos | export | `--interpolation` | The export's pipes path's warp (the quality preset's); absent, Lanczos |
 | `edges` | off \| sphere \| smooth | table, export | `--edges` |  |
@@ -920,6 +921,8 @@ A key read with nothing listed as its writer is covered by a key above or below 
 | `--lens-only` |  | the lens corrected (and --projection), nothing smoothed | — |
 | `--lens-recorded` |  | stabilized with the lens left as recorded (no lens correction, no projection) | — |
 | `--lens-plain` |  | the picture as recorded, nothing smoothed, for the temporal denoise after it | — |
+| `--lens-recorded-air` |  | stabilized, through the camera's own lens in air (the player's Lens | — |
+| `--lens-only-air` |  | the same with nothing smoothed | — |
 | `--motion` | <auto\|camera\|picture> | what stabilizes a clip with both its own motion data and motion measured from the picture beside it (.afp-motion) | — |
 | `--horizon-lock` | <%> | the horizon lock's amount (0-100, 0 off) instead of the project's or preset's | — |
 | `--underwater` | <yes\|no\|auto\|project> | the lens under water or not (Gyroflow's "Lens is underwater"), or as the camera says over the clip, the default: its In water / Out of water (Osmo Action 6), … | — |
@@ -982,5 +985,5 @@ A key read with nothing listed as its writer is covered by a key above or below 
 | `--view` | <p> | a reframe's projection | — |
 | `--background` |  | start at background priority (SIGUSR1 / SIGUSR2 switch it later) | `mpv/scripts/gyroflow/export.lua`, `mpv/scripts/view360/main.lua`, `mpv/scripts/workspace/clippreviews.lua` |
 
-74 flags, from the argument match in `vs-gyroflow/src/bin/gyroflow-export/options.rs`; the full text is `gyroflow-export --help`.
+76 flags, from the argument match in `vs-gyroflow/src/bin/gyroflow-export/options.rs`; the full text is `gyroflow-export --help`.
 <!-- END GENERATED: export-flags -->

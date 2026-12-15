@@ -72,7 +72,7 @@ Inside: Output *HDR · SDR* (SDR is the NBCU conversion; HDR greyed on an SDR sc
 ### Lens correction
 
 Needed only under water behind a flat port. Labs DIVE straightens it in the camera: not needed. It works without
-stabilization (`lens-mode corrected` with `view off`). Inside: *Projection* (Linear, Fisheye 1–4; a Gyroflow project's own first) and *Reduce colour fringes*. A clip the camera steadied
+stabilization (`lens-mode corrected` with `view off`). Inside: *Lens* (As recorded, the default; Linear; Stereographic, Equidistant, Equisolid and Orthographic, "fisheye" beside each; a Gyroflow project's own first; under water, last, As recorded with the water's distortion: `docs/design/lens-as-recorded.md`) and *Reduce colour fringes*. A clip the camera steadied
 behind a flat port, with no motion data, has its lens corrected alone by default (step 4). ⚠ Still to check on such
 clips: the camera moved its picture off the lens's centre, so the port's bending may need the camera's turn too.
 

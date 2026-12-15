@@ -31,6 +31,7 @@
 //   --lens-only:    the lens corrected (and its projection), nothing smoothed: with the stabilization off, or for a
 //                   clip with a lens profile and no motion data
 //   --lens-recorded: the lens left as recorded (no correction) while it's stabilized
+//   --lens-recorded-air, --lens-only-air: through the camera's own lens in air, stabilized or not (lib.rs LensMode)
 // Audio is copied as it is; the file gets the source's dates.
 //
 // Decoding and encoding are ffmpeg (Homebrew's on macOS; on Windows and Linux the one next to this binary, else the

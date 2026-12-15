@@ -96,7 +96,8 @@ local settings_json = require 'settings'
 gpu_settings = function(source)
     local s = source and player_args(source) or {}
     s.lens = source and filter_lens(source) or "off"
-    s.chromatic = S.chromatic
+    -- (the Lens & frame switch off leaves them in)
+    s.chromatic = S.chromatic and S.lens_mode ~= "off"
     s.denoise, s.temporal_denoise, s.denoise_strong, s.denoise_grain = still.switched(), o.temporal_denoise, S.denoise_strong, o.still_grain
     -- Ctrl+j on, where this computer takes the jerks out (gyroflow.conf translation): the export takes them where they're
     -- computed for the clip
@@ -114,7 +115,7 @@ local function gpu_user_data(source)
     -- (the table is asked only where the warp does something)
     if ud.lens == "off" then ud.lens = "stabilized" end
     ud.input_width, ud.input_height = source.width, source.height
-    ud.gpu_chromatic = S.chromatic and not o.chromatic_skip
+    ud.gpu_chromatic = S.chromatic and S.lens_mode ~= "off" and not o.chromatic_skip
     ud.gpu_denoise = still.enabled()
     ud.gpu_translation = o.translation and true or false
     ud.translation_rev = S.trans_rev > 0 and S.trans_rev or nil

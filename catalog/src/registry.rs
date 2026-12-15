@@ -208,7 +208,8 @@ mod tests {
         assert!(s.valid(&serde_json::json!(0.5)) && !s.valid(&serde_json::json!(1.5)) && !s.valid(&serde_json::json!("0.5")));
         let a = r.setting("aspect").unwrap();
         assert!(a.valid(&serde_json::json!("original")) && a.valid(&serde_json::json!("21:9")) && !a.valid(&serde_json::json!("9:16")));
-        assert_eq!(r.setting("projection").unwrap().conf_values().len(), 5);
+        // (recorded, the camera's own lens, the default; linear and the four fisheyes; not "project")
+        assert_eq!(r.setting("projection").unwrap().conf_values().len(), 6);
         assert!(r.json_key("gpu_denoise").is_some_and(|k| k.request && k.table && !k.export));
         assert!(r.json_key("temporal_denoise").is_some_and(|k| k.export && !k.table));
     }

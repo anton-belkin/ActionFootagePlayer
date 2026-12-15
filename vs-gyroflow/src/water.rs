@@ -178,6 +178,15 @@ fn spans_of(samples: &[(f64, bool)]) -> Vec<Span> {
     out
 }
 
+/// The loaded clip's lens is under water somewhere: its refraction above 1, or one of its keyframes (in and out of the
+/// water, Auto). What's read of the motion data so far decides for a clip that plays as it comes in
+pub fn wet(stab: &StabilizationManager) -> bool {
+    let typ = KeyframeType::LightRefractionCoeff;
+    if stab.params.read().light_refraction_coefficient > 1.0 { return true; }
+    let keyframes = stab.keyframes.read();
+    keyframes.get_keyframes(&typ).is_some_and(|k| k.values().any(|k| k.value > 1.0))
+}
+
 /// Sets the refraction of the loaded project for `underwater`. `video`: the clip, where Auto reads the camera's In
 /// water / Out of water; from `motion`, what's read of it, when it plays as it comes in (and again as more does).
 /// Before the smoothing and zoom are computed: the zoom depends on it
@@ -236,6 +245,22 @@ pub fn apply(stab: &StabilizationManager, underwater: Underwater, video: &str, m
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Under water anywhere: the refraction set, or one of its keyframes (in and out of the water)
+    #[test]
+    fn wet_anywhere() {
+        let typ = KeyframeType::LightRefractionCoeff;
+        let stab = StabilizationManager::default();
+        stab.set_light_refraction_coefficient(1.0);
+        assert!(!wet(&stab));
+        stab.set_light_refraction_coefficient(WATER_REFRACTION);
+        assert!(wet(&stab));
+        stab.set_light_refraction_coefficient(1.0);
+        stab.set_keyframe(&typ, 0, 1.0);
+        assert!(!wet(&stab));
+        stab.set_keyframe(&typ, 2_000_000, WATER_REFRACTION);
+        assert!(wet(&stab));
+    }
 
     #[test]
     fn parse() {

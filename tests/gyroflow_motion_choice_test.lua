@@ -162,7 +162,7 @@ expect("both: offered", props["user-data/gyroflow/motion_both"], true)
 expect("…the camera's plays", props["user-data/gyroflow/motion_from"], "camera")
 expect("…not measured motion", props["user-data/gyroflow/optical"], false)
 expect("…the request asks for nothing else", request().motion, nil)
-expect("…stabilized", request().lens, "stabilized")
+expect("…stabilized (the camera's own lens, the default)", request().lens, "recorded_air")
 messages["horizon-lock"]("yes")
 expect("…its horizon can be locked", request().horizon_lock, 100)
 

@@ -59,11 +59,13 @@
 --   underwater yes|auto|project|no  the lens under water, as the camera says, as the project says, or above water
 --   camera-set underwater yes|no|forget  kept for the clip's camera on this computer (~~state/afp-cameras.json): its
 --                           clips that answer nothing themselves play so, and aren't asked (clipcamera.lua)
---   lens-mode corrected|as-recorded|toggle  the lens corrected (Gyroflow's lens correction and the projection) or as
+--   lens-mode corrected|as-recorded|off|on|toggle  off: the Lens & frame switch off (As recorded, the fringes left in,
+--                           the choice kept; on: back to it); otherwise the lens corrected (Gyroflow's lens correction and the projection) or as
 --                           recorded, apart from the stabilization: off with the lens corrected is the lens alone, nothing
 --                           smoothed; a clip with a lens profile and no motion data (kind "lens") plays that way
---   projection <p>          the output's projection: linear, stereographic, equidistant, equisolid, orthographic, or
---                           project (a Gyroflow project's own); over a project too, saved with the clip
+--   projection <p>          the output's projection: recorded (the camera's own lens in air, the default), linear,
+--                           stereographic, equidistant, equisolid, orthographic, or project (a Gyroflow project's own);
+--                           over a project too, saved with the clip
 --   lens <kind>             as-recorded, or the lens corrected in projection <kind>: lens-mode and projection at once
 --   chromatic yes|no|toggle the water's color fringes taken out (Ctrl+a), or not
 --   denoise-strong yes|no|toggle  the temporal denoise's Stronger, for a very noisy clip (part of the transform)
@@ -201,7 +203,7 @@ do
     if ok then longpath.install(utils) end
 end
 
-local o = { hwdec = true, ask_when_slow = true, view = "wide", level = "medium", lookahead = 4, horizon_lock = "project", underwater = "auto", chromatic = true, chromatic_skip = false, aspect = "original", orientation = "as-is", projection = "linear", lens = "corrected", edges = "sphere", edges_blur = 2, resolution = "auto", still = true, translation = true, temporal_denoise = "light", denoise_strong = false, still_radius = 5, still_delay = 0.4, still_grain = 0.25, still_tolerance = 1.5, live_photo = "yes", photo_system = "", export_size = "original", export_encode = "fast", export_quality = "balanced", photo_size = "original", photo_quality = "balanced", export_denoise = "displayed", export_edges = "displayed", export_chromatic = "yes", photo_radius = "displayed", photo_edges = "displayed", photo_chromatic = "yes", gyroflow_app = "", sphere_width = 0, stitching_distance = 0, gpu_flush = "auto", render_args = "", lens_quick = true,
+local o = { hwdec = true, ask_when_slow = true, view = "wide", level = "medium", lookahead = 4, horizon_lock = "project", underwater = "auto", chromatic = true, chromatic_skip = false, aspect = "original", orientation = "as-is", projection = "recorded", lens = "corrected", edges = "sphere", edges_blur = 2, resolution = "auto", still = true, translation = true, temporal_denoise = "light", denoise_strong = false, still_radius = 5, still_delay = 0.4, still_grain = 0.25, still_tolerance = 1.5, live_photo = "yes", photo_system = "", export_size = "original", export_encode = "fast", export_quality = "balanced", photo_size = "original", photo_quality = "balanced", export_denoise = "displayed", export_edges = "displayed", export_chromatic = "yes", photo_radius = "displayed", photo_edges = "displayed", photo_chromatic = "yes", gyroflow_app = "", sphere_width = 0, stitching_distance = 0, gpu_flush = "auto", render_args = "", lens_quick = true,
             -- The VapourSynth path's, from before (a gyroflow.conf may have them): read and ignored
             gpu = "", workers = "", max_fps = "", fps_limit = "", edge_fill_rate = "", paused_full_size = "", zoom_margin = "", sphere_max_fps = "", sphere_cache_mb = "" }
 options.read_options(o, "gyroflow")

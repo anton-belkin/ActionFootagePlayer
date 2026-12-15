@@ -71,7 +71,7 @@ until one is removed.
   "source": { "curve": "dlogm", "rotation": 180, "underwater": "auto", "uw": true, "uw_highlights": false,
               "uw_strength": 0.8, "lens_type": "normal", "lens": { "name": "…", "how": "chosen", "profile": {} } },
   "view": { "view": "normal", "level": "medium", "horizon_lock": "yes", "chromatic": true, "aspect": "original",
-            "orientation": "as-is", "projection": "linear", "lens": "corrected", "denoise": true, "denoise_strong": false },
+            "orientation": "as-is", "projection": "recorded", "lens": "corrected", "denoise": true, "denoise_strong": false },
   "view360": { "recording": { "follows": "travel", "parts": [ { "samples": [[0.0, 10, 0, 0, 90]] } ], "frame": "16:9" } },
   "location": { "lat": 27.91, "lon": 34.33, "source": "photos", "place": { "site": "…", "country": "…" },
                 "set": "2026-11-10T10:00:00Z" },

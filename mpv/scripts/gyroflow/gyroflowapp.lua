@@ -180,7 +180,7 @@ function M.edit_key()
     -- The frame as it plays: the project has it from then on (its output size, rotation and projection)
     if S.frame.rotation ~= 0 then table.insert(args, "--rotation"); table.insert(args, tostring(S.frame.rotation)) end
     if shown_aspect() ~= "original" then table.insert(args, "--aspect"); table.insert(args, shown_aspect()) end
-    if PROJECTIONS[S.frame.projection] and S.frame.projection ~= "linear" then table.insert(args, "--projection"); table.insert(args, S.frame.projection) end
+    if S.lens_mode ~= "off" and PROJECTIONS[S.frame.projection] and S.frame.projection ~= "linear" then table.insert(args, "--projection"); table.insert(args, S.frame.projection) end
     -- A moment's own project: its part as the trim range, smoothed on its own or as part of the clip
     local ws = workspace_of(path)
     if ws and ws.moment and ws.moment["in"] and ws.snap then

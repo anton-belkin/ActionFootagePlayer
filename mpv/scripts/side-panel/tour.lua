@@ -89,7 +89,7 @@ local function all_on()
     local f = facts()
     mp.commandv("script-message-to", "gyroflow", "afp-compare", "off")
     if f and not f.on.stab then mp.commandv("script-message-to", "gyroflow", "view", view_before or "wide") end
-    if f and not f.on.lens then mp.commandv("script-message-to", "gyroflow", "lens-mode", "corrected") end
+    if f and not f.on.lens then mp.commandv("script-message-to", "gyroflow", "lens-mode", "on") end
     if f and not f.on.dn then mp.commandv("script-binding", "gyroflow/still") end
 end
 
@@ -147,7 +147,7 @@ local function begin()
     view_before = (g.view and g.view ~= "off") and g.view or nil
     if f.on.stab then mp.commandv("script-message-to", "gyroflow", "view", "off") end
     if f.on.dn then mp.commandv("script-binding", "gyroflow/still") end
-    if f.on.lens then mp.commandv("script-message-to", "gyroflow", "lens-mode", "as-recorded") end
+    if f.on.lens then mp.commandv("script-message-to", "gyroflow", "lens-mode", "off") end
     mp.commandv("script-message-to", "gyroflow", "afp-compare", "on")
     -- compare's own card ("Let go of H") says what the coach card says, for a key nobody pressed
     mp.add_timeout(0.4, function()

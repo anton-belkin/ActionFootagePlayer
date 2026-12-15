@@ -52,7 +52,8 @@ local function defaults_bundle()
         chromatic = o.chromatic == true,
         aspect = (split_aspect(o.aspect, o.orientation)),
         orientation = select(2, split_aspect(o.aspect, o.orientation)),
-        projection = PROJECTIONS[o.projection] and o.projection or "linear",
+        -- The camera's own lens unless gyroflow.conf says otherwise (docs/design/lens-as-recorded.md)
+        projection = (PROJECTIONS[o.projection] or o.projection == "recorded") and o.projection or "recorded",
         lens = o.lens == "as-recorded" and "as-recorded" or "corrected",
         denoise = o.still == true,
         denoise_strong = o.denoise_strong == true,
@@ -129,11 +130,12 @@ local function take(b)
     if type(b.chromatic) == "boolean" then S.chromatic = b.chromatic else S.chromatic = session.chromatic end
     S.frame.aspect, S.frame.orientation = split_aspect(b.aspect, b.orientation)
     -- "project": a Gyroflow project's own (over one; linear without)
-    S.frame.projection = (PROJECTIONS[b.projection] or b.projection == "project") and b.projection or "linear"
+    S.frame.projection = (PROJECTIONS[b.projection] or b.projection == "project" or b.projection == "recorded") and b.projection or "linear"
     -- A bundle from before the lens was a key of its own: off showed the lens as recorded too
-    if b.lens == "corrected" or b.lens == "as-recorded" then S.lens_mode = b.lens
+    if b.lens == "corrected" or b.lens == "as-recorded" or b.lens == "off" then S.lens_mode = b.lens
     elseif b ~= session and b.view == "off" then S.lens_mode = "as-recorded"
     else S.lens_mode = session.lens end
+    S.lens_back = nil
     if type(b.denoise_strong) == "boolean" then S.denoise_strong = b.denoise_strong else S.denoise_strong = session.denoise_strong end
     -- The temporal denoise on or off (Ctrl+p): the clip's (off where it harms, as on the water's surface); Performance
     -- & Quality's Off leaves it out whatever this says (still.lua)
@@ -152,8 +154,8 @@ end
 -- corrected in a projection of its own; with none, the project's own ("project"), corrected
 local function over_project(b)
     b = type(b) == "table" and b or {}
-    S.lens_mode = b.lens == "as-recorded" and "as-recorded" or "corrected"
-    S.frame.projection = (PROJECTIONS[b.projection] or b.projection == "project") and b.projection or "project"
+    S.lens_mode = (b.lens == "as-recorded" or b.lens == "off") and b.lens or "corrected"
+    S.frame.projection = (PROJECTIONS[b.projection] or b.projection == "project" or b.projection == "recorded") and b.projection or "project"
 end
 
 -- The input's turn and lens a clip starts with, and the horizon: a project's own, or the source's
@@ -213,7 +215,7 @@ local filter_lens
 -- project, the one picked whatever it is (linear too: in place of a fisheye project's), "project" its own; without one,
 -- linear is the preset's
 local function lens_projection(source)
-    local p = PROJECTIONS[S.frame.projection]
+    local p = S.lens_mode ~= "off" and PROJECTIONS[S.frame.projection]
     if not p then return nil end
     if has_project(source) then return p end
     return S.frame.projection ~= "linear" and p or nil
@@ -245,11 +247,29 @@ end
 -- on ("plain": the picture as recorded, the denoise after it, aligned by its own search on the picture;
 -- docs/design/simple-panel.md): one the camera steadied, and any other (Anton 2026-12-14: "sometimes the camera is
 -- mechanically still"), its lens profile known or not
+-- The lens "As recorded" (projection recorded, corrected: the Lens list's first row) is the camera's own lens in air:
+-- recorded_air and only_air, which the warp plays as recorded above water, and as Linear under water until the water
+-- can be taken out (vs-gyroflow LensMode::resolved). With nothing to stabilize, only where the lens may be under water:
+-- above it nothing is done to the frame (nil, or plain for the denoise)
+-- The Lens & frame switch off (lens off) is the block's default, As recorded, whatever the list has chosen
+local function air_lens() return S.lens_mode == "off" or (S.lens_mode == "corrected" and S.frame.projection == "recorded") end
+-- (a camera that records the water, source.water: as its telemetry says once read, as steadied.lua's wet)
+local function maybe_wet(source)
+    if S.underwater == "yes" or S.underwater == "project" then return true end
+    if S.underwater ~= "auto" or source.water ~= true then return false end
+    local t = mp.get_property_native("user-data/dji_telemetry")
+    return type(t) == "table" and t.water == "in"
+end
 filter_lens = function(source)
     source = source or S.current_source
     if not source then return nil end
-    if source.kind ~= "lens" and not S.stab_off then return S.lens_mode == "as-recorded" and "recorded" or "stabilized" end
-    if S.lens_mode == "corrected" and not source.no_lens then return "only" end
+    if source.kind ~= "lens" and not S.stab_off then
+        if S.lens_mode == "as-recorded" then return "recorded" end
+        return air_lens() and "recorded_air" or "stabilized"
+    end
+    if air_lens() then
+        if not source.no_lens and maybe_wet(source) then return "only_air" end
+    elseif S.lens_mode == "corrected" and not source.no_lens then return "only" end
     if still.enabled() then return "plain" end
     return nil
 end
@@ -287,6 +307,8 @@ function publish()
         motion = S.current_source ~= nil and S.current_source.kind ~= "lens",
         -- Not stabilized (off, or nothing to stabilize with): the denoise as recorded, the picture's own motion in it
         plain = filter_lens() == "plain", lens_mode = S.lens_mode, filter = filter_lens() or "",
+        -- (the Lens & frame switch off: the lens chosen, kept for when it's on again)
+        lens_back = S.lens_mode == "off" and (S.lens_back or "corrected") or nil,
         horizon_lock = S.horizon == nil and "project" or (S.horizon and "yes" or "no"), edges = S.edge_mode, waiting = S.waiting,
         underwater = S.underwater, water = S.current_source and S.current_source.water or false,
         chromatic = S.chromatic, chromatic_available = gpu_missing() == nil, unstabilized = S.unstabilized or false,

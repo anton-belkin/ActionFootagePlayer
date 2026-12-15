@@ -174,7 +174,8 @@ function M.new(env)
         f.on = {
             color = f.log and (d.look or "") ~= "off" and d.color_off ~= true or (not f.log and uw),
             -- the switches as set, whether or not they can work: a switch is never locked, the light says
-            lens = g.lens_mode ~= "as-recorded",
+            -- (off: the block's defaults, As recorded with the fringes left in; the Lens list's choice kept)
+            lens = g.lens_mode ~= "off",
             stab = g.view ~= "off",
             dn = g.denoise == true,
             -- shown, where there's some, or switched on for this clip (then "on, but none": yellow)
@@ -546,7 +547,7 @@ function M.new(env)
             -- Log: the conversion off and on, the look and the screen's HDR kept (dlogm's color)
             if f.log then return "script-message-to dlogm color " .. (f.on.color and "off" or "on") end
             return "script-message-to dlogm uw-set uw toggle"
-        elseif a == "lens" then return "script-message-to gyroflow lens-mode " .. (f.on.lens and "as-recorded" or "corrected")
+        elseif a == "lens" then return "script-message-to gyroflow lens-mode " .. (f.on.lens and "off" or "on")
         -- (on: the view it was in, Wide or Crop; "normal" put a Wide clip in Crop)
         elseif a == "stab" then return "script-message-to gyroflow view " .. (f.on.stab and "off" or "on")
         elseif a == "tele" then
@@ -589,7 +590,7 @@ function M.new(env)
             end
             local kind = "Straightened"
             if env.lens_rows and raw.g.available == true then
-                local rows, chosen = env.lens_rows(raw.g)
+                local rows, chosen = env.lens_rows(raw.g, under_water(f, raw))
                 for _, r in ipairs(rows) do if r.kind == chosen then kind = r.label end end
             end
             if raw.g.chromatic_available ~= false and model.flat(f) then
@@ -662,10 +663,11 @@ function M.new(env)
             -- (Look ahead again, as a double click does: with the mouse's part in Advanced 360°)
             y = u:caption(x, w, y, note)
         elseif a == "lens" then
-            -- The projection the lens is corrected into (Linear, the fisheyes; over a Gyroflow project its own first)
+            -- The lens: as the camera recorded it, or corrected into Linear or a fisheye (over a Gyroflow project its own
+            -- first; under water, last, as recorded with the water's distortion)
             if env.lens_rows and raw.g.available == true then
-                local rows, chosen = env.lens_rows(raw.g)
-                y = u:select_row(x, w, y + 2 * s, "simple:projection", "Projection", rows, chosen ~= "as-recorded" and chosen or nil,
+                local rows, chosen = env.lens_rows(raw.g, under_water(f, raw))
+                y = u:select_row(x, w, y + 2 * s, "simple:projection", "Lens", rows, chosen,
                                  { disabled = off, field = math.floor(w * 0.56) })
             end
             local wet = model.flat(f)

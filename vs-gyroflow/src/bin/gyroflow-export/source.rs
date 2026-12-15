@@ -71,9 +71,15 @@ pub(crate) fn find_source(path: &Path, project: Option<&Path>, lens: vs_gyroflow
     // recorded for the denoise (plain), with a lens profile or without (load_manager_as's neutral one)
     let lens_alone = |why: String| -> Result<Source, String> {
         let has_lens = probe::camera_and_lens(&s).is_some_and(|(_, l)| !l.is_empty());
-        if lens == vs_gyroflow::LensMode::Plain || (lens != vs_gyroflow::LensMode::Recorded && has_lens) {
-            // As recorded (plain): through the warp still, for the denoise after it
-            let alone = if lens == vs_gyroflow::LensMode::Plain { lens } else { vs_gyroflow::LensMode::Only };
+        let recorded = matches!(lens, vs_gyroflow::LensMode::Plain | vs_gyroflow::LensMode::OnlyAir | vs_gyroflow::LensMode::RecordedAir);
+        if recorded || (lens != vs_gyroflow::LensMode::Recorded && has_lens) {
+            // As recorded (plain): through the warp still, for the denoise after it; the lens in air with nothing
+            // smoothed (prepare resolves it: as recorded above water)
+            let alone = match lens {
+                vs_gyroflow::LensMode::Plain => lens,
+                vs_gyroflow::LensMode::OnlyAir | vs_gyroflow::LensMode::RecordedAir => vs_gyroflow::LensMode::OnlyAir,
+                _ => vs_gyroflow::LensMode::Only,
+            };
             Ok(Source { project: s.clone(), preset: None, label: "the lens alone", lens: alone })
         } else {
             Err(why)
