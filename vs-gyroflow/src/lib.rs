@@ -1073,17 +1073,22 @@ fn motion_cache(video: &str) -> Option<std::path::PathBuf> {
 pub fn file_cache(kind: &str, file: &str, extra: &str) -> Option<std::path::PathBuf> {
     use sha2::{ Digest, Sha256 };
     let meta = std::fs::metadata(file).ok()?;
-    let base = if cfg!(target_os = "macos") {
-        std::path::PathBuf::from(std::env::var_os("HOME")?).join("Library/Caches/ActionFootagePlayer")
-    } else if cfg!(windows) {
-        std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("ActionFootagePlayer/cache")
-    } else {
-        std::env::var_os("XDG_CACHE_HOME").map(std::path::PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".cache")))?.join("ActionFootagePlayer")
-    };
+    let base = cache_base()?;
     let key = format!("{file}|{}|{:?}|{extra}", meta.len(), meta.modified().ok());
     let hash: String = Sha256::digest(key.as_bytes()).iter().take(16).map(|b| format!("{b:02x}")).collect();
     Some(base.join(kind).join(hash))
+}
+
+/// The app's cache folder on this computer
+pub fn cache_base() -> Option<std::path::PathBuf> {
+    if cfg!(target_os = "macos") {
+        Some(std::path::PathBuf::from(std::env::var_os("HOME")?).join("Library/Caches/ActionFootagePlayer"))
+    } else if cfg!(windows) {
+        Some(std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("ActionFootagePlayer/cache"))
+    } else {
+        Some(std::env::var_os("XDG_CACHE_HOME").map(std::path::PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".cache")))?.join("ActionFootagePlayer"))
+    }
 }
 
 pub fn is_project_file(path: &str) -> bool {

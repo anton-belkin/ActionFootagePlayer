@@ -1230,37 +1230,60 @@ expect("photo: its clip at the frame", find("clip:whole") ~= nil and drawn_any("
 mp.set_property_native("user-data/workspace", ws_was)
 messages.simple("view", "home")
 
--- The lens picker: a profile tried kept for this clip alone; one tried before made the mode's, or forgotten; the
+-- The lens picker (Anton 2026-12-15): a profile clicked is only selected; Preview plays it (the next 10 s, or the whole
+-- clip); Apply for this clip, Save for this mode, Cancel (what was in use put back) while a choice is pending; the
 -- mode's own forgotten
 local lens_rows = { { name = "HERO12 Wide", use = { keep = 1 }, verdict = "good" }, { name = "HERO12 Linear", use = { assign = "L" }, verdict = "poor" } }
 local function gy(extra) local g = {}; for k, v in pairs(g_was or {}) do g[k] = v end; for k, v in pairs(extra) do g[k] = v end
     mp.set_property_native("user-data/gyroflow", g) end
-gy({ available = true, lens = { camera = "GoPro HERO12", lens = "HERO12 Wide", from = "own", mode_key = "HERO12 2.7K 4:3" }, lenses = { lenses = lens_rows, now = { from = "own" } } })
+gy({ available = true, optical = { lens = "HERO12 Wide" }, lens = { camera = "GoPro HERO12", lens = "HERO12 Wide", from = "own", mode_key = "HERO12 2.7K 4:3" },
+     lenses = { lenses = lens_rows, now = { name = "HERO12 Wide", from = "own" }, mode = "HERO12 2.7K 4:3" } })
 messages.simple("view", "inlens")
+expect("lens: what's in use, said", drawn_any("HERO12 Wide") and drawn_any("For this camera mode"), true)
 expect("lens: the mode's own lens can be forgotten", find("pick:lens-forget") ~= nil, true)
 click("pick:lens-forget")
 expect("lens: …forgotten for the mode", last_ran(), "script-message-to gyroflow lens-forget mode")
+expect("lens: nothing picked, nothing to preview, apply or cancel", find("pick:lens-preview-10") == nil and find("pick:apply") == nil
+       and find("pick:cancel") == nil and find("pick:lens-save-mode") == nil, true)
+local n = #ran
 click("pick:lens:2")
-expect("lens: a profile tried on this clip", last_ran(), "script-message-to gyroflow lens-try assign L")
+expect("lens: a profile clicked is only selected: nothing runs", #ran, n)
+expect("lens: …Preview, Apply, Save for this mode and Cancel there", find("pick:lens-preview-10") ~= nil and find("pick:lens-preview-all") ~= nil
+       and find("pick:apply") ~= nil and find("pick:lens-save-mode") ~= nil and find("pick:cancel") ~= nil, true)
+click("pick:lens-preview-10")
+expect("lens: previewed on the next 10 s", last_ran(), "script-message-to gyroflow lens-preview assign L 10")
+-- Previewed: still on screen, said so; Apply for this clip, Save for this mode, Cancel
+gy({ available = true, optical = { lens = "HERO12 Linear" }, lens = { camera = "GoPro HERO12", lens = "HERO12 Linear, for this clip only", from = "clip" },
+     lens_preview = { path = mp.get_property("path"), how = "assign", what = "L", name = "HERO12 Linear", span = "10", state = "ready" },
+     lenses = { lenses = lens_rows, now = { name = "HERO12 Linear", from = "clip" }, clip_lens = true, preview = true, mode = "HERO12 2.7K 4:3",
+                before = { name = "HERO12 Wide", clip = false, motion = "HERO12 Wide" } } })
+redraw()
+expect("lens: in use is what was there before the preview", drawn_any("For this camera mode") and drawn_any("Previewing HERO12 Linear on the next 10 s: not applied yet"), true)
+expect("lens: the list still there", find("pick:lens:1") ~= nil and find("pick:lens:2") ~= nil, true)
+click("pick:apply")
+expect("lens: Apply for this clip", last_ran(), "script-message-to gyroflow lens-apply clip assign L")
 messages.simple("view", "inlens")
+click("pick:lens-save-mode")
+expect("lens: Save for this mode", last_ran(), "script-message-to gyroflow lens-apply mode assign L")
+messages.simple("view", "inlens")
+click("pick:cancel")
+expect("lens: Cancel puts back what was in use", last_ran(), "script-message-to gyroflow lens-cancel")
 click("pick:lens:2")
-click("pick:lens-clip")
-expect("lens: kept for this clip only (nothing put back, Home again)", last_ran() ~= "script-message-to gyroflow lens-forget clip" and find("simple:master") ~= nil, true)
--- One tried on this clip before: picked and applied, the mode's; Cancel leaves it be
+messages.simple("view", "home")
+expect("lens: ‹ Home with a preview: what was in use put back", last_ran(), "script-message-to gyroflow lens-cancel")
+-- One tried on this clip alone before (nothing previewed): Save for this mode makes it the mode's; picked, nothing runs
 local tried = { { name = "HERO12 Linear", use = { promote = true }, clip = true, in_use = true, verdict = "clip" } }
 for _, r in ipairs(lens_rows) do tried[#tried + 1] = r end
-gy({ available = true, lens = { camera = "GoPro HERO12", lens = "HERO12 Linear", from = "clip" }, lenses = { lenses = tried, clip_lens = true, now = { from = "clip" } } })
+gy({ available = true, lens = { camera = "GoPro HERO12", lens = "HERO12 Linear, for this clip only", from = "clip" }, lens_preview = false,
+     lenses = { lenses = tried, clip_lens = true, now = { name = "HERO12 Linear", from = "clip" } } })
 messages.simple("view", "inlens")
-expect("lens: the clip's own can be forgotten", find("pick:lens-forget") ~= nil, true)
-local n = #ran
+expect("lens: the clip's own, said", drawn_any("For this clip only"), true)
+n = #ran
 click("pick:lens:1")
-expect("lens: the clip's own picked: nothing to try, it's on", #ran, n)
-click("pick:cancel")
-expect("lens: Cancel leaves the clip's own be", #ran, n)
-messages.simple("view", "inlens")
-click("pick:lens:1")
-click("pick:apply")
-expect("lens: Apply makes it the mode's", last_ran(), "script-message-to gyroflow lens-use promote -")
+expect("lens: the clip's own picked: nothing runs", #ran, n)
+expect("lens: …nothing to cancel or apply to the clip", find("pick:cancel") == nil and find("pick:apply") == nil, true)
+click("pick:lens-save-mode")
+expect("lens: Save for this mode makes the clip's own the mode's", last_ran(), "script-message-to gyroflow lens-apply mode")
 -- Input data: where the lens comes from; no profile: the lens type and the camera's mode number; the file's own turn
 messages.simple("view", "home")
 messages.simple("input", "open")

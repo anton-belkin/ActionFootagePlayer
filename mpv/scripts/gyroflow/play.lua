@@ -267,9 +267,10 @@ function M.on_load(hook)
     end)
 end
 
--- The clip loaded again from where it plays: to stabilize it with a project that wasn't there when it loaded
-play_again = function()
-    resume = { path = mp.get_property("path"), pos = mp.get_property_number("time-pos") }
+-- The clip loaded again from where it plays (or from `pos`: a lens previewed on a stretch, from its start): to
+-- stabilize it with a project that wasn't there when it loaded
+play_again = function(pos)
+    resume = { path = mp.get_property("path"), pos = tonumber(pos) or mp.get_property_number("time-pos") }
     mp.commandv("playlist-play-index", "current")
 end
 

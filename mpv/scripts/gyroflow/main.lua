@@ -393,7 +393,7 @@ end
 require('compare').setup(W)
 
 -- Ctrl+m: the clip's motion measured from its picture into its .afp-motion (measure.lua), then played again with it
-require('measure').setup({ source = function() return S.current_source end, path = clip_path, again = function() play_again() end, notify = mp.notify, options = o,
+require('measure').setup({ source = function() return S.current_source end, path = clip_path, again = function(pos) play_again(pos) end, notify = mp.notify, options = o,
                           choose = function(path, value)
                               sources.choose_motion(path, value)
                               mp.commandv("script-message-to", "workspace", "input-keep", "motion", value)
