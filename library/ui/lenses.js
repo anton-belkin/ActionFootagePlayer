@@ -74,12 +74,14 @@ function renderLensSheet() {
     (d && d.clip_lens ? esc(" Its mode’s: " + String((d.mode_lens && d.mode_lens.name) || "no ready lens").replace(/_/g, " ") + ".") : "") + '</span></header><div class="sb">';
   h += '<div class="lensbar"><button type="button" class="btn sm" data-a="lensfind"' + (running ? " disabled" : "") + '>Find lens</button>' +
     '<button type="button" class="btn sm" data-a="lensestimate"' + (running ? " disabled" : "") + '>Estimate lens</button>' +
+    // A picture the camera already made straight (a phone): only its focal length estimated
+    '<button type="button" class="btn sm" data-a="lensestimatelinear"' + (running ? " disabled" : "") + ' title="For a picture the camera already made straight (a phone): only its focal length and readout">Estimate as linear</button>' +
     '<label class="switch"><input type="checkbox" data-a="lensquick"' + (lensQuickOn() ? " checked" : "") + '> Quick: stop at the first lens that fits</label></div>';
   if (running) {
     const pct = Math.round(((job.done || 0) + (job.fraction || 0)) / Math.max(1, job.total || 1) * 100);
     h += '<div class="lensprog"><div class="bar2"><i style="width:' + pct + '%"></i></div><span class="sub">' + esc((job.kind === "lens-find" ? "Finding" : "Estimating") + " on " + l.name + " · " + pct + " %") + '</span></div>';
   } else {
-    h += '<span class="sub wrap">' + esc("Find tries the camera’s known lenses on " + l.name + " and measures their readout; Estimate makes a lens from it.") + '</span>';
+    h += '<span class="sub wrap">' + esc("Find tries the camera’s known lenses on " + l.name + " and measures their readout; Estimate makes a lens from it; as linear, only its focal length, for a picture already straight (a phone).") + '</span>';
   }
   if (job && job.state === "failed" && job.message) h += '<span class="sub wrap err">' + esc(job.message) + '</span>';
   if (l.error) h += '<span class="sub wrap err">' + esc(l.error) + '</span>';
@@ -121,13 +123,14 @@ function renderLensSheet() {
   return h + '</div></div>';
 }
 
-async function lensRun(kind) {
+// linear: Estimate as linear
+async function lensRun(kind, linear) {
   const l = S.lens;
   if (!l) return;
   const ids = kind === "lens-estimate" ? [l.id] : lensSheetClips().flat.filter((it) => (lensOf(it) || {}).mode_key === l.mode).map((it) => it.id);
   l.after = (S.jobs || []).reduce((m, j) => Math.max(m, j.id), 0);
   try {
-    await invoke("add_job", { kind, options: { clips: ids, quick: lensQuickOn() }, only: ids, label: ids.length === 1 ? l.name : ids.length + " clips" });
+    await invoke("add_job", { kind, options: { clips: ids, quick: lensQuickOn(), linear: !!linear }, only: ids, label: ids.length === 1 ? l.name : ids.length + " clips" });
   } catch (e) { l.after = null; showError(String(e)); }
   renderSheet();
 }

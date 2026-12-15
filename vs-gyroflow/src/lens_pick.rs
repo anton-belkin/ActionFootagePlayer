@@ -564,7 +564,7 @@ pub fn chosen_type(path: &str) -> Option<String> {
 const FILM_DIAGONAL_MM: f64 = 43.2666;
 
 /// A lens profile of no distortion, with the focal length given, for a video of this size
-fn focal_profile(focal_35mm: Option<f64>, hfov: Option<f64>, w: usize, h: usize) -> Result<LensProfile, String> {
+pub fn focal_profile(focal_35mm: Option<f64>, hfov: Option<f64>, w: usize, h: usize) -> Result<LensProfile, String> {
     if w == 0 || h == 0 { return Err("the video's size isn't known".into()); }
     let (wf, hf) = (w as f64, h as f64);
     let f = match (focal_35mm, hfov) {

@@ -184,10 +184,13 @@ function M.new(env)
                  { primary = not known, disabled = running or not d })
         y = u:button(x + half + 8 * s, half, y, "pick:lens-estimate", "Estimate lens", function() mp.commandv("script-message-to", "gyroflow", "lens-estimate") end,
                      { disabled = running or not d })
+        -- A picture the camera already made straight (a phone): only its focal length estimated
+        y = u:button(x, w, y, "pick:lens-estimate-linear", "Estimate as linear (picture already straight)",
+                     function() mp.commandv("script-message-to", "gyroflow", "lens-estimate-linear") end, { disabled = running or not d })
         y = u:checkbox(x, w, y, "pick:lens-quick", "Quick: stop at the first that fits", g.lens_quick ~= false,
                        function() mp.commandv("script-message-to", "gyroflow", "lens-quick") end)
         if job and job.state == "failed" and job.message then y = u:caption(x, w, y, tostring(job.message), { color = AMBER })
-        else y = u:caption(x, w, y, "Find: tries the known profiles on this clip. Estimate: fits a new one from its picture") end
+        else y = u:caption(x, w, y, "Find: tries the known profiles on this clip. Estimate: fits a new one from its picture. As linear: only its focal length, for a phone's straight picture") end
         local l = type(g.lens) == "table" and g.lens or {}
         if l.from == "file" or l.lens == "in the file" then
             y = u:caption(x, w, y + 6 * s, "This camera writes its lens into the file: it's used as it is", { color = C.label })

@@ -174,6 +174,7 @@ document.addEventListener("click", async (e) => {
     case "lenssheet": return openLensSheet(); // lenses.js
     case "lensfind": return lensRun("lens-find");
     case "lensestimate": return lensRun("lens-estimate");
+    case "lensestimatelinear": return lensRun("lens-estimate", true);
     case "lenspick": if (S.lens) { S.lens.chosen = +v; renderSheet(); } return;
     case "lensuse": return lensUse();
     case "lenstry": return lensTry();

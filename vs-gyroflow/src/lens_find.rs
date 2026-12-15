@@ -9,6 +9,9 @@
 //   rate, gets it measured on the clip. Tens of seconds.
 // - Estimate (`estimate`): a lens and its readout estimated from a stretch of the clip, then judged on the parts it
 //   wasn't made from, as a known one is. Under a minute.
+// - Estimate as linear (`estimate` with `linear`): the same, for a picture the camera has already made straight (a
+//   phone, distortion correction or in-camera stabilization on): only the focal length and the readout are fitted
+//   (lens_from_video::estimate_linear), and the lens is a "Focal length only" profile (lens_pick::focal_profile).
 //
 // What was found is kept for the clip (`Kept`, in the cache) with each lens as a profile of the clip's frame, the
 // readout as measured. `keep` then makes one the lens of the clip's whole mode in the player's own database
@@ -247,17 +250,20 @@ pub fn find(path: &Path, quick: bool, progress: &(dyn Fn(f64) + Sync), stop: &(d
 }
 
 /// Estimate: a lens and its readout from a stretch of the clip (the first MAX_FRAMES tracked frames), started from the
-/// nearest known one, judged on the other parts of the clip. In the clip's medium, else the one Find saw, else air
-pub fn estimate(path: &Path, progress: &(dyn Fn(f64) + Sync), stop: &(dyn Fn() -> bool + Sync)) -> Result<Kept, String> {
+/// nearest known one, judged on the other parts of the clip. In the clip's medium, else the one Find saw, else air.
+/// `linear`: the picture taken as already straight, only its focal length and readout fitted (`linear_profile`)
+pub fn estimate(path: &Path, linear: bool, progress: &(dyn Fn(f64) + Sync), stop: &(dyn Fn() -> bool + Sync)) -> Result<Kept, String> {
     let v = video(path)?;
     let mut k = read_kept(path).unwrap_or_default();
     let candidates = candidates_for(&v);
     // Started from what Find thought best, else the nearest known that Find didn't find to fit poorly (GX010020: an
     // estimate started from a fisheye of another lens), else a plain wide lens
     let poor = |i: usize| k.tried.iter().any(|t| t.n == i.to_string() && t.verdict == "poor");
+    // A linear estimate without a lens of the camera starts from a 24 mm (the generic rectilinear one), not the fisheye
+    let generic = lfv::candidates::generic(v.size).into_iter().nth(if linear { 1 } else { 0 });
     let start = k.accepted.as_ref().and_then(|n| n.parse::<usize>().ok()).and_then(|i| candidates.get(i).cloned())
         .or_else(|| candidates.iter().enumerate().find(|(i, _)| !poor(*i)).map(|(_, c)| c.clone()))
-        .or_else(|| lfv::candidates::generic(v.size).into_iter().next())
+        .or(generic)
         .ok_or("no lens to start from")?;
     let refraction = crate::water::refraction_for(path)
         .or_else(|| k.accepted.as_ref().and_then(|n| k.tried.iter().find(|t| &t.n == n)).map(|t| t.refraction))
@@ -266,7 +272,8 @@ pub fn estimate(path: &Path, progress: &(dyn Fn(f64) + Sync), stop: &(dyn Fn() -
     let fitted = lfv::fragment_from(0.0, v.duration_ms, v.fps, lfv::MAX_FRAMES);
     let fragment = track(&v, fitted, stop)?;
     progress(0.3);
-    let e = lfv::estimate(&fragment.tracks(), &start.lens.with_refraction(refraction), fragment.frame_ms, stop, &|p| progress(0.3 + 0.5 * p))
+    let fit = if linear { lfv::estimate_linear } else { lfv::estimate };
+    let e = fit(&fragment.tracks(), &start.lens.with_refraction(refraction), fragment.frame_ms, stop, &|p| progress(0.3 + 0.5 * p))
         .map_err(|e| format!("no estimate: {e:?}"))?;
     if stop() { return Err("cancelled".into()); }
     // Judged as a known lens is, on the parts of the clip it wasn't made from
@@ -275,14 +282,18 @@ pub fn estimate(path: &Path, progress: &(dyn Fn(f64) + Sync), stop: &(dyn Fn() -
     progress(0.9);
     let m = (!apart.is_empty()).then(|| lfv::check_lens(&apart, &e.lens, Some(e.readout_ms), stop));
     let (brand, model) = (&v.camera.0, &v.camera.1);
-    let profile = lfv::profile(&e, Some(e.readout_ms), v.size, v.fps, refraction != 1.0, (brand, model), start.profile.as_ref(), "Action Footage Player, from the footage");
+    let profile = if linear { linear_profile(&e, v.size, v.fps, refraction != 1.0, (brand, model))? }
+                  else { lfv::profile(&e, Some(e.readout_ms), v.size, v.fps, refraction != 1.0, (brand, model), start.profile.as_ref(), "Action Footage Player, from the footage") };
     // Not judged where the clip has no part apart from the stretch it was estimated from (a short clip)
     let verdict = m.map(|m| verdict_name(m.verdict)).unwrap_or("unchecked");
     k.clip = v.path.clone();
     k.mode = crate::lens_db::ModeKey::of(&v.path, &v.clip).describe();
     k.doubts = lfv::doubts(&e).into_iter().map(String::from).collect();
     k.estimate = Some(Tried {
-        n: "estimate".into(), name: format!("Estimated from this clip (started from {})", start.label()), verdict: verdict.into(),
+        n: "estimate".into(),
+        name: if linear { format!("Estimated as linear from this clip: {:.1} mm (35 mm equivalent)", lfv::focal_35mm(&e.lens, v.size)) }
+              else { format!("Estimated from this clip (started from {})", start.label()) },
+        verdict: verdict.into(),
         fits: verdict == "good" || verdict == "single", refraction, medium_sure: false, readout_ms: Some(e.readout_ms), readout_measured: true,
         moved: m.map(|m| m.moved).unwrap_or_default(), limit: m.map(|m| m.limit).unwrap_or_default(),
         profile: profile.get_json().ok().and_then(|j| serde_json::from_str(&j).ok()),
@@ -290,6 +301,29 @@ pub fn estimate(path: &Path, progress: &(dyn Fn(f64) + Sync), stop: &(dyn Fn() -
     write_kept(path, &k);
     progress(1.0);
     Ok(k)
+}
+
+/// The profile of a linear estimate: a "Focal length only" one (lens_pick::focal_profile, a pinhole with its centre in
+/// the middle, as the fit had it) with the focal length found, its 35 mm equivalent in its name, and the readout time
+/// measured. Marked as estimated from the footage, as the profile of a full estimate is
+pub fn linear_profile(e: &lfv::Estimate, size: (usize, usize), fps: f64, under_water: bool, camera: (&str, &str)) -> Result<LensProfile, String> {
+    let mm = lfv::focal_35mm(&e.lens, size);
+    let mut p = crate::lens_pick::focal_profile(Some(mm), None, size.0, size.1)?;
+    p.name = format!("Focal length only, {mm:.1} mm (35 mm equivalent)");
+    if !camera.0.is_empty() { p.camera_brand = camera.0.to_string(); }
+    if !camera.1.is_empty() { p.camera_model = camera.1.to_string(); }
+    p.fps = fps;
+    p.estimated_from_video = true;
+    p.note = format!("Estimated as linear from the video (the picture already straight, no distortion): {} frames, error {:.2} px{}",
+                     e.scene.frames, e.error, if under_water { ", shot under water (this is the lens in air)" } else { "" });
+    if e.readout_ms.is_finite() && e.readout_ms.abs() > 0.05 {
+        p.frame_readout_time = Some(e.readout_ms.abs());
+        p.frame_readout_direction = Some(if e.readout_ms < 0.0 { ReadoutDirection::BottomToTop } else { ReadoutDirection::TopToBottom });
+    }
+    p.num_images = e.scene.frames;
+    p.init();
+    p.finalize();
+    Ok(p)
 }
 
 /// One of what was found for the clip (`n`: a lens tried, or "estimate") kept as the lens of its whole mode in the
@@ -391,6 +425,37 @@ pub fn choices(path: &Path) -> Result<serde_json::Value, String> {
     Ok(json!({ "path": p, "camera": info.camera, "mode": info.mode_key, "in_file": false, "now": now, "mode_lens": mode_lens, "clip_lens": own.is_some(), "lenses": rows,
                "found": k.as_ref().map(|k| json!({ "quick": k.quick, "untried": k.untried, "accepted": k.accepted, "fragments_with_scene": k.fragments_with_scene,
                                                      "estimated": k.estimate.is_some(), "tried": k.tried.len() })) }))
+}
+
+#[cfg(test)]
+mod linear {
+    use gyroflow_core::lens_from_video::{ Estimate, Lens, SceneInfo };
+    use gyroflow_core::lens_profile::LensProfile;
+
+    /// A linear estimate is kept as a "Focal length only" profile: the focal length found (its 35 mm equivalent in the
+    /// name), no distortion, the centre in the middle, the readout measured, marked as estimated from the footage; and
+    /// it reads back so from its JSON, as the player's database keeps it
+    #[test]
+    fn a_linear_estimate_is_a_focal_length_only_profile() {
+        let size = (3840usize, 2160usize);
+        let f = (3840f64).hypot(2160.0) * 30.5 / 43.2666;
+        let e = Estimate { lens: Lens::new_pinhole(f, f, 1920.0, 1080.0), readout: 0.3, readout_ms: 10.0, scene: SceneInfo { frames: 300, ..Default::default() },
+                           error_before: 3.0, error: 0.8, within_1px: 0.9, firmness: 0.5 };
+        let p = super::linear_profile(&e, size, 29.97, false, ("Apple", "iPhone 14 Pro")).unwrap();
+        let back = LensProfile::from_json(&p.get_json().unwrap()).unwrap();
+        for p in [&p, &back] {
+            assert_eq!(p.name, "Focal length only, 30.5 mm (35 mm equivalent)");
+            assert!((p.fisheye_params.camera_matrix[0][0] - f).abs() < 1e-6 && (p.fisheye_params.camera_matrix[1][1] - f).abs() < 1e-6);
+            assert_eq!((p.fisheye_params.camera_matrix[0][2], p.fisheye_params.camera_matrix[1][2]), (1920.0, 1080.0));
+            assert!(p.fisheye_params.distortion_coeffs.iter().all(|k| *k == 0.0));
+            assert_eq!((p.camera_brand.as_str(), p.camera_model.as_str(), p.calib_dimension.w, p.calib_dimension.h), ("Apple", "iPhone 14 Pro", 3840, 2160));
+            assert!(p.estimated_from_video && p.frame_readout_time == Some(10.0) && p.note.contains("as linear"));
+        }
+        // The same as the curated list's focal-only lens of that focal length
+        let curated = crate::lens_pick::focal_profile(Some(30.5), None, size.0, size.1).unwrap();
+        assert_eq!(curated.fisheye_params.camera_matrix, p.fisheye_params.camera_matrix);
+        assert_eq!(curated.distortion_model, p.distortion_model);
+    }
 }
 
 #[cfg(test)]

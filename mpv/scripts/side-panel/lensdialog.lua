@@ -104,7 +104,10 @@ function M.draw(u, g, w, h, t0, close)
     local bw = 112 * s
     u:button(x, bw, y + 6 * s, "lens-find", "Find lens", function() cmd("lens-find") end, { disabled = running or not d })
     u:button(x + bw + 8 * s, bw + 16 * s, y + 6 * s, "lens-estimate", "Estimate lens", function() cmd("lens-estimate") end, { disabled = running or not d })
-    local qx = x + 2 * bw + 40 * s
+    -- A picture the camera already made straight (a phone): only its focal length estimated
+    local lw = 150 * s
+    u:button(x + 2 * bw + 32 * s, lw, y + 6 * s, "lens-estimate-linear", "Estimate as linear", function() cmd("lens-estimate-linear") end, { disabled = running or not d })
+    local qx = x + 2 * bw + lw + 56 * s
     u:switch(qx, cw - (qx - x), y + 5 * s, "lens-quick", "Quick: stop at the first lens that fits", g.lens_quick ~= false,
              function() cmd("lens-quick") end)
     y = y + 44 * s
@@ -116,7 +119,7 @@ function M.draw(u, g, w, h, t0, close)
     elseif job and job.state == "failed" and job.message then
         y = u:caption(x, cw, y, tostring(job.message), { color = BAD_FG })
     else
-        y = u:caption(x, cw, y, "Find tries the camera's known lenses on this clip and measures their readout; Estimate makes a lens from it.")
+        y = u:caption(x, cw, y, "Find tries the camera's known lenses on this clip and measures their readout; Estimate makes a lens from it; as linear, only its focal length, for a picture already straight (a phone).")
     end
     if d and d.error then y = u:caption(x, cw, y, tostring(d.error), { color = BAD_FG }) end
     -- The lenses, scrolled within the room left above the footer

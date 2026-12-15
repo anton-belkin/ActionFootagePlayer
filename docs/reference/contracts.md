@@ -69,6 +69,7 @@ Kinds `optical`, `lens-find` and `lens-estimate` run `gyroflow-optical --batch <
 | `redo` | bool | gyroflow-optical | Measure again clips that have motion already |
 | `action` | string | `lens-*` | `find-lens` or `estimate-lens` (default `measure`) |
 | `quick` | bool | `lens-find` | Find stops at the first lens that fits (default `true`) |
+| `linear` | bool | `lens-estimate` | Estimate as linear: the picture already straight, only the focal length and readout fitted (default `false`) |
 | `strength`, `tracking` | number, string | `optical` | gyroflow-optical's measure settings (100, `klt`) |
 
 A `share` item (`library/src/share.rs` `plan`, read by `render_moments`):
@@ -474,6 +475,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | gyroflow | `lens` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/side-panel/main.lua`, `tests/sidepanel_test.lua` |
 | gyroflow | `lens-dialog` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua`, `tests/lens_dialog_ipc.py`, `tests/sidepanel_test.lua` |
 | gyroflow | `lens-estimate` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua` |
+| gyroflow | `lens-estimate-linear` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua` |
 | gyroflow | `lens-find` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua`, `tests/lens_dialog_ipc.py` |
 | gyroflow | `lens-forget` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua`, `tests/lens_dialog_ipc.py` |
 | gyroflow | `lens-mode` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/simpleview.lua`, `mpv/scripts/side-panel/tour.lua`, `tests/tour_test.lua` |
@@ -580,7 +582,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | workspace | `view-revert` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/side-panel/main.lua` |
 | workspace | `view-save` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/main.lua` |
 
-159 messages in 10 plugins. A message with no sender by name is sent by the panel's or menu's tables, a forwarding helper, or the Library's IPC with a computed name.
+160 messages in 10 plugins. A message with no sender by name is sent by the panel's or menu's tables, a forwarding helper, or the Library's IPC with a computed name.
 <!-- END GENERATED: script-messages -->
 ### user-data keys
 <!-- BEGIN GENERATED: user-data -->
