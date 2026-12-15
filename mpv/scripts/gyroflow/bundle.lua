@@ -117,7 +117,10 @@ end
 -- A bundle taken as what plays: true when it has the stabilization off
 local function take(b)
     b = type(b) == "table" and b or session
-    S.view = b.view == "wide" and "wide" or "normal"
+    -- The view it's in, Crop (normal) or Wide; a bundle saved with the stabilization off (or without a view) turns it
+    -- on in the default's (Wide unless gyroflow.conf says otherwise): Crop throws picture away, so only a choice
+    -- makes it (Anton, 2026-12-15)
+    S.view = (b.view == "wide" or b.view == "normal") and b.view or ((S.DEFAULTS or {}).view == "normal" and "normal" or "wide")
     S.level = LEVEL_LABELS[b.level] and b.level or session.level
     local h = b.horizon_lock
     if h == "project" then h = S.DEFAULTS.preset_horizon end
@@ -376,7 +379,7 @@ function M.install(w)
     DATA, PRESETS, PROJECTIONS, dn_sync, o, trans = W.DATA, W.PRESETS, W.PROJECTIONS, W.dn_sync, W.o, W.trans
     S.edge_mode = EDGE_LABELS[o.edges] and o.edges or "sphere"
     edge_blur = o.edges_blur
-    S.view = "normal"
+    S.view = o.view == "normal" and "normal" or "wide"
     S.level = "medium"
     S.chromatic = o.chromatic
     S.DEFAULTS = defaults_bundle()

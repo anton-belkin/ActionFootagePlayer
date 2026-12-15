@@ -671,7 +671,7 @@ function M.new(env)
         elseif a == "stab" then
             -- Crop: zoomed in so no edge shows; Wide: the whole picture, the edges filled. Taken from the view it's in, or
             -- was in before it was turned off
-            local view = raw.g.view ~= "off" and raw.g.view or raw.g.last_view or "normal"
+            local view = raw.g.view ~= "off" and raw.g.view or raw.g.last_view or "wide"
             y = u:segmented(x, w, y, "simple:view", { { "Crop", "script-message-to gyroflow view normal" }, { "Wide", "script-message-to gyroflow view wide" } },
                             view == "wide" and 2 or 1, off) + 2 * s
             local lv = { weak = 1, medium = 2, strong = 3 }
