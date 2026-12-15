@@ -124,6 +124,10 @@ docs/design/gpu-render.md, "Pipeline builds", has the numbers.
 - **A stock mpv keeps every user shader it has loaded** until its window closes (~450 MB each with Ctrl+p). Our mpv's
   patch 0015 drops unlisted ones. With another mpv, `gpu_flush` in `gyroflow/shaders.lua` remakes the window past
   1.5 GB (4 GB: at once). For "slower over a session" reports, measure `footprint -p <pid>` across settings changes.
+- **A default changed in the code doesn't reach a computer whose `gyroflow.conf` has the key.** Old players wrote
+  options as they were switched (the view until 2026-11), and `save_options` keeps those lines: Anton's had `view=normal`
+  long after Wide became the default (2026-11-26), so his clips still opened in Crop. Before calling a default wrong,
+  read the app's `script-opts/*.conf`; take a stale line out with a one-off (`tools/one_off/view_wide_default.py`).
 - **A batch player (`AFP_BATCH`) must not take the agent's socket or `session.json`.** It doesn't now
   (`tests/agent_test.lua`); keep it so when changing `mpv/scripts/agent/main.lua` or `macos/player.sh`.
 

@@ -48,7 +48,7 @@ The paths:
 
 | Setting | Stored | Player | Export | Photo | Moment | Library | NAS stream |
 |---|---|---|---|---|---|---|---|
-| Stabilization on, wider, off | `view.view`; default `conf:view` (normal, wide) | `view`, `stab_off` → `req.wide`, `req.lens` (`filter_lens`) | `--wide`, `--no-stabilize`, `--lens-only` | same flags | `stab.view` | `settings.view`; shown read-only in the list filters (`items.js` `deriveTransform`) | `user_data.wide`, `lens` |
+| Stabilization on, wider, off | `view.view`; default `conf:view` (wide, the app's; normal = Crop only when chosen: Set as default; a bundle saved off turns on in the default's, `bundle.lua` `take`) | `view`, `stab_off` → `req.wide`, `req.lens` (`filter_lens`) | `--wide`, `--no-stabilize`, `--lens-only` | same flags | `stab.view` | `settings.view`; shown read-only in the list filters (`items.js` `deriveTransform`) | `user_data.wide`, `lens` |
 | Level (weak, medium, strong) | `view.level`; `conf:level` | `req.level` (`levels.rs`) | `--level` | same | `stab.level` | `settings.level` | `user_data.level` |
 | Horizon lock | `view.horizon_lock` (yes, no; "project" read as the preset's); `conf:horizon_lock` | `req.horizon_lock` 0 or 100 | `--horizon-lock 0\|100` | same | `stab.horizon_lock` | `settings.horizon_lock` (`preset_horizon` "no" in `defaults_of`) | `user_data.horizon_lock` |
 | Lens corrected or as recorded | `view.lens`; `conf:lens` | `lens_mode` → `req.lens` (stabilized, recorded, only) | `--lens-recorded`, `--lens-only` | same | `stab.lens` | `settings.lens` | `user_data.lens` |

@@ -7,6 +7,7 @@
 --   3. "never under water" kept for the camera (camera-set, ~~state/afp-cameras.json): its next clips play above water
 --      and aren't asked; a clip's own and its folder's answers still win; an action camera named only once its lens
 --      answer comes follows it then.
+-- And Wide by default (2026-12-15): a clip with nothing saved, or saved with the stabilization off, is on in Wide.
 -- From the repository's folder: luajit tests/gyroflow_phone_test.lua
 
 
@@ -320,6 +321,27 @@ load(iphone("iPhone 14 Pro"), nil, nil)
 messages["camera-set"]("underwater", "forget")
 expect("forgotten for the 14 Pro", camera_file().cameras["Apple iPhone 14 Pro"], nil)
 expect("…said", next(g("camera_answers")), nil)
+finish()
+
+-- ---- Wide by default (Anton 2026-12-15: Crop throws picture away, so only a choice makes it)
+load(MOTION, nil, "no")
+expect("nothing saved: Wide", g("view"), "wide")
+expect("…opened so: no Save", opened("view"), "wide")
+finish()
+load(MOTION, { view = "normal" }, "no")
+expect("saved in Crop: Crop", g("view"), "normal")
+expect("…opened so", opened("view"), "normal")
+finish()
+-- Saved with the stabilization off: on again in Wide, not in Crop (take() made every view but wide normal)
+load(MOTION, { view = "off" }, "no")
+expect("saved off: off", g("view"), "off")
+expect("…in Wide when on again", g("last_view"), "wide")
+messages["view"]("on")
+expect("…on again: Wide", g("view"), "wide")
+finish()
+-- Steadied in the phone, its switch off as it opens: on in Wide
+load(iphone("iPhone 14 Pro"), nil, "no", lens_of("iPhone 14 Pro", "wide"))
+expect("14 Pro: on in Wide", g("last_view"), "wide")
 finish()
 
 os.execute("rm -rf '" .. dir .. "'")

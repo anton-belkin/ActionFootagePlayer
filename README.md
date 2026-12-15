@@ -346,7 +346,7 @@ commas: `--script-opts-append=dji_telemetry-fields=depth,pressure`). The menu's 
 | `dlogm.conf`: `denoise=no` | `yes`: the noise reduction while it plays (no key or menu item any more: at playback rates the eye evens the noise out, and `Ctrl+p` cleans the paused frame). How strong it is: `glsl-shader-opts=denoise_strength=2` in `mpv.conf` |
 | `gyroflow.conf`: `hwdec=yes` | decode the clips it stabilizes on the GPU (`hwdec=auto`) whatever mpv's `hwdec` is (software decoding doesn't keep up with 4K); `no` leaves it to `hwdec` |
 | `gyroflow.conf`: `ask_when_slow=yes` | when the stabilization keeps dropping frames (more than 2 s), playback pauses and offers a smaller resolution, a lighter denoise or edge fill; what's picked is kept here. `no`: it plays on as it can |
-| `gyroflow.conf`: `view=wide` | what clips without a project start in: `wide` (the wider view), or `normal` |
+| `gyroflow.conf`: `view=wide` | what clips without a project start in: `wide` (the wider view, the default), or `normal` (Crop: the edges cut off) |
 | `gyroflow.conf`: `level=medium` | the level clips without a project start in: `weak`, `medium` or `strong` (`Ctrl+k`) |
 | `gyroflow.conf`: `horizon_lock=project` | the default horizon: `yes`, level (Gyroflow's horizon lock at 100 %, in exports too); `no`: free; `project`: as the preset has it. A clip with a `.gyroflow` plays with the project's |
 | `gyroflow.conf`: `underwater=auto` | the lens of sources without a correction of their own: `yes` under water with a flat port, `no` above water (or a dome port), `auto` as the camera says (its *In water* / *Out of water*; for cameras that don't record it, as the preset says). A clip with a `.gyroflow` plays with the project's. See Stabilization |

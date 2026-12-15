@@ -336,7 +336,8 @@ Only what the player already does, put in new places, with the prototype's Engli
    - **Enhancements**: the player's switch (`afp-compare`, h) as a row right above the blocks, "all on as set below"
      / "off: as the camera recorded".
    - Five blocks, **Colour, Stabilization, Lens & frame, Denoise, Telemetry**. Lens & frame's line: projection, "CA
-     removed / kept / off at this quality" under water, the frame's aspect and ▭ (▯ upright). Inside: Crop · Wide,
+     removed / kept / off at this quality" under water, the frame's aspect and ▭ (▯ upright). Inside: Crop · Wide (Wide
+     by default, Anton 2026-12-15: Crop throws picture away, so only a choice makes it),
      Weak · Medium · Strong, *Horizon lock*; Projection, *Remove chromatic aberration*; *Strong*; the telemetry
      lines. Each open block ends with its *Advanced … settings ›*, for now the expert part holding them (Output, or
      Underwater colour for a plain clip; Transform; Performance & Quality; Telemetry).

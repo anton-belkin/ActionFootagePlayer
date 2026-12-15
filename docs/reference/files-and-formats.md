@@ -48,7 +48,7 @@ this file follows it; where this file and the code disagree, fix this file. Word
   together (test `what_is_kept_goes_with_the_projects_version`); the probe's answer with `index.rs` `GEOTAG`; the
   render recipe with `renders.rs` `VERSION`, and the per-moment one with workspace and `index.rs` `RENDER_VERSION`.
 - **Older programs refuse newer data, never wipe it** (#220, #249). Each format below says how.
-- **Migrations are one-off scripts** in `tools/one_off/` (`photos_to_links.py`, `uw_to_source.py`), run once on
+- **Migrations are one-off scripts** in `tools/one_off/` (`photos_to_links.py`, `uw_to_source.py`, `view_wide_default.py` for gyroflow.conf), run once on
   Anton's library. A few old forms are still read by the product; they are listed in [Old forms](#old-forms-still-read).
 
 ## The clip's own file (`<clip>.afp.json`)
