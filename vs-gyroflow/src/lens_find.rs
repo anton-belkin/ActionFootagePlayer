@@ -309,7 +309,6 @@ pub fn estimate(path: &Path, linear: bool, progress: &(dyn Fn(f64) + Sync), stop
 pub fn linear_profile(e: &lfv::Estimate, size: (usize, usize), fps: f64, under_water: bool, camera: (&str, &str)) -> Result<LensProfile, String> {
     let mm = lfv::focal_35mm(&e.lens, size);
     let mut p = crate::lens_pick::focal_profile(Some(mm), None, size.0, size.1)?;
-    p.name = format!("Focal length only, {mm:.1} mm (35 mm equivalent)");
     if !camera.0.is_empty() { p.camera_brand = camera.0.to_string(); }
     if !camera.1.is_empty() { p.camera_model = camera.1.to_string(); }
     p.fps = fps;
@@ -323,6 +322,8 @@ pub fn linear_profile(e: &lfv::Estimate, size: (usize, usize), fps: f64, under_w
     p.num_images = e.scene.frames;
     p.init();
     p.finalize();
+    // After finalize, which names a profile by its camera and note
+    p.name = format!("Focal length only, {mm:.1} mm (35 mm equivalent)");
     Ok(p)
 }
 
