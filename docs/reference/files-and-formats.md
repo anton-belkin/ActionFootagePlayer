@@ -559,11 +559,12 @@ Read/written by `workspace/batch.lua` (and `renders.lua` `render_moments`) and `
 
 ## Per-computer caches
 
-All can be deleted; they are rebuilt.
+All can be deleted; they are rebuilt (but a lens preview's "before", while there: see its row).
 
 | Cache | Path (macOS) | Key / format | Owner |
 |---|---|---|---|
 | Motion data, probes, Library probes, GPU tables, translation, lens find, 360 hold | `~/Library/Caches/ActionFootagePlayer/<kind>/<hash>` (`motion`, `probe`, `library`, `gpu`, `translation`, `lensfind`, `reframe-hold`) | SHA-256 of path, size, mtime and a version (`lib.rs` `file_cache`) | vs-gyroflow binaries |
+| A lens preview's "before" | `~/Library/Caches/ActionFootagePlayer/lens-preview/<hash of the clip's path>/` | `state.json` `{path, lens: the clip's source.lens or null, motion: bool}` and `motion` (its `.afp-motion` as it was). There only while a lens is previewed on the clip: Apply deletes it, Cancel puts it back into the clip's own file and `.afp-motion` and deletes it (`lens_find.rs` `preview_begin`/`preview_end`). Not to be deleted while it's there: it is what the clip had | gyroflow-optical `--preview-lens`/`--preview-end` (the panel's Lens profile picker) |
 | HDR stills | `~/Library/Caches/ActionFootagePlayer/hdr-stills` | — | `live-photo/main.lua` |
 | Project lookup | `~~cache/actionfootageplayer-projects.json` | `{ v: 2, folders }`; holds while folders, files and mounts are as they were | `workspace/projectcache.lua` |
 | Moment scan, this computer's choices | `~~cache/actionfootageplayer-moments.json` | each link file's size, mtime, raw link; `found`; `moments_alone`, `clips_layout` | `workspace/momentlist.lua` |

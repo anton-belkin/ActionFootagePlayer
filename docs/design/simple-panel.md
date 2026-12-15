@@ -272,7 +272,9 @@ gives hints, one at a time:
      the expert settings. Input data lists *Telemetry* third: ✓ when the file has it, a dash when it hasn't and it's
      off (never yellow), ! when it's switched on and there's none. Lacking telemetry is never a hint: nothing to do.
    - **Saving (Anton, same day): explicit.** A clip opens with what's saved for it (`<clip>.afp.json`), else the
-     defaults; nothing tried on one clip follows to the next (gyroflow `session-reset` at each clip's end). What
+     defaults; nothing tried on one clip follows to the next (gyroflow `session-reset` at each clip's end; not when
+     the gyroflow plugin plays the same clip again, a lens applied or its motion measured: `user-data/gyroflow/again`,
+     and the changes made by hand since it opened go with it over a saved bundle, Anton 2026-12-15). What
      differs from that (the transform and the input: user-data/workspace `changes`) shows *Save changes* · *Undo
      changes* under the rows; with nothing changed, *Reset to defaults* (the defaults played: a change to save or
      undo). Before the clip goes with changes (its end: keep-open always while there are any; q, Q, the window's

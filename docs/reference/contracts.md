@@ -324,10 +324,16 @@ JSON line.
 Lines on stdout, one JSON object per clip: `--lens-types <video>...` (`{path, camera, types: [[id, label]], type,
 recorded, mode}`), `--lenses <video>` (the Lens profile picker's choices: the clip's own lens, then lenses tried on the
 mode's other clips, `source` "tried on <file name>" and `use` `{"assign": "tried:<file>"}`, then what Find and
-Estimate said on this clip, then the rest; a phone's only of its model and of the camera that recorded it),
+Estimate said on this clip, then the rest; a phone's only of its model and of the camera that recorded it; `motion`
+`{lens}`: the lens its `.afp-motion` was measured with, which it plays with; `preview`: a lens previewed on it, and
+`before` `{name, clip, motion}`: what was in use before the preview), `--preview-lens <video> keep|assign <n|id>` (the
+panel's Preview: what the clip had kept aside, then the lens tried on it alone), `--preview-end <video> apply|cancel`
+(`{file, ended, mode_lens}`: kept, noted as tried for its mode; or the clip's lens and `.afp-motion` put back),
 `--lens-for <video> keep|assign <n|id>` (`{name, how, from, profile}`, which the Library writes into the clip's own
 file; noted as tried for its mode, as `--try-lens` is), `--keep-lens <video> <n>`,
-`--promote-lens <video>`, `--try-lens`. `--batch` is the job protocol above. `AFL_OPTICAL` overrides the tool.
+`--promote-lens <video>`, `--try-lens` (`forget` answers `mode_lens`: the mode's lens, null when it has none). `--batch`
+is the job protocol above; the player's measuring adds `"range": [start s, length s]` (only that stretch measured: a
+lens previewed on the next 10 s) and `"stop"`. `AFL_OPTICAL` overrides the tool.
 
 ## afp-meta, afp-cut and afp-catalog
 
@@ -477,15 +483,18 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | gyroflow | `gesture` | `mpv/scripts/gyroflow/gestures.lua` | — |
 | gyroflow | `horizon-lock` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/simpleview.lua`, `tests/afp_motion_ipc.py`, `tests/sidepanel_test.lua` |
 | gyroflow | `lens` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/side-panel/main.lua`, `tests/sidepanel_test.lua` |
+| gyroflow | `lens-apply` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/gyroflow/measure.lua`, `mpv/scripts/side-panel/simpleadv.lua`, `mpv/scripts/side-panel/simplepick.lua`, `tests/sidepanel_test.lua` |
+| gyroflow | `lens-cancel` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua`, `tests/sidepanel_test.lua` |
 | gyroflow | `lens-dialog` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua`, `tests/lens_dialog_ipc.py`, `tests/sidepanel_test.lua` |
 | gyroflow | `lens-estimate` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua` |
 | gyroflow | `lens-estimate-linear` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua` |
 | gyroflow | `lens-find` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua`, `tests/lens_dialog_ipc.py` |
 | gyroflow | `lens-forget` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua`, `tests/lens_dialog_ipc.py`, `tests/sidepanel_test.lua` |
 | gyroflow | `lens-mode` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/simpleview.lua`, `mpv/scripts/side-panel/tour.lua`, `tests/tour_test.lua` |
+| gyroflow | `lens-preview` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua`, `tests/sidepanel_test.lua` |
 | gyroflow | `lens-quick` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua` |
-| gyroflow | `lens-try` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simplepick.lua`, `tests/lens_dialog_ipc.py`, `tests/sidepanel_test.lua` |
-| gyroflow | `lens-use` | `mpv/scripts/gyroflow/measure.lua` | `mpv/scripts/side-panel/simpleadv.lua`, `mpv/scripts/side-panel/simplepick.lua`, `tests/lens_dialog_ipc.py`, `tests/sidepanel_test.lua` |
+| gyroflow | `lens-try` | `mpv/scripts/gyroflow/measure.lua` | `tests/lens_dialog_ipc.py` |
+| gyroflow | `lens-use` | `mpv/scripts/gyroflow/measure.lua` | `tests/lens_dialog_ipc.py` |
 | gyroflow | `level` | `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/footage-menu/main.lua`, `mpv/scripts/side-panel/simpleview.lua` |
 | gyroflow | `live-photo` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/side-panel/simpleout.lua` |
 | gyroflow | `moment-picture` | `mpv/scripts/gyroflow/export.lua` | `mpv/scripts/workspace/momentsave.lua` |
@@ -586,7 +595,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | workspace | `view-revert` | `mpv/scripts/workspace/main.lua` | — |
 | workspace | `view-save` | `mpv/scripts/workspace/main.lua` | `mpv/scripts/footage-menu/main.lua` |
 
-161 messages in 10 plugins. A message with no sender by name is sent by the panel's or menu's tables, a forwarding helper, or the Library's IPC with a computed name.
+164 messages in 10 plugins. A message with no sender by name is sent by the panel's or menu's tables, a forwarding helper, or the Library's IPC with a computed name.
 <!-- END GENERATED: script-messages -->
 ### user-data keys
 <!-- BEGIN GENERATED: user-data -->
@@ -656,6 +665,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | `footage_menu` | — | `mpv/scripts/side-panel/main.lua` |
 | `footage_menu/loaded` | `mpv/scripts/footage-menu/main.lua` | — |
 | `gyroflow` | — | `mpv/scripts/gyroflow/export.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/scrub.lua`, `mpv/scripts/side-panel/tour.lua` and 4 more |
+| `gyroflow/again` | `mpv/scripts/gyroflow/play.lua` | `mpv/scripts/side-panel/unsaved.lua` |
 | `gyroflow/ask_when_slow` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/aspect` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/available` | `mpv/scripts/gyroflow/bundle.lua` | — |
@@ -689,6 +699,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | `gyroflow/lens` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/lens_job` | `mpv/scripts/gyroflow/measure.lua` | — |
 | `gyroflow/lens_mode` | `mpv/scripts/gyroflow/bundle.lua` | — |
+| `gyroflow/lens_preview` | `mpv/scripts/gyroflow/measure.lua` | — |
 | `gyroflow/lens_quick` | `mpv/scripts/gyroflow/measure.lua` | — |
 | `gyroflow/lenses` | `mpv/scripts/gyroflow/measure.lua` | — |
 | `gyroflow/level` | `mpv/scripts/gyroflow/bundle.lua` | — |

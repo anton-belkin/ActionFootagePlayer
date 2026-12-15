@@ -258,11 +258,17 @@ end
 -- compares what plays with this, not with the defaults (Anton 2026-12-14: "there's no Save button!"); an old iPhone's
 -- denoise on, and Stronger (clipcamera.lua). keys: those to take now (steadied.lua's and clipcamera's later ones), else
 -- all four
+-- And the whole transform it opened with (S.loaded_with, plays_bundle's), what play_again carries the hand's changes
+-- over: what differs from it now
 local function opened_now(keys)
     local now = { view = S.stab_off and "off" or S.view, lens = S.lens_mode, denoise = still.switched(), denoise_strong = S.denoise_strong }
-    if not keys then S.opened = now return end
+    local plays = W.plays_bundle and W.plays_bundle() or nil
+    if not keys then S.opened, S.loaded_with = now, plays return end
     S.opened = S.opened or {}
-    for _, k in ipairs(keys) do S.opened[k] = now[k] end
+    for _, k in ipairs(keys) do
+        S.opened[k] = now[k]
+        if S.loaded_with and plays then S.loaded_with[k] = plays[k] end
+    end
 end
 -- The warp is on: it makes the frame (else mpv's own turn and crop do)
 local function filtering()
@@ -373,6 +379,13 @@ local function as_plays()
     }
 end
 
+-- The transform as it plays now, the stabilization off as view "off" (a bundle as take() takes it)
+local function plays_bundle()
+    local b = as_plays()
+    if not has_project(S.current_source) then b.view = S.stab_off and "off" or S.view end
+    return b
+end
+
 function M.install(w)
     W = w
     S = W.S
@@ -394,6 +407,7 @@ function M.install(w)
     S.stab_off = false
     S.waiting = false
     W.EDGE_LABELS, W.EDGE_MODES, W.HORIZON, W.LEVELS, W.LEVEL_LABELS, W.UNDERWATER_LABELS = EDGE_LABELS, EDGE_MODES, HORIZON, LEVELS, LEVEL_LABELS, UNDERWATER_LABELS
+    W.plays_bundle = plays_bundle
     W.as_plays, W.clip_settings, W.defaults_bundle, W.edge_blur, W.filter_lens, W.filtering = as_plays, clip_settings, defaults_bundle, edge_blur, filter_lens, filtering
     W.opened_now = opened_now
     W.fixed, W.has_project, W.moment_end, W.over_project, W.player_args, W.publish = fixed, has_project, moment_end, over_project, player_args, publish
