@@ -132,9 +132,10 @@ local function take(b)
     -- "project": a Gyroflow project's own (over one; linear without)
     S.frame.projection = (PROJECTIONS[b.projection] or b.projection == "project" or b.projection == "recorded") and b.projection or "linear"
     -- A bundle from before the lens was a key of its own: off showed the lens as recorded too
-    if b.lens == "corrected" or b.lens == "as-recorded" then S.lens_mode = b.lens
+    if b.lens == "corrected" or b.lens == "as-recorded" or b.lens == "off" then S.lens_mode = b.lens
     elseif b ~= session and b.view == "off" then S.lens_mode = "as-recorded"
     else S.lens_mode = session.lens end
+    S.lens_back = nil
     if type(b.denoise_strong) == "boolean" then S.denoise_strong = b.denoise_strong else S.denoise_strong = session.denoise_strong end
     -- The temporal denoise on or off (Ctrl+p): the clip's (off where it harms, as on the water's surface); Performance
     -- & Quality's Off leaves it out whatever this says (still.lua)
@@ -153,7 +154,7 @@ end
 -- corrected in a projection of its own; with none, the project's own ("project"), corrected
 local function over_project(b)
     b = type(b) == "table" and b or {}
-    S.lens_mode = b.lens == "as-recorded" and "as-recorded" or "corrected"
+    S.lens_mode = (b.lens == "as-recorded" or b.lens == "off") and b.lens or "corrected"
     S.frame.projection = (PROJECTIONS[b.projection] or b.projection == "project" or b.projection == "recorded") and b.projection or "project"
 end
 
@@ -214,7 +215,7 @@ local filter_lens
 -- project, the one picked whatever it is (linear too: in place of a fisheye project's), "project" its own; without one,
 -- linear is the preset's
 local function lens_projection(source)
-    local p = PROJECTIONS[S.frame.projection]
+    local p = S.lens_mode ~= "off" and PROJECTIONS[S.frame.projection]
     if not p then return nil end
     if has_project(source) then return p end
     return S.frame.projection ~= "linear" and p or nil
@@ -250,9 +251,14 @@ end
 -- recorded_air and only_air, which the warp plays as recorded above water, and as Linear under water until the water
 -- can be taken out (vs-gyroflow LensMode::resolved). With nothing to stabilize, only where the lens may be under water:
 -- above it nothing is done to the frame (nil, or plain for the denoise)
-local function air_lens() return S.lens_mode == "corrected" and S.frame.projection == "recorded" end
+-- The Lens & frame switch off (lens off) is the block's default, As recorded, whatever the list has chosen
+local function air_lens() return S.lens_mode == "off" or (S.lens_mode == "corrected" and S.frame.projection == "recorded") end
+-- (a camera that records the water, source.water: as its telemetry says once read, as steadied.lua's wet)
 local function maybe_wet(source)
-    return S.underwater == "yes" or S.underwater == "project" or (S.underwater == "auto" and source.water == true)
+    if S.underwater == "yes" or S.underwater == "project" then return true end
+    if S.underwater ~= "auto" or source.water ~= true then return false end
+    local t = mp.get_property_native("user-data/dji_telemetry")
+    return type(t) == "table" and t.water == "in"
 end
 filter_lens = function(source)
     source = source or S.current_source
@@ -301,6 +307,8 @@ function publish()
         motion = S.current_source ~= nil and S.current_source.kind ~= "lens",
         -- Not stabilized (off, or nothing to stabilize with): the denoise as recorded, the picture's own motion in it
         plain = filter_lens() == "plain", lens_mode = S.lens_mode, filter = filter_lens() or "",
+        -- (the Lens & frame switch off: the lens chosen, kept for when it's on again)
+        lens_back = S.lens_mode == "off" and (S.lens_back or "corrected") or nil,
         horizon_lock = S.horizon == nil and "project" or (S.horizon and "yes" or "no"), edges = S.edge_mode, waiting = S.waiting,
         underwater = S.underwater, water = S.current_source and S.current_source.water or false,
         chromatic = S.chromatic, chromatic_available = gpu_missing() == nil, unstabilized = S.unstabilized or false,

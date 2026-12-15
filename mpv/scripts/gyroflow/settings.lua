@@ -48,7 +48,8 @@ function M.of_view(v, here)
     local lens = v.lens or (v.view == "off" and "as-recorded" or "corrected")
     -- The lens As recorded (the camera's own in air, gyroflow/bundle.lua filter_lens): recorded_air, or with the
     -- stabilization off only_air where the lens may be under water (else nothing done to the lens)
-    local air = lens == "corrected" and v.projection == "recorded"
+    -- (lens off: the Lens & frame switch off, As recorded whatever the list's choice, the colour fringes left in)
+    local air = lens == "off" or (lens == "corrected" and v.projection == "recorded")
     if v.view == "off" then
         if air then s.lens = v.underwater ~= "no" and "only_air" or "off"
         else s.lens = lens == "corrected" and "only" or "off" end
@@ -84,6 +85,7 @@ function M.of_view(v, here)
     if type(v.chromatic) == "boolean" then s.chromatic = v.chromatic
     elseif type(session.chromatic) == "boolean" then s.chromatic = session.chromatic
     else s.chromatic = defaults.chromatic ~= false end
+    if lens == "off" then s.chromatic = false end
     s.temporal_denoise = v.temporal_denoise or here.temporal_denoise or "light"
     s.denoise_grain = tonumber(v.denoise_grain) or tonumber(here.denoise_grain)
     return s

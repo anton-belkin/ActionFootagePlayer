@@ -246,7 +246,8 @@ local function stabilization_menu(g, key)
     -- (side-panel main.lua lens_rows): over a project its own first, As recorded (not under water, where it plays as
     -- Linear for now), Linear and the fisheyes, under water last as recorded with the water's distortion
     local wet = g.underwater == "yes" or (g.underwater == "auto" and g.water == true)
-    local playing = g.lens_mode == "as-recorded" and (wet and "as-recorded" or "recorded")
+    local playing = g.lens_mode == "off" and (wet and "linear" or "recorded")
+                    or g.lens_mode == "as-recorded" and (wet and "as-recorded" or "recorded")
                     or (g.projection == "recorded" and (wet and "linear" or "recorded"))
                     or ((g.projection == "project" or g.projection == nil) and (g.kind == "project" and "project" or "linear")) or g.projection
     local rows = {}

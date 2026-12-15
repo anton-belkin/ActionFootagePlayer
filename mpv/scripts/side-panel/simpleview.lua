@@ -174,7 +174,8 @@ function M.new(env)
         f.on = {
             color = f.log and (d.look or "") ~= "off" and d.color_off ~= true or (not f.log and uw),
             -- the switches as set, whether or not they can work: a switch is never locked, the light says
-            lens = g.lens_mode ~= "as-recorded",
+            -- (off: the block's defaults, As recorded with the fringes left in; the Lens list's choice kept)
+            lens = g.lens_mode ~= "off",
             stab = g.view ~= "off",
             dn = g.denoise == true,
             -- shown, where there's some, or switched on for this clip (then "on, but none": yellow)
@@ -546,7 +547,7 @@ function M.new(env)
             -- Log: the conversion off and on, the look and the screen's HDR kept (dlogm's color)
             if f.log then return "script-message-to dlogm color " .. (f.on.color and "off" or "on") end
             return "script-message-to dlogm uw-set uw toggle"
-        elseif a == "lens" then return "script-message-to gyroflow lens-mode " .. (f.on.lens and "as-recorded" or "corrected")
+        elseif a == "lens" then return "script-message-to gyroflow lens-mode " .. (f.on.lens and "off" or "on")
         -- (on: the view it was in, Wide or Crop; "normal" put a Wide clip in Crop)
         elseif a == "stab" then return "script-message-to gyroflow view " .. (f.on.stab and "off" or "on")
         elseif a == "tele" then

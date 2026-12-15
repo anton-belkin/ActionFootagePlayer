@@ -142,7 +142,7 @@ local PLAIN = { mode = "default", width = 3840, height = 2160, fps = 50, water =
 -- HERO12 with HyperSmooth, above water (answered no): the camera's own picture, the denoise through the plain warp
 load(HERO12, nil, "no")
 expect("HERO12 in air: not steadied again", props["user-data/gyroflow/view"], "off")
-expect("…the lens as recorded", props["user-data/gyroflow/lens_mode"], "as-recorded")
+expect("…the lens as recorded (the Lens & frame switch off)", props["user-data/gyroflow/lens_mode"], "off")
 expect("…through the warp for the denoise", lens(), "plain")
 -- The denoise off (Ctrl+p): no warp at all
 messages.still()

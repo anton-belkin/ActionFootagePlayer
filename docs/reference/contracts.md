@@ -616,7 +616,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | `afp/photo` | `mpv/scripts/live-photo/main.lua` | `mpv/scripts/gyroflow/crop.lua`, `mpv/scripts/gyroflow/platform.lua`, `mpv/scripts/highlights/main.lua`, `mpv/scripts/live-photo/main.lua` and 7 more |
 | `afp/window_dragging` | `mpv/scripts/gyroflow/gestures.lua`, `mpv/scripts/side-panel/main.lua` | `mpv/scripts/gyroflow/gestures.lua`, `mpv/scripts/side-panel/main.lua` |
 | `agent` | `mpv/scripts/agent/main.lua` | `mpv/scripts/side-panel/main.lua` |
-| `dji_telemetry` | — | `mpv/scripts/gyroflow/steadied.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/workspace/viewsave.lua` |
+| `dji_telemetry` | — | `mpv/scripts/gyroflow/bundle.lua`, `mpv/scripts/gyroflow/steadied.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/workspace/viewsave.lua` |
 | `dji_telemetry/asked` | `mpv/scripts/dji-telemetry/main.lua` | — |
 | `dji_telemetry/available` | `mpv/scripts/dji-telemetry/main.lua` | `mpv/scripts/workspace/main.lua` |
 | `dji_telemetry/defaults` | `mpv/scripts/dji-telemetry/main.lua` | — |
@@ -697,6 +697,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | `gyroflow/last_export` | `mpv/scripts/gyroflow/export.lua` | — |
 | `gyroflow/last_view` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/lens` | `mpv/scripts/gyroflow/bundle.lua` | — |
+| `gyroflow/lens_back` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/lens_job` | `mpv/scripts/gyroflow/measure.lua` | — |
 | `gyroflow/lens_mode` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/lens_preview` | `mpv/scripts/gyroflow/measure.lua` | — |

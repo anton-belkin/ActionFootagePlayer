@@ -70,7 +70,7 @@
     { "key": "projection", "group": "bundle", "kind": "enum", "values": ["recorded", "linear", "stereographic", "equidistant", "equisolid", "orthographic", "project"], "neutral": "linear",
       "conf": "projection", "conf_default": "recorded", "not_in_conf": ["project"],
       "recipe": true, "exported": true, "cli": ["--projection", "--lens-recorded-air", "--lens-only-air"], "gpu": "projection" },
-    { "key": "lens", "group": "bundle", "kind": "enum", "values": ["corrected", "as-recorded"], "conf": "lens", "conf_default": "corrected",
+    { "key": "lens", "group": "bundle", "kind": "enum", "values": ["corrected", "as-recorded", "off"], "conf": "lens", "conf_default": "corrected",
       "recipe": true, "exported": true, "cli": ["--lens-recorded", "--lens-only"], "gpu": "lens" },
     { "key": "denoise", "group": "bundle", "kind": "bool", "conf": "still", "conf_default": true,
       "recipe": true, "exported": true, "cli": ["--denoise"] },

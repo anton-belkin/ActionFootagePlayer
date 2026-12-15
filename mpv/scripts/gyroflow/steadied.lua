@@ -35,9 +35,9 @@ local function wanted(a)
     local r = {}
     if not a.saved.view then r.stab_off = not w end
     if a.source.kind ~= "lens" then
-        if not a.saved.lens then r.lens_mode = w and a.lens or "as-recorded" end
+        if not a.saved.lens then r.lens_mode = w and a.lens or "off" end
     elseif not a.saved.lens then
-        r.lens_mode = w and "corrected" or "as-recorded"
+        r.lens_mode = w and "corrected" or "off"
     end
     return r
 end

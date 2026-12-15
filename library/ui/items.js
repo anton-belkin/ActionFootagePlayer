@@ -175,7 +175,8 @@ function deriveTransform(it, view) {
   it.frame = aspect || portrait ? (aspect || "Own ratio") + (portrait ? ", portrait" : "") : "As recorded";
   // The lens (the player's Lens list): as the camera recorded it (the default, or the lens left as recorded), Linear, a
   // fisheye by its name; a view from before the key, linear
-  const p = view.lens === "as-recorded" ? "recorded" : view.projection || "linear";
+  // (lens off: the Lens & frame switch off, As recorded whatever the projection kept)
+  const p = view.lens === "as-recorded" || view.lens === "off" ? "recorded" : view.projection || "linear";
   it.proj = p === "linear" ? "Linear" : p === "recorded" ? "As recorded" : p.charAt(0).toUpperCase() + p.slice(1);
 }
 function tfText(it) {

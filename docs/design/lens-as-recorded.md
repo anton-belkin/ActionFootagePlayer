@@ -13,7 +13,7 @@ water's distortion removed and the picture shown through the camera's lens in ai
 ## What is there today
 
 - **As recorded in air is Gyroflow's lens correction at 0 %, and it already works on every path.** The transform's
-  `lens=as-recorded` (the Lens & frame switch off) is `LensMode::Recorded`
+  `lens=as-recorded` (the Lens & frame switch off, before this design) is `LensMode::Recorded`
   (`vs-gyroflow/src/lib.rs` `prepare`: `set_lens_correction_amount(0.0)`). The GPU warp renders it with `LENS_BLEND`
   (`warp.glsl` `blend_ray`, a twin of the fork's `wgpu_undistort.wgsl`). Wide, Crop, the edge fill, the denoise's
   `plane_point` and exports all take it. With the stabilization off, or with no motion data, it is `plain`: the frame
@@ -69,6 +69,10 @@ Today the refraction is in both legs, so the two cancel.
 4. The name "As recorded · water distortion removed" is approved.
 5. **The fisheyes by their own names:** Stereographic, Equidistant, Equisolid, Orthographic, each with a grey
    "fisheye" beside it. The block's line says the real name too.
+6. **The Lens & frame switch off is the block's defaults:** As recorded (under water, after step 2, with the water's
+   distortion removed), the colour fringes left in. The Lens list's choice is kept and comes back when it is on again;
+   a lens picked while it is off turns it on. The transform's `lens=off` (`lens-mode off|on|toggle`); the warp gets
+   `recorded_air` (`only_air` with nothing to stabilize, where the lens may be under water) and `chromatic` false.
 
 ## What the panel offers
 

@@ -200,6 +200,34 @@ messages.lens("linear")
 ud = filter()
 expect("from as recorded to Linear: corrected", ud and ud.lens, "stabilized")
 
+-- The Lens & frame switch off (Anton, 2026-12-15): the block's defaults, As recorded with the colour fringes left in,
+-- whatever the list has chosen; on again: the choice back
+messages["lens-mode"]("off")
+ud = filter()
+expect("switch off: the lens in air", ud and ud.lens, "recorded_air")
+expect("…no projection given", ud and ud.projection, nil)
+expect("…the fringes left in", ud and ud.gpu_chromatic, false)
+expect("…published off", props["user-data/gyroflow/lens_mode"], "off")
+expect("…the choice kept, published", props["user-data/gyroflow/projection"], "linear")
+expect("…and its lens", props["user-data/gyroflow/lens_back"], "corrected")
+messages["lens-mode"]("on")
+ud = filter()
+expect("switch on: Linear again", ud and ud.lens, "stabilized")
+expect("…given (0)", ud and ud.projection, 0)
+expect("…published corrected", props["user-data/gyroflow/lens_mode"], "corrected")
+-- The water's row kept through the switch
+messages.lens("as-recorded")
+messages["lens-mode"]("toggle")
+expect("toggled off from the water's row", props["user-data/gyroflow/lens_mode"], "off")
+messages["lens-mode"]("toggle")
+expect("…on again: the water's row", props["user-data/gyroflow/lens_mode"], "as-recorded")
+-- A lens picked from the list while off: the switch on, with it
+messages["lens-mode"]("off")
+messages.lens("equisolid")
+ud = filter()
+expect("picked while off: on, in it", props["user-data/gyroflow/lens_mode"], "corrected")
+expect("…(3)", ud and ud.projection, 3)
+
 -- Without a project: the default is the camera's own lens, "project" isn't a choice
 os.remove(dir .. "/GX010001.gyroflow")
 load(nil)

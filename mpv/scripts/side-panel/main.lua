@@ -644,14 +644,16 @@ local function lens_rows(g, project, saved, wet)
     if wet then
         rows[#rows + 1] = { kind = "as-recorded", label = "As recorded with the water's distortion", cmd = "script-message-to gyroflow lens as-recorded" }
     end
-    -- (above water the lens as recorded is the camera's own lens, either way it's kept)
+    -- (above water the lens as recorded is the camera's own lens, either way it's kept; the switch off keeps the
+    -- list's choice, shown greyed)
     local function kind(lens, projection)
         if lens == "as-recorded" then return wet and "as-recorded" or "recorded" end
         if projection == "recorded" then return wet and "linear" or "recorded" end
         if projection == "project" or projection == nil then return project and "project" or "linear" end
         return projection
     end
-    return rows, kind(g.lens_mode or "corrected", g.projection), saved and kind(saved.lens, saved.projection) or nil
+    local function chosen(lens) if lens == "off" then return g.lens_back or "corrected" end return lens or "corrected" end
+    return rows, kind(chosen(g.lens_mode), g.projection), saved and kind(chosen(saved.lens), saved.projection) or nil
 end
 
 local function open_url(url)

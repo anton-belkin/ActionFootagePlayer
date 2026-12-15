@@ -76,11 +76,15 @@ local function show(v)
     mp.osd_message("Gyroflow: " .. view_label(v) .. (filter_lens() == "only" and ", the lens corrected" or ""), 1.5)
 end
 
--- The lens corrected or as recorded (the transform's, apart from the stabilization); over a Gyroflow project too, saved
--- with the clip, and not the session's then
+-- The lens corrected or as recorded (the transform's, apart from the stabilization), or off: the Lens & frame switch
+-- off, the block's defaults (As recorded, the colour fringes left in) with the Lens list's choice kept for when it's on
+-- again (Anton, 2026-12-15; on: back to what it was). Over a Gyroflow project too, saved with the clip, and not the
+-- session's then
 local function set_lens(v)
-    if v == "toggle" then v = S.lens_mode == "corrected" and "as-recorded" or "corrected" end
-    if v ~= "corrected" and v ~= "as-recorded" then return end
+    if v == "toggle" then v = S.lens_mode == "off" and "on" or "off" end
+    if v == "on" then v = S.lens_mode ~= "off" and S.lens_mode or S.lens_back or "corrected" end
+    if v ~= "corrected" and v ~= "as-recorded" and v ~= "off" then return end
+    if v == "off" and S.lens_mode ~= "off" then S.lens_back = S.lens_mode end
     if not S.current_source then
         S.lens_mode = v
         sticks("lens", v)
@@ -90,10 +94,11 @@ local function set_lens(v)
     local before = filter_lens()
     S.lens_mode = v
     if not has_project(S.current_source) then sticks("lens", v) end
-    if before ~= filter_lens() then settings_changed() end
+    -- (off leaves the colour fringes in too)
+    if before ~= filter_lens() or S.chromatic then settings_changed() end
     mpv_frame()
     publish()
-    mp.osd_message("Gyroflow: the lens " .. (v == "corrected" and "corrected" or "as recorded"), 1.5)
+    mp.osd_message("Gyroflow: the lens " .. (v == "corrected" and "corrected" or v == "off" and "as recorded (Lens & frame off)" or "as recorded"), 1.5)
 end
 
 -- on -> wider view -> off -> on
@@ -346,7 +351,7 @@ function M.init_quality()
         end,
         edges = function() return S.edge_mode end,
         -- The color fringes being taken out where it can: the warp's, the lens not set above water
-        chromatic = function() return S.chromatic and S.gpu ~= nil and S.underwater ~= "no" and not o.chromatic_skip end,
+        chromatic = function() return S.chromatic and S.lens_mode ~= "off" and S.gpu ~= nil and S.underwater ~= "no" and not o.chromatic_skip end,
         -- The temporal denoise as it runs while it plays: full, light, or nil for none
         denoise = function() return S.gpu and S.gpu.denoise and o.temporal_denoise ~= "off" and o.temporal_denoise or nil end,
         set = set_quality,

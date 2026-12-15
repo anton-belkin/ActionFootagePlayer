@@ -82,7 +82,7 @@ fire(tour.SETTLE)
 check("stabilization off", was_sent("script-message-to gyroflow view off"))
 check("denoise off", was_sent("script-binding gyroflow/still"))
 check("as recorded", was_sent("script-message-to gyroflow afp-compare on"))
-check("lens off", was_sent("script-message-to gyroflow lens-mode as-recorded"))
+check("lens off", was_sent("script-message-to gyroflow lens-mode off"))
 check("step 1", tour.step() == 1 and panel.hl == "master" and has("1 OF 10") and has("As your camera recorded it")
                 and has("Turn on Enhancements") and has("Skip the tour"))
 -- The switches are sent, not set at once: the master still on doesn't count
@@ -149,7 +149,7 @@ sent = {}
 tour.stop(true)
 check("skip: all on", was_sent("script-message-to gyroflow afp-compare off") and was_sent("script-message-to gyroflow view wide")
                       and was_sent("script-binding gyroflow/still")
-                      and was_sent("script-message-to gyroflow lens-mode corrected"))
+                      and was_sent("script-message-to gyroflow lens-mode on"))
 
 -- Another sample file played without the tour (from the Movies folder): it goes round all the same
 set_props["file-local-options/loop-file"] = nil
