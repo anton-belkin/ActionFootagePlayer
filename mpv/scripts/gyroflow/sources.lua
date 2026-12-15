@@ -122,11 +122,14 @@ local function find_source(path, done)
             mp.msg.verbose("not stabilizing: a stitched 360° clip (" .. tostring(S.spherical.projection) .. ")")
             return done(nil)
         end
-        if info and not info.mode and (info.lens or "") ~= "" then
-            -- Nothing to stabilize with, but a lens profile: the lens can be corrected on its own
-            mp.msg.verbose("no motion data (" .. (info.reason or "") .. "), lens " .. info.lens)
+        if info and not info.mode and ((info.lens or "") ~= "" or (tonumber(info.width) and tonumber(info.height) and tonumber(info.fps))) then
+            -- Nothing to stabilize with: the lens can be corrected on its own where it has a profile, and any clip plays
+            -- through the warp as recorded for the denoise ("plain"; no_lens: nothing else, and it's said nowhere as a
+            -- source: user-data/gyroflow/available stays false)
+            local no_lens = (info.lens or "") == ""
+            mp.msg.verbose("no motion data (" .. (info.reason or "") .. "), lens " .. (no_lens and "none" or info.lens))
             return done({ project = path, kind = "lens", width = info.width, height = info.height, fps = info.fps, water = info.water,
-                          rotation = tonumber(info.rotation) or 0, lens = info.lens,
+                          rotation = tonumber(info.rotation) or 0, lens = not no_lens and info.lens or nil, no_lens = no_lens or nil,
                           in_camera = type(info.stabilized_in_camera) == "string" and info.stabilized_in_camera or nil })
         end
         if not info or not info.mode then

@@ -85,13 +85,9 @@ function M.missing(f, a)
         return m
     end
     if f.project or a == "color" then return m end
-    if a == "dn" then
-        -- a clip the camera steadied lines up without motion data, through the warp as recorded ("plain"): with its lens
-        if not motion_ready(f) then
-            if not steadied(f) then m[#m + 1] = "motion" elseif not f.lens then m[#m + 1] = "lens" end
-        end
-        return m
-    end
+    -- Denoise lacks nothing: without the stabilization it runs on the picture as recorded ("plain"), lens profile or
+    -- not (Anton 2026-12-14); M.light warns where nothing steadies the picture
+    if a == "dn" then return m end
     if not f.lens then m[#m + 1] = "lens" end
     if f.zoom_varies then m[#m + 1] = "zoom" end
     if a == "stab" and not motion_ready(f) then m[#m + 1] = "motion" end
@@ -135,9 +131,15 @@ function M.need(f, a)
     return { need = true }
 end
 
+-- The picture is steady before the denoise: stabilized now, or by the camera, a drone's gimbal, Labs DIVE
+function M.steady(f)
+    return steadied(f) or f.gimbal == true or f.dive == true or M.active(f, "stab")
+end
 function M.is_on(f, a)
     local on = f.on and f.on[a]
     if on ~= nil then return on end
+    -- Without the stabilization, off unless switched on (Anton 2026-12-14: "off by default, but not forbidden")
+    if a == "dn" and not M.steady(f) then return false end
     return M.need(f, a).need
 end
 function M.works(f, a)
@@ -174,6 +176,8 @@ function M.light(f, a, doing)
     if #miss > 0 then return { lamp = "warn", text = "Not working · " .. LACKS[miss[1]]:gsub("^%u", string.lower) } end
     if a == "tele" then return { lamp = "on", text = doing or "Shown" } end
     if a == "dn" and fast(f) then return { lamp = "lim", text = "Off at " .. QUALITY[f.quality] .. " quality" } end
+    -- On without the stabilization: it works where the camera stayed still (a shaking picture isn't cleaned)
+    if a == "dn" and not f.is360 and not M.steady(f) then return { lamp = "warn", text = "On · camera must stay still" } end
     if not n.need then return { lamp = "on", text = "On, though not needed" } end
     return { lamp = "on", text = doing or "On" }
 end

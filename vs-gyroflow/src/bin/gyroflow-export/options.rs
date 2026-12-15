@@ -31,6 +31,8 @@ folder next to it. A log video with nothing to stabilize it with is color-conver
   --lens-only      the lens corrected (and --projection), nothing smoothed: the stabilization off with the lens
                    kept, or a clip with a lens profile and no motion data
   --lens-recorded  stabilized with the lens left as recorded (no lens correction, no projection)
+  --lens-plain     the picture as recorded, nothing smoothed, for the temporal denoise after it: the stabilization
+                   off (or nothing to stabilize with) and the denoise on; a clip with no lens profile too
   --horizon-lock <%>  the horizon lock's amount (0-100, 0 off) instead of the project's or preset's
   --underwater <yes|no|auto|project>  the lens under water or not (Gyroflow's \"Lens is underwater\"), or as the
                    camera says over the clip, the default: its In water / Out of water (Osmo Action 6), elsewhere the
@@ -331,6 +333,7 @@ pub(crate) fn parse_args(mut args: impl Iterator<Item = String>) -> (Options, Ve
             "--no-stabilize" => opts.no_stabilize = true,
             "--lens-only" => opts.lens = vs_gyroflow::LensMode::Only,
             "--lens-recorded" => opts.lens = vs_gyroflow::LensMode::Recorded,
+            "--lens-plain" => opts.lens = vs_gyroflow::LensMode::Plain,
             "--horizon-lock" => opts.horizon_lock = Some(value("--horizon-lock").parse::<f64>().ok().filter(|v| (0.0..=100.0).contains(v))
                 .unwrap_or_else(|| fail("--horizon-lock takes 0-100"))),
             "--underwater" => opts.underwater = Underwater::parse(&value("--underwater")).unwrap_or_else(|| fail("--underwater takes yes, no, auto or project")),

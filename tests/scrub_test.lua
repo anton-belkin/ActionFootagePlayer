@@ -78,8 +78,21 @@ expect("kept in at the right", x, 1600 - 462 - 8)
 
 -- Requests and replies
 expect("request", scrub.request(7, "/v/A.LRF", 12.34567, "exact", "/t/7.bgra", 462, 260, "/v/A.MP4"),
-       "7\t/v/A.LRF\t12.3457\texact\t/t/7.bgra\t462\t260\t/v/A.MP4")
-expect("request, key", scrub.request(8, "/v/B.MP4", -1, "key", "/t/8.bgra", 462, 260), "8\t/v/B.MP4\t0.0000\tkey\t/t/8.bgra\t462\t260")
+       "7\t/v/A.LRF\t12.3457\texact\t/t/7.bgra\t462\t260\t/v/A.MP4\t0")
+expect("request, key", scrub.request(8, "/v/B.MP4", -1, "key", "/t/8.bgra", 462, 260), "8\t/v/B.MP4\t0.0000\tkey\t/t/8.bgra\t462\t260\t\t0")
+expect("request, turned", scrub.request(9, "/v/C.MOV", 1, "key", "/t/9.bgra", 146, 260, nil, 270), "9\t/v/C.MOV\t1.0000\tkey\t/t/9.bgra\t146\t260\t\t270")
+
+-- As the clip shows (Anton 2026-12-14: an iPhone clip turned 180° showed upside down, before on its side): the file's
+-- turn (mpv's video-dec-params, whatever mpv turns itself) and the clip's Rotation, the aspect turned with them
+local function shown(dec, g) local a, t = scrub.shown(dec, g); return string.format("%.3f %d", a or 0, t) end
+expect("shown: as stored", shown({ w = 1280, h = 720, rotate = 0 }), "1.778 0")
+expect("shown: the file turned 90", shown({ w = 1920, h = 1080, rotate = 90 }), "0.562 90")
+expect("shown: the file turned 180 (IMG_0608)", shown({ w = 1280, h = 720, rotate = 180 }, { rotation = 0 }), "1.778 180")
+expect("shown: the file turned 270", shown({ w = 1920, h = 1080, rotate = 270 }), "0.562 270")
+expect("shown: the clip's Rotation on top", shown({ w = 1920, h = 1080, rotate = 90 }, { rotation = 90 }), "1.778 180")
+expect("shown: once round", shown({ w = 1920, h = 1080, rotate = 270 }, { rotation = 180 }), "0.562 90")
+expect("shown: a pixel aspect of its own (dw, dh)", shown({ w = 1440, h = 1080, dw = 1920, dh = 1080, rotate = 0 }), "1.778 0")
+expect("shown: nothing known yet", shown(nil, nil), "0.000 0")
 local r = scrub.parse_reply("7\tok\t27.5\twalk\t12.345")
 expect("reply ok", r.ok and r.id == 7 and r.ms == 27.5 and r.kind == "walk" and r.t == 12.345, true)
 r = scrub.parse_reply("8\tdropped")
@@ -93,7 +106,7 @@ expect("summary", s.n == 5 and s.median == 30 and s.p90 == 50 and s.max == 50, t
 
 -- In a stand-in mpv: what's asked, what's shown
 local props = { path = "/v/DJI_1_D.MP4", pid = 42, ["input-ipc-server"] = "/tmp/mpv.sock",
-                ["video-params"] = { aspect = 16 / 9 }, ["user-data/view360"] = { available = false } }
+                ["video-dec-params"] = { w = 1920, h = 1080 }, ["user-data/view360"] = { available = false } }
 local commands, async, set = {}, {}, {}
 local clock = 100
 local mp = {
@@ -132,7 +145,7 @@ expect("nothing shown yet", rect, nil)
 expect("helper started", async[1] and async[1][1].args[1], "/app/plugins/side-panel/afp-scrub")
 expect("helper on the player's socket", async[1] and async[1][1].args[3], "/tmp/mpv.sock")
 local req = props["user-data/afp-scrub/request"]
-expect("asked: the sidecar's exact frame", req, "1\t/v/DJI_1_D.LRF\t10.0000\texact\t/t/afp-scrub-42/1.bgra\t462\t260\t/v/DJI_1_D.MP4")
+expect("asked: the sidecar's exact frame", req, "1\t/v/DJI_1_D.LRF\t10.0000\texact\t/t/afp-scrub-42/1.bgra\t462\t260\t/v/DJI_1_D.MP4\t0")
 expect("journal: the hover", journal[1] and journal[1][2], "bar/preview")
 local n_set = #set
 P.want(10.001, 501, 0, 1600, 900, 2)
@@ -185,6 +198,21 @@ props["user-data/workspace"] = nil
 P.forget_clip()
 P.want(5, 500, 0, 1600, 900, 2)
 expect("no sidecar: keyframes", props["user-data/afp-scrub/request"]:match("\t(/v/GX010001.MP4\t5.0000\tkey)\t"), "/v/GX010001.MP4\t5.0000\tkey")
+-- A phone's clip the file says to turn 180°, the warp on (mpv turns nothing itself: its video-params say 0): asked
+-- turned 180, as wide as it shows
+props.path = "/v/IMG_0608.MOV"
+props["video-dec-params"] = { w = 1280, h = 720, rotate = 180 }
+props["video-params"] = { w = 1280, h = 720, rotate = 0 }
+P.forget_clip()
+P.want(6, 500, 0, 1600, 900, 2)
+expect("turned 180: asked turned", props["user-data/afp-scrub/request"]:match("\t(%d+\t%d+\t\t%d+)$"), "462\t260\t\t180")
+-- One the file says to turn 90 (held upright): asked turned, as tall as it shows
+props.path = "/v/IMG_0700.MOV"
+props["video-dec-params"] = { w = 1920, h = 1080, rotate = 90 }
+P.forget_clip()
+P.want(7, 500, 0, 1600, 900, 2)
+expect("turned 90: asked turned, upright", props["user-data/afp-scrub/request"]:match("\t(%d+\t%d+\t\t%d+)$"), "146\t260\t\t90")
+props["video-dec-params"] = { w = 1920, h = 1080 }
 -- A sphere: nothing asked
 props.path = "/v/C.MP4"
 props["user-data/view360"] = { available = true }

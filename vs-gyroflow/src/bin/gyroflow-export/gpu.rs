@@ -180,7 +180,11 @@ pub(crate) fn export_gpu(job: GpuJob, plan: GpuPlan) -> Result<Outcome, String> 
     let range = if tags[3] == "pc" { "pc" } else { "tv" };
     // The frames tagged as what the shaders' output is: libplacebo then passes MAIN through (as the dlogm plugin tags
     // the video for mpv); the matrix and range stay the source's, for its conversion to RGB
-    let mut vf = plan.pad.map(|(at, n)| format!("loop=loop={n}:size=1:start={at},")).unwrap_or_default();
+    // The frames come as decoded (-noautorotate) and leave turned as the file says (the warp, or plan.pre): the file's
+    // own turn (its display matrix, on each frame) goes, else the encoder writes it and players turn them again (a
+    // turned clip came out upside down, IMG_0608, Anton 2026-12-14)
+    let mut vf = "sidedata=mode=delete:type=DISPLAYMATRIX,".to_string();
+    vf += &plan.pad.map(|(at, n)| format!("loop=loop={n}:size=1:start={at},")).unwrap_or_default();
     let shader_opt = if plan.shader.is_empty() { String::new() } else { format!(":custom_shader_path={}", filter_path(&shader_path)) };
     vf += &format!("{}setparams=color_primaries={}:color_trc={},libplacebo=w={w}:h={h}:format={pix_fmt}:colorspace={}:color_primaries={}:color_trc={}:\
                           range={range}:dithering=none{}{shader_opt}", plan.pre, tags[0], tags[1], tags[2], tags[0], tags[1], plan.crop);

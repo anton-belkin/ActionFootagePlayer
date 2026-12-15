@@ -649,7 +649,7 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | `dlogm/uw_ok` | `mpv/scripts/dlogm/main.lua` | `mpv/scripts/dlogm/uwcolor.lua` |
 | `footage_menu` | — | `mpv/scripts/side-panel/main.lua` |
 | `footage_menu/loaded` | `mpv/scripts/footage-menu/main.lua` | — |
-| `gyroflow` | — | `mpv/scripts/gyroflow/export.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/tour.lua`, `mpv/scripts/workspace/common.lua` and 3 more |
+| `gyroflow` | — | `mpv/scripts/gyroflow/export.lua`, `mpv/scripts/side-panel/main.lua`, `mpv/scripts/side-panel/scrub.lua`, `mpv/scripts/side-panel/tour.lua` and 4 more |
 | `gyroflow/ask_when_slow` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/aspect` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/available` | `mpv/scripts/gyroflow/bundle.lua` | — |
@@ -687,9 +687,11 @@ The page calls the Rust side's Tauri commands (`library/src/main.rs`'s `invoke_h
 | `gyroflow/live_photo` | `mpv/scripts/gyroflow/export.lua`, `mpv/scripts/gyroflow/main.lua`, `mpv/scripts/workspace/batch.lua` | `mpv/scripts/gyroflow/export.lua` |
 | `gyroflow/measuring` | `mpv/scripts/gyroflow/measure.lua` | — |
 | `gyroflow/motion` | `mpv/scripts/gyroflow/bundle.lua` | — |
+| `gyroflow/opened` | `mpv/scripts/gyroflow/bundle.lua` | `mpv/scripts/workspace/viewsave.lua` |
 | `gyroflow/optical` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/orientation` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/photo_system` | `mpv/scripts/gyroflow/export.lua`, `mpv/scripts/gyroflow/main.lua` | `mpv/scripts/gyroflow/export.lua` |
+| `gyroflow/plain` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/project` | `mpv/scripts/gyroflow/bundle.lua` | `mpv/scripts/gyroflow/export.lua` |
 | `gyroflow/project_info` | `mpv/scripts/gyroflow/bundle.lua` | — |
 | `gyroflow/projection` | `mpv/scripts/gyroflow/bundle.lua` | — |
@@ -754,7 +756,7 @@ A key read with nothing listed as its writer is covered by a key above or below 
 | `AFP_GENERATED` | `tools/nas-helper/helper.py`, `tools/stream/afp_stream.py` | — |
 | `AFP_GPU_CLIP` | `vs-gyroflow/src/gpu_table.rs` | `vs-gyroflow/tests/export_gpu.rs` |
 | `AFP_GPU_EXPORT` | — | `vs-gyroflow/tests/export_gpu.rs` |
-| `AFP_GPU_FFMPEG` | `vs-gyroflow/src/bin/gyroflow-export/gpu.rs` | `vs-gyroflow/tests/export_gpu.rs` |
+| `AFP_GPU_FFMPEG` | `vs-gyroflow/src/bin/gyroflow-export/gpu.rs` | `tests/gyroflow_frame_shader_test.py`, `vs-gyroflow/tests/export_gpu.rs`, `vs-gyroflow/tests/plain_lens.rs` |
 | `AFP_GPU_KEEP` | `vs-gyroflow/src/bin/gyroflow-export/gpu.rs` | `tools/edgefill/chain.sh`, `tools/edgefill/synth/run.py` |
 | `AFP_GPU_SDR_CLIPS` | — | `vs-gyroflow/tests/export_gpu.rs` |
 | `AFP_GPU_SERVER_LOG` | `vs-gyroflow/src/bin/gyroflow-gpu-table.rs` | `tests/gpu_ahead_e2e.py` |
@@ -833,7 +835,7 @@ A key read with nothing listed as its writer is covered by a key above or below 
 | `rotation` | number | table, export | `--rotation` |  |
 | `aspect` | string | table, export | `--aspect` | The frame's W:H as it shows |
 | `projection` | number 0–4 | table, export | `--projection` | Gyroflow's output projection, 0-4 |
-| `lens` | stabilized \| recorded \| only \| plain \| off | table, export | `--lens-recorded`, `--lens-only`, `--no-stabilize` | What the warp does: stabilized, stabilized with the lens as recorded, the lens alone, plain: the picture as recorded (only for the denoise after it); off: nothing (the table is never asked then) |
+| `lens` | stabilized \| recorded \| only \| plain \| off | table, export | `--lens-recorded`, `--lens-only`, `--lens-plain`, `--no-stabilize` | What the warp does: stabilized, stabilized with the lens as recorded, the lens alone, plain: the picture as recorded (only for the denoise after it); off: nothing (the table is never asked then) |
 | `interpolation` | bilinear \| bspline \| bicubic \| lanczos \| ewa | table, export | `--gpu-interpolation` | The GPU warp's (bicubic: bicubic9); absent, the export's by the frame rate, as the player's |
 | `engine_interpolation` | bilinear \| bicubic \| lanczos | export | `--interpolation` | The export's pipes path's warp (the quality preset's); absent, Lanczos |
 | `edges` | off \| sphere \| smooth | table, export | `--edges` |  |
@@ -894,6 +896,7 @@ A key read with nothing listed as its writer is covered by a key above or below 
 | `--no-stabilize` |  | the color conversion only, as a clip plays with the stabilization off | — |
 | `--lens-only` |  | the lens corrected (and --projection), nothing smoothed | — |
 | `--lens-recorded` |  | stabilized with the lens left as recorded (no lens correction, no projection) | — |
+| `--lens-plain` |  | the picture as recorded, nothing smoothed, for the temporal denoise after it | — |
 | `--horizon-lock` | <%> | the horizon lock's amount (0-100, 0 off) instead of the project's or preset's | — |
 | `--underwater` | <yes\|no\|auto\|project> | the lens under water or not (Gyroflow's "Lens is underwater"), or as the camera says over the clip, the default: its In water / Out of water (Osmo Action 6), … | — |
 | `--wide` |  | the gyroflow plugin's wider view (Ctrl+g) | — |
@@ -955,5 +958,5 @@ A key read with nothing listed as its writer is covered by a key above or below 
 | `--view` | <p> | a reframe's projection | — |
 | `--background` |  | start at background priority (SIGUSR1 / SIGUSR2 switch it later) | `mpv/scripts/gyroflow/export.lua`, `mpv/scripts/view360/main.lua`, `mpv/scripts/workspace/clippreviews.lua` |
 
-72 flags, from the argument match in `vs-gyroflow/src/bin/gyroflow-export/options.rs`; the full text is `gyroflow-export --help`.
+73 flags, from the argument match in `vs-gyroflow/src/bin/gyroflow-export/options.rs`; the full text is `gyroflow-export --help`.
 <!-- END GENERATED: export-flags -->

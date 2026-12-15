@@ -72,6 +72,9 @@ function M.of_view(v, here)
     end
     s.denoise = pick("denoise")
     s.denoise_strong = pick("denoise_strong")
+    -- Off and as recorded with the denoise saved on: through the warp as recorded, the denoise after it, as it plays
+    -- ("plain": Anton 2026-12-14, the denoise without the stabilization)
+    if s.lens == "off" and v.denoise == true then s.lens = "plain" end
     if type(v.chromatic) == "boolean" then s.chromatic = v.chromatic
     elseif type(session.chromatic) == "boolean" then s.chromatic = session.chromatic
     else s.chromatic = defaults.chromatic ~= false end

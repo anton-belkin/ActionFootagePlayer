@@ -96,6 +96,20 @@ water shows the grain at almost any ISO). Once crossed, it is remembered for the
 No ISO in the file: not needed. A clip the camera steadied may denoise without motion data. Thresholds are still to
 be measured per camera. Inside: the ISO line ("ISO reached 1600 at 0:09: over 800…") and *Stronger*.
 
+**Without the stabilization** (Anton 2026-12-14: "sometimes the camera is mechanically still; off by default, but not
+forbidden; the warning that it may not work can stay"). With the Stabilization off, or nothing to stabilize with (no
+motion data; a lens profile or none), the Denoise is off as the clip opens, whatever the ISO says, unless it's saved on
+for the clip. Switched on, it runs on the picture as recorded: the warp's `plain` mode, nothing turned or smoothed,
+the denoise after it matching each frame to its neighbours by its own search on the picture (as it does around the
+gyro's prediction when stabilized), so a camera that stayed still, or only trembled, is cleaned; one that moved isn't,
+and moving things keep their own pixels as always. Its light is yellow: "On · camera must stay still". A clip with no
+lens profile goes through a neutral lens (`load_manager_as`: no distortion, centre in the middle; with the lens left as
+recorded each pixel is read where it is, `tests/plain_lens.rs`). Exports take the same (`lens` `plain` in the settings,
+`--lens-plain`). Not for a clip the camera steadied, a drone's or Labs DIVE: their picture is steady, the denoise on by
+the ISO and green as before. 360° clips as before.
+
+![Denoise without the stabilization, before and after: a dive clip with the Stabilization off, a phone's clip](../img/simple-panel/redesign16-denoise-without-stab-before-after.jpg)
+
 ## Hints over the video
 
 The worst case is a closed panel: the person never sees the question and the clip quietly plays wrong. So the player
