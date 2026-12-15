@@ -133,7 +133,9 @@ function M.new(env)
             -- the clip's own answer, Auto included: the question is answered
             own = (input.underwater == "yes" or input.underwater == "no" or input.underwater == "auto") and input.underwater or nil,
             folder = (folder.underwater == "yes" or folder.underwater == "no") and folder.underwater or nil,
-            lens = g.available == true,
+            -- (a picture already straight, an iPhone's: its focal length is the lens, nothing to correct, the motion
+            -- measured from the picture with it)
+            lens = g.available == true or (type(g.lens) == "table" and g.lens.focal_only == true),
             zoom_varies = in_camera ~= nil and (in_camera:find("Boost") ~= nil or in_camera:find("RockSteady%+") ~= nil),
             in_camera = in_camera,
             gyro = g.motion == true and not optical,
@@ -405,8 +407,15 @@ function M.new(env)
                          run("script-message-to", "workspace", "folder-set", "underwater", "forget"))
             end
         end
-        -- The lens
+        -- The camera, as Gyroflow or the file's tags name it, and which of a phone's cameras recorded it
         local g = raw.g
+        if not f.is360 and type(g.lens) == "table" then
+            local cam = (g.lens.camera or ""):gsub("^%s+", "")
+            y = input_line(u, ix, iw, y, "camera", cam ~= "" and "dim" or "–", cam ~= "" and ("Camera: " .. cam) or "Camera: not named in the file")
+            -- (a phone's own camera on a line of its own: "telephoto camera, 77 mm" didn't fit beside the name)
+            if cam ~= "" and g.lens.phone then y = u:caption(ix + 18 * s, iw - 18 * s, y - 4 * s, g.lens.phone) end
+        end
+        -- The lens
         if f.is360 then
             -- A 360 camera's own: its lenses, stitched here; its motion in each frame
             local rig = type(g.rig360) == "table" and g.rig360 or {}
@@ -416,6 +425,12 @@ function M.new(env)
         elseif f.zoom_varies then
             y = input_line(u, ix, iw, y, "lens", "!", "Lens: changes as it goes, not supported yet")
             y = u:caption(ix + 18 * s, iw - 18 * s, y, "Next dive: HyperSmooth On instead of AutoBoost, RockSteady instead of RockSteady+")
+        elseif type(g.lens) == "table" and g.lens.focal_only and (g.lens.lens or "") ~= "" then
+            -- A picture the camera already made straight (an iPhone's: curated_lenses.json): a focal length is all
+            -- there is to know, nothing to correct
+            local how = g.lens.lens:match("focal length only, (.*)$") or g.lens.lens
+            y = input_line(u, ix, iw, y, "lens", "✓", "Lens: straight already", { "Change", to("inlens") })
+            y = u:caption(ix + 18 * s, iw - 18 * s, y - 4 * s, how)
         elseif f.lens then
             local l = type(g.lens) == "table" and g.lens or {}
             local name = (l.lens or "") ~= "" and l.lens ~= "in the file" and l.lens or (l.camera or ""):gsub("^%s+", "")
@@ -429,10 +444,13 @@ function M.new(env)
         else
             local l = type(g.lens) == "table" and g.lens or {}
             y = input_line(u, ix, iw, y, "lens", bad.lens and "!" or "–", "Lens: not known")
-            -- No profile: the lens type it was recorded in (or given) when it's named, and the camera's own number for
-            -- the mode, for trying lenses on it
+            -- Why, plainly: what Gyroflow's database has of the camera (lens_pick::missing); else the lens type it was
+            -- recorded in (or given) when it's named, and the camera's own number for the mode, for trying lenses on it
+            local why = l.missing
             local what = l.type_label and (l.type_label .. (l.mode and (", mode " .. l.mode) or "")) or l.mode and ("mode " .. l.mode) or nil
-            if what or (l.camera or "") ~= "" then
+            if why and why ~= "" then
+                y = u:caption(ix + 18 * s, iw - 18 * s, y - 4 * s, why)
+            elseif what or (l.camera or "") ~= "" then
                 y = u:caption(ix + 18 * s, iw - 18 * s, y - 4 * s, "No ready lens" .. (what and (" (" .. what .. ")") or "")
                               .. ((l.camera or "") ~= "" and (" for the " .. (l.camera:gsub("^%s+", ""))) or ""))
             end

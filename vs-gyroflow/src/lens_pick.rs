@@ -248,9 +248,18 @@ pub enum Profile {
     /// No lens distortion: the picture taken as a pinhole camera's with this focal length, for a picture the camera has
     /// already made straight (in-camera stabilization, distortion correction). `focal_35mm`: its 35 mm equivalent, on the
     /// diagonal as cameras give it; or `hfov`: how wide the picture is, in degrees across
+    ///
+    /// `from_file`: the clip's own 35 mm focal length where its file says it (camera_meta.rs: an iPhone's
+    /// focal_length.35mm_equivalent), times `crop`, how much narrower the video is than that (the phone's stabilization
+    /// crops it), or the crop of the phone's camera that recorded it (`crops`, by camera_meta's lens: "wide",
+    /// "ultra wide", "telephoto", "front"); `focal_35mm` or `hfov` then only where the file doesn't say, none: no lens
+    /// from it
     Focal {
         #[serde(default)] focal_35mm: Option<f64>,
         #[serde(default)] hfov: Option<f64>,
+        #[serde(default)] from_file: bool,
+        #[serde(default)] crop: Option<f64>,
+        #[serde(default)] crops: HashMap<String, f64>,
     },
 }
 
@@ -259,6 +268,9 @@ impl Profile {
     pub fn describe(&self) -> String {
         match self {
             Profile::Named(s) => s.clone(),
+            Profile::Focal { from_file: true, crops, .. } if !crops.is_empty() => "focal length only, the file's × its camera's stabilization crop".into(),
+            Profile::Focal { from_file: true, crop, .. } => format!("focal length only, the file's{}",
+                crop.filter(|c| *c != 1.0).map(|c| format!(" × {c} (stabilization crop)")).unwrap_or_default()),
             Profile::Focal { focal_35mm: Some(f), .. } => format!("focal length only, {f} mm (35 mm equivalent)"),
             Profile::Focal { hfov: Some(a), .. } => format!("focal length only, {a}° across"),
             Profile::Focal { .. } => "focal length only, but neither focal_35mm nor hfov given".into(),
@@ -402,10 +414,20 @@ pub fn lists() -> std::sync::Arc<Lists> {
 // A camera as the list and Gyroflow name it, compared without case and spaces ("DJI OsmoAction6", "DJI Osmo Action 6")
 fn camera_key(camera: &str) -> String { camera.to_lowercase().replace(' ', "") }
 
+/// A camera's entry in the curated list: its own, else the longest one named by a prefix and "*" ("Apple iPhone*": every
+/// iPhone, a model's own entry still first)
+fn camera_entry<'a>(l: &'a Lists, camera: &str) -> Option<&'a CuratedCamera> {
+    let key = camera_key(camera);
+    if key.is_empty() { return None; }
+    l.cameras.get(&key).or_else(|| l.cameras.iter()
+        .filter(|(k, _)| k.strip_suffix('*').is_some_and(|p| !p.is_empty() && key.starts_with(p)))
+        .max_by_key(|(k, _)| k.len()).map(|(_, c)| c))
+}
+
 /// The lens types the curated list has for a camera ("DJI OsmoAction6"), in its order: what the Library offers for
 /// the clips selected. Empty for a camera it hasn't
 pub fn lens_types(camera: &str) -> Vec<LensType> {
-    lists().cameras.get(&camera_key(camera)).map(|c| c.types.clone()).unwrap_or_default()
+    camera_entry(&lists(), camera).map(|c| c.types.clone()).unwrap_or_default()
 }
 
 /// The type the camera recorded the clip in, as the curated list names it ("wide"), by the camera's own number for its
@@ -415,7 +437,7 @@ pub fn recorded_type(camera: &str, path: &str) -> Option<String> { recorded_type
 /// `recorded_type`, else by Gyroflow's name for the lens mode (`lens_mode`: "Wide", "Linear"; "" for none)
 pub fn recorded_type_named(camera: &str, path: &str, lens_mode: &str) -> Option<String> {
     let l = lists();
-    let c = l.cameras.get(&camera_key(camera))?;
+    let c = camera_entry(&l, camera)?;
     if let Some(t) = crate::probe::recorded_lens_mode(path).and_then(|m| c.recorded.get(&m.to_string())) { return Some(t.clone()); }
     let name = lens_mode.trim().to_lowercase();
     if name.is_empty() { return None; }
@@ -424,20 +446,27 @@ pub fn recorded_type_named(camera: &str, path: &str, lens_mode: &str) -> Option<
 
 /// The type the curated list gives a camera's clips that neither were given one nor recorded one it names
 pub fn default_type(camera: &str) -> Option<String> {
-    lists().cameras.get(&camera_key(camera))?.default.clone()
+    camera_entry(&lists(), camera)?.default.clone()
 }
 
 /// A camera as the player names it: Gyroflow's brand and model, or, when Gyroflow doesn't know the model (a Mini 4
 /// Pro: "DJI") or the camera at all (a Mavic Pro's MOV, a HERO3), the one the file names (`geotag::dji_model`: DJI's
 /// own header, the camera code in ©mdl, or for a clip saved again by DJI's muxer the drone's photos beside it;
-/// `geotag::gopro_model`: an older GoPro's firmware)
+/// `geotag::gopro_model`: an older GoPro's firmware), else the one its tags name (camera_meta.rs: an iPhone's "Apple
+/// iPhone 14 Pro", a camera's ©mak/©mod)
 pub fn camera_name(brand: &str, model: &str, path: &str) -> String {
+    named(brand, model, path, &mut || crate::camera_meta::read(std::path::Path::new(path)))
+}
+
+/// `camera_name`, its tags read by `meta` (once, and only when nothing before them names the camera)
+fn named(brand: &str, model: &str, path: &str, meta: &mut dyn FnMut() -> Option<crate::camera_meta::CameraMeta>) -> String {
     let gyroflow = format!("{brand} {model}").trim().to_string();
     if !model.trim().is_empty() { return gyroflow; }
     let p = std::path::Path::new(path);
+    let ok = |c: &String| brand.trim().is_empty() || camera_key(c).starts_with(&camera_key(brand));
     match crate::geotag::dji_model(p).or_else(|| crate::geotag::gopro_model(p)) {
-        Some(c) if brand.trim().is_empty() || camera_key(&c).starts_with(&camera_key(brand)) => c,
-        _ => gyroflow,
+        Some(c) if ok(&c) => c,
+        _ => meta().map(|m| m.name()).filter(|c| !c.is_empty() && ok(c)).unwrap_or(gyroflow),
     }
 }
 
@@ -455,6 +484,8 @@ pub struct Clip {
     /// How the camera stabilized the picture itself where Gyroflow's identifier doesn't say (a DJI's EIS:
     /// probe::stabilized_in_camera, "" for off), None where it says or nothing does
     pub in_camera: Option<String>,
+    /// What its tags say of its camera and lens, where Gyroflow doesn't read the camera (camera_meta.rs: an iPhone's)
+    pub meta: Option<crate::camera_meta::CameraMeta>,
 }
 
 impl Clip {
@@ -466,7 +497,7 @@ impl Clip {
     }
     fn with(path: &str, id: &CameraIdentifier, in_camera: Option<String>) -> Clip {
         Clip { camera: camera_name(&id.brand, &id.model, path), lens_mode: id.lens_info.clone(), width: id.video_width, height: id.video_height,
-               fps: id.fps as f64 / 1000.0, id: Some(id.clone()), in_camera }
+               fps: id.fps as f64 / 1000.0, id: Some(id.clone()), in_camera, meta: None }
     }
     /// From telemetry-parser's reading of the file and the video's size and rate
     pub fn from_input(path: &str, input: &gyroflow_core::telemetry_parser::Input, width: usize, height: usize, fps: f64) -> Clip {
@@ -476,12 +507,24 @@ impl Clip {
                 let in_camera = if id.additional.is_empty() { crate::probe::stabilized_in_camera(&input.camera_type(), input.samples.as_deref().unwrap_or_default()) } else { None };
                 Clip::with(path, &id, in_camera)
             }
-            Err(_) => Clip { camera: camera_name(&input.camera_type(), input.camera_model().map(|s| s.as_str()).unwrap_or(""), path), width, height, fps, ..Default::default() },
+            Err(_) => Clip::named(&input.camera_type(), input.camera_model().map(|s| s.as_str()).unwrap_or(""), path, width, height, fps),
         }
     }
     /// A clip Gyroflow doesn't read: by what its file says alone
     pub fn from_file(path: &str, width: usize, height: usize, fps: f64) -> Clip {
-        Clip { camera: camera_name("", "", path), width, height, fps, ..Default::default() }
+        Clip::named("", "", path, width, height, fps)
+    }
+    /// A clip Gyroflow has no identifier for: named by `camera_name`, its lens mode the phone's camera that recorded it
+    /// (camera_meta.rs: "front", "wide", "telephoto 77 mm"), what the lens of each of the player's ways is kept by
+    fn named(brand: &str, model: &str, path: &str, width: usize, height: usize, fps: f64) -> Clip {
+        let mut read = None;
+        let camera = named(brand, model, path, &mut || { let m = crate::camera_meta::read(std::path::Path::new(path)); read = Some(m.clone()); m });
+        let meta = read.flatten().filter(|m| m.name() == camera);
+        let lens_mode = meta.as_ref().and_then(|m| m.lens.clone().map(|k| match (k.as_str(), m.focal_35mm) {
+            ("telephoto", Some(f)) => format!("telephoto {} mm", f.round()),
+            _ => k,
+        })).unwrap_or_default();
+        Clip { camera, lens_mode, width, height, fps, meta, ..Default::default() }
     }
     /// Its lens type: the one given by hand, else the one recorded, else its camera's default
     pub fn lens_type(&self, path: &str) -> Option<String> {
@@ -586,9 +629,19 @@ pub fn focal_profile(focal_35mm: Option<f64>, hfov: Option<f64>, w: usize, h: us
 }
 
 /// The lens profile a curated type's profile is, for a video of this size, with the name it's shown by
-fn load_profile(p: &Profile, dir: Option<&std::path::Path>, w: usize, h: usize) -> Result<(LensProfile, String, bool), String> {
+/// (`file`: the clip's own 35 mm focal length, where its file says it, and which of a phone's cameras recorded it: for a
+/// Focal type `from_file`)
+fn load_profile(p: &Profile, dir: Option<&std::path::Path>, w: usize, h: usize, file: Option<(f64, Option<&str>)>) -> Result<(LensProfile, String, bool), String> {
     match p {
-        Profile::Focal { focal_35mm, hfov } => Ok((focal_profile(*focal_35mm, *hfov, w, h)?, p.describe(), false)),
+        Profile::Focal { from_file: true, crop, crops, .. } if file.is_some_and(|(f, _)| f > 0.0) => {
+            let (f, lens) = file.unwrap_or_default();
+            let c = lens.and_then(|l| crops.get(l)).copied().or(*crop).filter(|c| *c > 0.0).unwrap_or(1.0);
+            let mm = (f * c * 10.0).round() / 10.0;
+            let name = if c == 1.0 { format!("focal length only, {f} mm from the file (35 mm equivalent)") }
+                       else { format!("focal length only, {f} mm from the file × {c} = {mm} mm (35 mm equivalent, stabilization crop)") };
+            Ok((focal_profile(Some(f * c), None, w, h)?, name, false))
+        }
+        Profile::Focal { focal_35mm, hfov, .. } => Ok((focal_profile(*focal_35mm, *hfov, w, h)?, p.describe(), false)),
         Profile::Named(key) => {
             if let Some(lp) = db().get_by_id(key) { return Ok((lp.clone(), lp.get_display_name(), lp.official)); }
             let path = std::path::Path::new(key);
@@ -645,9 +698,20 @@ pub fn for_mode(path: &str, clip: &Clip, in_file: bool) -> Option<Pick> {
         let file_first = in_file && t.file_first && !by_hand;
         if let Some(p) = t.profile_for(clip.width, clip.height).filter(|_| !file_first && (by_hand || local.is_none())) {
             let focal_only = matches!(p, Profile::Focal { .. });
-            match load_profile(p, t.dir.as_deref(), clip.width, clip.height) {
-                Ok((profile, name, official)) => return Some(Pick { profile, name, official, votes: (0, 0), exact: false, curated: Some(t.label.clone()), focal_only, local: None }),
-                Err(e) => log::error!("Curated lenses, {} {}: {e}", clip.camera, t.id),
+            let meta = clip.meta.as_ref();
+            let file_focal = meta.and_then(|m| m.focal_35mm);
+            let file = file_focal.map(|f| (f, meta.and_then(|m| m.lens.as_deref())));
+            // (a phone's type that takes the file's focal length, for a clip whose file doesn't say it: no lens from it)
+            let nothing = matches!(p, Profile::Focal { from_file: true, focal_35mm: None, hfov: None, .. }) && file_focal.is_none();
+            if !nothing {
+                match load_profile(p, t.dir.as_deref(), clip.width, clip.height, file) {
+                    Ok((mut profile, name, official)) => {
+                        // The file's own readout, where it has one (an iPhone 5s's)
+                        if focal_only { if let Some(r) = meta.and_then(|m| m.readout_ms) { profile.frame_readout_time = Some(r); } }
+                        return Some(Pick { profile, name, official, votes: (0, 0), exact: false, curated: Some(t.label.clone()), focal_only, local: None });
+                    }
+                    Err(e) => log::error!("Curated lenses, {} {}: {e}", clip.camera, t.id),
+                }
             }
         }
     }
@@ -656,6 +720,8 @@ pub fn for_mode(path: &str, clip: &Clip, in_file: bool) -> Option<Pick> {
         let name = l.label().trim_end_matches(&format!(", {}", l.how)).to_string();
         return Some(Pick { profile: l.profile, name, official: false, votes: (0, 0), exact: true, curated: None, focal_only: false, local: Some(l.how) });
     }
+    // A phone's (camera_meta.rs): by its model, its camera and the clip's size
+    if clip.id.is_none() { return clip.meta.as_ref().and_then(|m| phone_pick(m, clip.width, clip.height, clip.fps)); }
     pick(clip.id.as_ref()?).filter(|p| p.exact && p.profile.frame_readout_time.is_some_and(|r| r != 0.0) && !voted_down(p.votes))
 }
 
@@ -703,8 +769,10 @@ pub fn candidates(path: &str, clip: &Clip, limit: usize) -> Vec<(Candidate, Lens
             let (va, vt) = (aspect(clip.width, clip.height), aspect(clip.height, clip.width));
             if (pa / va - 1.0).abs() > 0.01 && (pa / vt - 1.0).abs() > 0.01 { continue; }
             let pid = normalized(&p.identifier);
-            let exact = !pid.is_empty() && pid == wanted;
-            let readout = p.frame_readout_time.is_some_and(|r| r != 0.0);
+            // (a phone's: made for its model, the camera that recorded it and its size, phone_fits)
+            let phone = clip.meta.as_ref().is_some_and(|m| phone_fits(m, &p, clip.width, clip.height));
+            let exact = (!pid.is_empty() && pid == wanted) || phone;
+            let readout = p.frame_readout_time.is_some_and(|r| r != 0.0) || (phone && clip.meta.as_ref().is_some_and(|m| m.readout_ms.is_some()));
             let same_mode = !prefix.is_empty() && profile_prefix(&p) == prefix;
             let stars = if good + bad == 0 { 25 } else { (50.0 * good as f64 / (good + bad) as f64).round() as i64 };
             let rank = (!voted_down((good, bad)), exact, same_mode, readout,
@@ -712,7 +780,10 @@ pub fn candidates(path: &str, clip: &Clip, limit: usize) -> Vec<(Candidate, Lens
                         nearness(p.fps, clip.fps), official, stars);
             let how = if official { "official".to_string() } else if good + bad == 0 { "no votes".into() } else { format!("{:.1}★", 5.0 * good as f64 / (good + bad) as f64) };
             let label = format!("{name} ({how}{})", if readout { "" } else { ", no readout" });
-            found.push((rank, Candidate { id: format!("db:{dbkey}#{n}"), label, local: false, exact: exact && readout, readout }, p));
+            // (a phone's readout, written into its file, over the profile's: as phone_pick takes it)
+            let mut p = p;
+            if phone { if let Some(r) = clip.meta.as_ref().and_then(|m| m.readout_ms) { p.frame_readout_time = Some(r); } }
+            found.push((rank, Candidate { id: format!("db:{dbkey}#{n}"), label, local: false, exact: (exact && readout) || phone, readout }, p));
         }
     }
     found.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
@@ -779,6 +850,101 @@ pub(crate) fn load_into(stab: &StabilizationManager, pick: &Pick) -> bool {
         params.frame_readout_direction = frd.unwrap_or(if fr < 0.0 { gyroflow_core::stabilization_params::ReadoutDirection::BottomToTop } else { gyroflow_core::stabilization_params::ReadoutDirection::TopToBottom });
     }
     true
+}
+
+// ---- A phone's lens, from what its file says (camera_meta.rs) ----
+//
+// Gyroflow knows no phone's camera from its file (telemetry-parser reads none of an iPhone's), and its database's phone
+// profiles have no identifier to match: their authors wrote the model and the lens as they liked ("iPhone 13 pro max",
+// "Wide 26mm 1x", "0,5 Wide"). A phone's clip takes a profile of the same maker and model (camera_meta::normalized_model),
+// for the camera that recorded it (camera_meta::profile_lens of what the author wrote: wide, ultra wide, telephoto,
+// front; never an add-on lens) and the clip's size, turned or not (Anton's task, 2026-12-14: model, lens and
+// resolution). Of those the one not voted down, of the nearest frame rate, official, the most stars. The readout the
+// phone wrote into the file (an iPhone 5s's) goes over the profile's; most have none (said in its name): a phone
+// steadies its video itself, which takes the rolling shutter out with it. Whether the phone's own stabilization cropped
+// the picture isn't in the file: the profiles were mostly calibrated with it off.
+
+/// A profile of Gyroflow's database for the phone `m` names (its maker and model), and which of its cameras it's for
+fn phone_profiles(m: &crate::camera_meta::CameraMeta) -> Vec<(String, LensProfile, Option<&'static str>)> {
+    let (make, model) = (m.make.trim().to_lowercase(), crate::camera_meta::normalized_model(&m.model));
+    if model.is_empty() { return vec![]; }
+    let mut out: Vec<(String, LensProfile, Option<&'static str>)> = db().profiles()
+        .filter(|(k, p)| !k.ends_with(".gyroflow") && !p.has_interpolations() && p.fisheye_params.camera_matrix.len() == 3)
+        .filter(|(_, p)| p.camera_brand.trim().to_lowercase() == make && crate::camera_meta::normalized_model(&p.camera_model) == model)
+        .map(|(k, p)| {
+            let lens = crate::camera_meta::profile_lens(&format!("{} {}", p.lens_model, p.camera_setting))
+                .or_else(|| crate::camera_meta::profile_lens(&p.camera_model));
+            (k.clone(), p.clone(), lens)
+        }).collect();
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
+}
+
+/// A profile's size fits a clip's: the same, or turned
+fn profile_size_fits(p: &LensProfile, w: usize, h: usize) -> bool {
+    let (pw, ph) = (p.calib_dimension.w, p.calib_dimension.h);
+    w > 0 && h > 0 && ((pw, ph) == (w, h) || (pw, ph) == (h, w))
+}
+
+/// The lens of a phone's clip from Gyroflow's database (this part's head): None when its file doesn't say which camera
+/// recorded it, or none is made for that camera at its size (`missing` says what there is)
+pub fn phone_pick(m: &crate::camera_meta::CameraMeta, w: usize, h: usize, fps: f64) -> Option<Pick> {
+    let kind = m.lens.as_deref()?;
+    let votes = votes();
+    let mut best: Option<((bool, i64, bool, i64), Pick)> = None;
+    for (_, p, lens) in phone_profiles(m) {
+        if lens != Some(kind) || !profile_size_fits(&p, w, h) { continue; }
+        let (good, bad) = p.checksum.as_ref().and_then(|c| votes.get(c)).copied().unwrap_or((0, 0));
+        let stars = if good + bad == 0 { 25 } else { (50.0 * good as f64 / (good + bad) as f64).round() as i64 };
+        let rank = (!voted_down((good, bad)), nearness(p.fps, fps), p.official, stars);
+        if best.as_ref().is_some_and(|(r, _)| *r >= rank) { continue; }
+        let mut profile = p.clone();
+        if let Some(r) = m.readout_ms { profile.frame_readout_time = Some(r); }
+        let readout = profile.frame_readout_time.is_some_and(|r| r != 0.0);
+        let name = format!("{}{}", p.get_display_name(), if readout { "" } else { ", no readout" });
+        // Made for its frame rate too (within 1 %): else the nearest
+        let exact = rank.1 == 0;
+        best = Some((rank, Pick { profile, name, official: p.official, votes: (good, bad), exact, curated: None, focal_only: false, local: None }));
+    }
+    best.map(|(_, p)| p)
+}
+
+/// Whether a profile of Gyroflow's database is made for a phone's clip: its model, the camera that recorded it and
+/// its size (`phone_pick`'s choice is among these)
+fn phone_fits(m: &crate::camera_meta::CameraMeta, p: &LensProfile, w: usize, h: usize) -> bool {
+    let Some(kind) = m.lens.as_deref() else { return false };
+    m.make.trim().eq_ignore_ascii_case(p.camera_brand.trim()) && crate::camera_meta::normalized_model(&m.model) == crate::camera_meta::normalized_model(&p.camera_model)
+        && profile_size_fits(p, w, h)
+        && crate::camera_meta::profile_lens(&format!("{} {}", p.lens_model, p.camera_setting)).or_else(|| crate::camera_meta::profile_lens(&p.camera_model)) == Some(kind)
+}
+
+/// Why a clip has no ready lens, in a sentence the panel and the Library show: for a phone, what Gyroflow's database has
+/// of its model ("Gyroflow's lens database has the iPhone 14 Pro's wide camera at 3840×2160, not at 1280×720"); for
+/// another camera, the mode none is made for exactly (`mode_key`); "" when its camera isn't known
+pub fn missing(clip: &Clip, mode_key: &str) -> String {
+    let size = |w: usize, h: usize| format!("{w}×{h}");
+    let Some(m) = clip.meta.as_ref().filter(|m| m.is_phone()) else {
+        return if clip.camera.trim().is_empty() { String::new() }
+               else { format!("Gyroflow's lens database has none made for exactly this mode ({})", mode_key.replace('x', "×")) };
+    };
+    let model = m.model.trim();
+    let Some(kind) = m.lens.as_deref() else { return format!("The file doesn't say which of the {model}'s cameras recorded it") };
+    let all = phone_profiles(m);
+    if all.is_empty() { return format!("Gyroflow's lens database has nothing for the {model}"); }
+    let mine: Vec<&LensProfile> = all.iter().filter(|(_, _, l)| *l == Some(kind)).map(|(_, p, _)| p).collect();
+    if mine.is_empty() {
+        let mut kinds: Vec<&str> = all.iter().filter_map(|(_, _, l)| *l).filter(|l| *l != "other").collect();
+        kinds.sort();
+        kinds.dedup();
+        let has = match kinds.len() { 0 => "lenses of no camera it names".to_string(), 1 => format!("its {} camera", kinds[0]),
+                                      _ => format!("its {} and {} cameras", kinds[..kinds.len() - 1].join(", "), kinds[kinds.len() - 1]) };
+        return format!("Gyroflow's lens database has the {model}'s {}, not its {kind} camera", has.trim_start_matches("its "));
+    }
+    let mut sizes: Vec<(usize, usize)> = mine.iter().map(|p| (p.calib_dimension.w.max(p.calib_dimension.h), p.calib_dimension.w.min(p.calib_dimension.h))).collect();
+    sizes.sort_by(|a, b| b.cmp(a));
+    sizes.dedup();
+    let list = sizes.iter().map(|(a, b)| size(*a, *b)).collect::<Vec<_>>().join(", ");
+    format!("Gyroflow's lens database has the {model}'s {kind} camera at {list}, not at {}", size(clip.width.max(clip.height), clip.width.min(clip.height)))
 }
 
 // ---- A Gyroflow project's lens kept in the user's list, for every clip of its camera, mode and size ----
@@ -1099,25 +1265,64 @@ mod tests {
         assert_eq!((a6.default.as_deref(), a6.types.len()), (Some("flat"), 3));
         let wide = &a6.types[0];
         assert_eq!(wide.label, "Wide (mine)");
-        assert_eq!(wide.profile_for(3840, 2160), Some(&Profile::Focal { focal_35mm: Some(16.0), hfov: None }));
+        assert_eq!(wide.profile_for(3840, 2160), Some(&Profile::Focal { focal_35mm: Some(16.0), hfov: None, from_file: false, crop: None, crops: HashMap::new() }));
         assert_eq!(wide.profile_for(2880, 3840), Some(&Profile::Named("mine.json".into())));
-        assert_eq!(wide.profile_for(1440, 1080), Some(&Profile::Focal { focal_35mm: None, hfov: Some(90.0) }));
+        assert_eq!(wide.profile_for(1440, 1080), Some(&Profile::Focal { focal_35mm: None, hfov: Some(90.0), from_file: false, crop: None, crops: HashMap::new() }));
         assert_eq!(wide.profile_for(1080, 1080), None);
         // 16 mm on the diagonal of 4K 16:9: 4406 px / 43.27 mm * 16 mm
-        let (lp, name, _) = load_profile(wide.profile_for(3840, 2160).unwrap(), wide.dir.as_deref(), 3840, 2160).unwrap();
+        let (lp, name, _) = load_profile(wide.profile_for(3840, 2160).unwrap(), wide.dir.as_deref(), 3840, 2160, None).unwrap();
         let f = lp.fisheye_params.camera_matrix[0][0];
         assert!((f - 16.0 * (3840f64.powi(2) + 2160f64.powi(2)).sqrt() / 43.2666).abs() < 0.01, "{f}");
         assert!(name.starts_with("focal length only"), "{name}");
         // As Gyroflow takes a profile handed to it as text (StabilizationManager::load_lens_profile)
         assert!(LensProfile::default().load_from_data(&lp.get_json().unwrap()).is_ok());
-        let (lp, name, _) = load_profile(wide.profile_for(2880, 3840).unwrap(), wide.dir.as_deref(), 2880, 3840).unwrap();
+        let (lp, name, _) = load_profile(wide.profile_for(2880, 3840).unwrap(), wide.dir.as_deref(), 2880, 3840, None).unwrap();
         assert_eq!((lp.calib_dimension.w, name.as_str()), (3840, "mine.json"));
-        let (lp, _, _) = load_profile(&Profile::Focal { focal_35mm: None, hfov: Some(90.0) }, None, 1440, 1080).unwrap();
+        let (lp, _, _) = load_profile(&Profile::Focal { focal_35mm: None, hfov: Some(90.0), from_file: false, crop: None, crops: HashMap::new() }, None, 1440, 1080, None).unwrap();
         assert!((lp.fisheye_params.camera_matrix[0][0] - 720.0).abs() < 0.01);
-        assert!(load_profile(&Profile::Named("nope.json".into()), Some(&dir), 100, 100).is_err());
-        assert!(load_profile(&Profile::Focal { focal_35mm: None, hfov: None }, None, 100, 100).is_err());
+        assert!(load_profile(&Profile::Named("nope.json".into()), Some(&dir), 100, 100, None).is_err());
+        assert!(load_profile(&Profile::Focal { focal_35mm: None, hfov: None, from_file: false, crop: None, crops: HashMap::new() }, None, 100, 100, None).is_err());
         assert!(parse_list("{ \"cameras\": { \"x\": { \"types\": 5 } } }", None).is_err());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // Cameras whose picture is already straight: every iPhone by "Apple iPhone*", its focal length from the file
+    #[test]
+    fn straight_cameras() {
+        let mut base = parse_list(include_str!("../resources/curated_lenses.json"), None).unwrap();
+        let l = |c: HashMap<String, CuratedCamera>| Lists { cameras: c, user_file: None, user_error: None };
+        let built = l(base.clone());
+        let iphone = camera_entry(&built, "Apple iPhone 14 Pro").expect("every iPhone");
+        assert_eq!(iphone.default.as_deref(), Some("straight"));
+        let Some(Profile::Focal { from_file: true, crop: Some(main), crops, .. }) = &iphone.types[0].profile else { panic!("{:?}", iphone.types[0].profile) };
+        // Measured on the 14 Pro's own clips (#417): main 1.21, ultra wide 1.18; the telephoto's from Gyroflow's profiles
+        assert_eq!((*main, crops.get("ultra wide").copied(), crops.get("telephoto").copied()), (1.21, Some(1.18), Some(1.27)));
+        assert!(camera_entry(&built, "Apple iPad Pro").is_none() && camera_entry(&built, "").is_none());
+        assert!(camera_entry(&built, "DJI Mini4 Pro").is_some_and(|c| c.default.as_deref() == Some("main")));
+        // A model's own entry before the pattern; the longest pattern before a shorter one
+        let top = parse_list(r#"{ "cameras": {
+            "Apple iPhone 5s": { "default": "old", "types": [ { "id": "old", "label": "Old", "profile": { "focal_35mm": 30 } } ] },
+            "Apple iPhone 15*": { "default": "f", "types": [ { "id": "f", "label": "Fifteen", "profile": { "from_file": true, "crop": 1.2, "focal_35mm": 26 } } ] } } }"#, None).unwrap();
+        lay_over(&mut base, top);
+        let mine = l(base);
+        assert_eq!(camera_entry(&mine, "Apple iPhone 5s").unwrap().default.as_deref(), Some("old"));
+        assert_eq!(camera_entry(&mine, "Apple iPhone 15 Pro Max").unwrap().default.as_deref(), Some("f"));
+        assert_eq!(camera_entry(&mine, "Apple iPhone 14").unwrap().default.as_deref(), Some("straight"));
+        // The file's focal length times the crop; without it the type's own focal length, else nothing
+        let f15 = Profile::Focal { focal_35mm: Some(26.0), hfov: None, from_file: true, crop: Some(1.2),
+                                   crops: HashMap::from([("ultra wide".to_string(), 1.5)]) };
+        let (lp, name, _) = load_profile(&f15, None, 1920, 1080, Some((24.0, Some("wide")))).unwrap();
+        assert!((lp.fisheye_params.camera_matrix[0][0] - 28.8 * 1920f64.hypot(1080.0) / 43.2666).abs() < 0.01);
+        assert!(name.contains("24 mm from the file × 1.2 = 28.8 mm"), "{name}");
+        // The camera's own crop where the list has one
+        let (lp, name, _) = load_profile(&f15, None, 1920, 1080, Some((14.0, Some("ultra wide")))).unwrap();
+        assert!((lp.fisheye_params.camera_matrix[0][0] - 21.0 * 1920f64.hypot(1080.0) / 43.2666).abs() < 0.01);
+        assert!(name.contains("14 mm from the file × 1.5 = 21 mm"), "{name}");
+        let (lp, _, _) = load_profile(&f15, None, 1920, 1080, None).unwrap();
+        assert!((lp.fisheye_params.camera_matrix[0][0] - 26.0 * 1920f64.hypot(1080.0) / 43.2666).abs() < 0.01);
+        assert!(load_profile(&Profile::Focal { focal_35mm: None, hfov: None, from_file: true, crop: None, crops: HashMap::new() }, None, 1920, 1080, None).is_err());
+        assert_eq!(Profile::Focal { focal_35mm: None, hfov: None, from_file: true, crop: Some(1.27), crops: HashMap::new() }.describe(),
+                   "focal length only, the file's × 1.27 (stabilization crop)");
     }
 
     const OSMO_STANDARD: &str = "DJI/DJI_Osmo Action_standard_,_4k_16by9_3840x2160-59.94fps.json";
@@ -1201,7 +1406,7 @@ mod tests {
         // SAFETY: no other test reads this variable or the user's list
         unsafe { std::env::set_var("AFP_CURATED_LENSES", &list); }
         let video = dir.join("GX010001.MP4").display().to_string();
-        let clip = Clip { camera: "GoPro HERO7 Black".into(), lens_mode: "Wide".into(), width: 1920, height: 1080, fps: 59.94, id: None, in_camera: None };
+        let clip = Clip { camera: "GoPro HERO7 Black".into(), lens_mode: "Wide".into(), width: 1920, height: 1080, fps: 59.94, id: None, in_camera: None, meta: None };
         let hero7 = db().get_by_id("gopro-hero7black-wide-1920x1080@59940-hseis").unwrap().get_json_value().unwrap();
         let lens = lens_of_project(&serde_json::json!({ "calibration_data": hero7 })).unwrap();
         let k = list_key(&video, &clip).unwrap();

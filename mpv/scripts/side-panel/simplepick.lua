@@ -198,7 +198,8 @@ function M.new(env)
         end
         if not d then return u:caption(x, w, y + 6 * s, "Reading its lenses…") end
         local cam = (l.camera or ""):gsub("^%s+", "")
-        y = u:heading(x, w, y + 4 * s, "Profiles for " .. (cam ~= "" and cam or "this camera"))
+        y = u:heading(x, w, y + 4 * s, "Profiles for " .. (cam ~= "" and cam or "this camera") .. (l.phone and (", " .. l.phone) or ""))
+        if l.missing and l.missing ~= "" and (l.lens or "") == "" then y = u:caption(x, w, y, l.missing) end
         local list = type(d.lenses) == "table" and d.lenses or {}
         local tried = pv and pv.view == "inlens" and pv.value or nil
         local VERDICT = { good = "Fits", single = "Fits", loose = "Not reliable", poor = "Doesn't fit", clip = "Tried" }

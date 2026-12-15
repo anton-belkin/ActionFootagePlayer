@@ -28,13 +28,16 @@ pub fn probe_input<T: Read + Seek>(file: &mut T, size: u64, path: &str, options:
     Input::from_stream_with_options(file, size, path, progress, cancel, InputOptions { probe_only: true, ..options })
 }
 
-/// The camera's maker and model as its metadata says (telemetry-parser's), for a still's Exif
+/// The camera's maker and model as its metadata says (telemetry-parser's, else the file's tags: camera_meta.rs, an
+/// iPhone's), for a still's Exif
 pub fn camera(path: &str) -> Option<(String, Option<String>)> {
+    let tags = || crate::camera_meta::read(std::path::Path::new(path)).filter(|m| !m.make.is_empty())
+        .map(|m| (m.make.clone(), Some(m.model.clone()).filter(|x| !x.is_empty())));
     let mut file = std::fs::File::open(path).ok()?;
     let size = file.metadata().ok()?.len();
-    let input = probe_input(&mut file, size, path, InputOptions::default()).ok()?;
+    let Ok(input) = probe_input(&mut file, size, path, InputOptions::default()) else { return tags() };
     let maker = input.camera_type();
-    if maker.is_empty() { return None; }
+    if maker.is_empty() { return tags(); }
     Some((maker, input.camera_model().map(|m| m.to_string()).filter(|m| !m.is_empty())))
 }
 
@@ -204,8 +207,8 @@ pub struct LensInfo {
     /// (a drone's), null for none
     pub default: Option<String>,
     /// The lens loaded is a focal length alone: nothing in the picture to correct, so the player doesn't add the
-    /// filter to correct it (camera_and_lens says "" for it)
-    #[serde(skip)]
+    /// filter to correct it (camera_and_lens says "" for it); the side panel says "straight already" for it. Only when true
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
     pub focal_only: bool,
     /// The lens mode the camera wrote, as its number (DJI's fov_type, the HERO4's SETT), for a camera with lens types: shown as
     /// "Unknown (mode 6)" while the curated list doesn't name it
@@ -236,6 +239,13 @@ pub struct LensInfo {
     /// The lenses to choose from (lens_pick::candidates), nearest first: only with --lens
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub candidates: Vec<lens_pick::Candidate>,
+    /// What the file's tags say of its camera and lens, where Gyroflow doesn't read the camera (camera_meta.rs: an
+    /// iPhone's {make, model, software, lens_model, lens: "wide"…"front", focal_35mm, readout_ms, from}), else null
+    pub meta: Option<crate::camera_meta::CameraMeta>,
+    /// Why there's no ready lens, in a sentence (lens_pick::missing: "Gyroflow's lens database has nothing for the
+    /// iPhone 5s"); absent with a lens, or when the camera isn't known
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub missing: String,
 }
 
 pub fn lens_info(path: &str) -> Option<LensInfo> {
@@ -243,6 +253,7 @@ pub fn lens_info(path: &str) -> Option<LensInfo> {
     // from the file
     let p = std::path::Path::new(path);
     lens_read(path).or_else(|| crate::geotag::dji_model(p).or_else(|| crate::geotag::gopro_model(p)).map(|camera| LensInfo { camera, ..Default::default() }))
+        .or_else(|| crate::camera_meta::read(p).filter(|m| !m.name().is_empty()).map(|m| LensInfo { camera: m.name(), meta: Some(m), ..Default::default() }))
 }
 
 /// The clip as its lens is decided (`lens_pick::Clip`), and whether the file has its own lens
@@ -321,8 +332,9 @@ fn lens_read(path: &str) -> Option<LensInfo> {
     let lists = lens_pick::lists();
     let curated_file = lists.user_file.as_ref().map(|f| f.to_string_lossy().to_string());
     let project = project_lens_answer(path, &clip);
+    let missing = if from.is_empty() && !in_file { lens_pick::missing(&clip, &mode_key) } else { String::new() };
     Some(LensInfo { chosen: lens_pick::chosen_type(path), recorded, default, focal_only, mode, types, camera, lens, curated_file, curated_error: lists.user_error.clone(), project,
-                    from, mode_key, print, candidates: Vec::new() })
+                    from, mode_key, print, candidates: Vec::new(), meta: clip.meta.clone(), missing })
 }
 
 /// A lens profile by what it says: its JSON as gyroflow-core writes it (its file's path, rating and checksum left

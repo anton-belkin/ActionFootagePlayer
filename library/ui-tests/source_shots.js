@@ -13,6 +13,7 @@
 // without its built-in lens's readout; SHOT_BEFORE=1: as the probe answered before), usequeue / use (an estimate done,
 // with Use for this mode and measure again, in the queue / in Source), findres / findrun (Find done / running, as
 // Source showed it before the lens dialog), lenssheet / lensquick / lensrunning (the lens dialog), estimate (an estimate that fits only loosely).
+// phones / phoneinfo / phonefilter: three iPhone clips added from PHONE_PROBES (a JSON file: name -> the probe's answer).
 
 const fs = require("fs");
 const os = require("os");
@@ -20,6 +21,9 @@ const path = require("path");
 const { execFileSync } = require("child_process");
 
 const ROOT = "/P";
+// PHONE_PROBES=<json file>: three iPhone clips added (their names -> gyroflow-probe --library's answers, as one build of
+// the probe gave them: the camera PR's before and after), for the states phones / phoneinfo / phonefilter
+const PHONES = process.env.PHONE_PROBES ? JSON.parse(fs.readFileSync(process.env.PHONE_PROBES, "utf8")) : null;
 function views(aside, variant) {
   const mk = (dir, name, extra) => Object.assign({ id: dir + "/" + name, dir, name, path: "/F/" + dir + "/" + name, size: 4.2e9, mtime: 1730000000, kind: "clip", loc: "Archive",
     copies: [{ loc: "Archive", li: 0, rel: dir + "/" + name, path: "/F/" + dir + "/" + name, offline: false }], own_files: [], gyroflow: false,
@@ -30,13 +34,15 @@ function views(aside, variant) {
     mk("Day 1", "GX010977.MP4", own({ underwater: "yes", uw: true, uw_highlights: false, uw_strength: 0.7 })), mk("Day 1", "GX010981.MP4"), mk("Day 1", "GOPR1585.MP4"),
     mk("Day 1", "GX010020.MP4", own({ underwater: "yes" })),
   ];
+  if (PHONES) for (const n of Object.keys(PHONES)) items.push(mk("Day 1", n, { size: 4.0e7 }));
   const probes = {};
   const djiLens = { camera: "DJI OsmoAction6", lens: "in the file", from: "file", types: [{ id: "wide", label: "Wide" }, { id: "normal", label: "Normal" }, { id: "linear", label: "Linear" }], recorded: "wide", mode: 6,
     mode_key: "DJI OsmoAction6 · wide · 3840x2160 · 50 fps" };
   const h7Key = "GoPro HERO7 Black · wide · hseis · 3840x2160 · 29.97 fps";
   for (const it of items) {
     let p;
-    if (it.name.startsWith("DJI")) p = { camera: "DJI OsmoAction6", color: "dlogm", mode: "default", water: true, stabilized_in_camera: false, width: 3840, height: 2160, fps: 50, lens_info: djiLens };
+    if (PHONES && PHONES[it.name]) p = Object.assign({}, PHONES[it.name]);
+    else if (it.name.startsWith("DJI")) p = { camera: "DJI OsmoAction6", color: "dlogm", mode: "default", water: true, stabilized_in_camera: false, width: 3840, height: 2160, fps: 50, lens_info: djiLens };
     // GOPR1585 measured with a built-in lens whose readout went unused (as the probe answers it now, or did before: SHOT_BEFORE)
     else if (it.name.startsWith("GOPR") && variant === "roclip") p = { camera: "GoPro HERO4 Black", color: "normal", mode: "default", motion: "optical", water: false, stabilized_in_camera: null,
       width: 2704, height: 1520, fps: 23.98, measured: { in_water: false, readout_ms: 23.8 },
@@ -80,6 +86,10 @@ const STATES = {
   none: DAY + "showTab('source'); renderAll();",
   filters: DAY + "S.filtersOpen = true; S.fsec = { src: true, tf: false }; showTab('source'); buildFacets(); S.filters = { 'mot:cam': true, 'mot:none': true, 'mot:n': true }; renderAll(); sel(['Day 1/GX010981.MP4','Day 1/GOPR1585.MP4']);",
   stabilize: DAY + "showTab('stabilize'); renderAll(); sel(['Day 1/GX010981.MP4','Day 1/GOPR1585.MP4']);",
+  // iPhone clips (PHONE_PROBES): the list's lines, one's info, the Camera filter opened at Apple
+  phones: DAY + "showTab('info'); renderAll(); sel(['Day 1/IMG_0608.MOV']);",
+  phoneinfo: DAY + "showTab('info'); renderAll(); sel(['Day 1/IMG_5891.MOV']);",
+  phonefilter: DAY + "S.filtersOpen = true; S.fsec = { src: true, tf: false }; S.fexp = { 'cam:Apple': true, 'cam:DJI': true, 'cam:GoPro': true }; showTab('info'); buildFacets(); renderAll();",
   // The lens in the file (GX010020): no lens to choose, find or estimate for it
   filelens: DAY + "showTab('source'); renderAll(); sel(['Day 1/GX010020.MP4']);",
   // The same clip once its own gyro plays (with #201: a HERO12+ with HyperSmooth on): its .afp-motion left aside
