@@ -225,9 +225,10 @@ fn main() {
         // named by their tags (an iPhone's: camera_meta.rs), lens_info.meta and .missing, a phone's lens from Gyroflow's database,
         // 12 = a camera whose picture is already straight (every iPhone: curated_lenses.json's "Apple iPhone*") takes a
         // focal length only, the file's times the stabilization's crop, 13 = that crop by the phone's camera (main 1.21,
-        // ultra wide 1.18, telephoto 1.27: #417)
+        // ultra wide 1.18, telephoto 1.27: #417), 14 = the Mavic Pro's and Mavic Air 2's 16:9 video at 29.7 and 27.1 mm
+        // (their lens's print changes: renders made with the old one are out of date), lens_info.lacks_readout (--lens)
         // (the Library asks again for older answers: raise it with what's new here)
-        out["geotag"] = 13.into();
+        out["geotag"] = 14.into();
         // The lens as the player takes it (probe::lens_info: the profile and where it comes from, the mode a lens is kept
         // for, the camera's lens types, the Gyroflow project's lens), for the Library's Source Settings and its filters
         // without reading the clip again; the lenses to choose from (candidates) are the mode's, asked when chosen

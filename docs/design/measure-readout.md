@@ -18,8 +18,9 @@ model's later clips get it. The clip's motion was measured without it: measuring
 - not a clip steadied in the camera: `in_camera` empty, and `id.additional` empty or saying "no …" (a GoPro's "HS EIS"
   or an Osmo's "EIS: RockSteady" is left out).
 
-The probe says it (`gyroflow-probe --lens`: `lacks_readout: true`, left out when false; `--library`'s answer doesn't
-carry it, so `GEOTAG` stays), and so does `--lenses`' `now`.
+The probe says it (`gyroflow-probe --lens`: `lacks_readout: true`, left out when false), and so does `--lenses`' `now`.
+`GEOTAG` is 14: the drones' focal lengths (§4) change their lens's print, so the Library asks the probe again and a
+render made with the old lens is out of date (as #415 did for the iPhones).
 
 ## 2. What the player shows
 
