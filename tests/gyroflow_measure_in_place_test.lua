@@ -40,6 +40,13 @@ local dir = os.tmpname()
 os.remove(dir)
 os.execute("mkdir -p '" .. dir .. "'")
 local function write(p, text) local f = io.open(p, "w"); f:write(text); f:close() end
+-- The plugin's temporary folder is this one: the fake below writes the warp's shaders (mpv-gyroflow-1-<n>.glsl), and
+-- one left in the real TMPDIR would be reused by the other tests' fakes, which never write theirs (#436)
+local real_getenv = os.getenv
+os.getenv = function(name)
+    if name == "TMPDIR" or name == "TEMP" or name == "TMP" then return dir end
+    return real_getenv(name)
+end
 local clip = dir .. "/GX010001.MP4"
 write(clip, "")
 write(dir .. "/gyroflow-gpu-table", "")
