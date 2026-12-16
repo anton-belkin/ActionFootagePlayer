@@ -70,9 +70,11 @@ package.loaded['platform'] = { exe = function(n) return n end, photo_shown = fun
 
 -- What plays: a clip whose motion is measured from the picture (else its gyro), and how often it played again (from where)
 local source = { kind = "default", optical = {} }
-local again = {}
+-- (how: "loaded" again, or "in place" once measured: not loaded again, Anton 2026-12-16)
+local again, how = {}, {}
 require('measure').setup({ source = function() return source end, path = function() return props.path end,
-                           again = function(pos) again[#again + 1] = pos or "here" end,
+                           again = function(pos) again[#again + 1] = pos or "here"; how[#how + 1] = "loaded" end,
+                           in_place = function(pos, done) again[#again + 1] = pos or "here"; how[#how + 1] = "in place"; if done then done() end end,
                            notify = function(c) cards[#cards + 1] = c end, options = {} })
 
 local function tool(r) return r.args[1]:match("([^/]+)$") end
@@ -97,6 +99,7 @@ expect("forget: --try-lens forget", table.concat(last().args, " ", 2, 4), "--try
 answer({ file = "/footage/IMG_3606.afp.json", forgotten = true })
 expect("forget, the mode has no lens: nothing measured", tool(last()), "gyroflow-optical")
 expect("…the clip played again", again[#again], "here")
+expect("…loaded again (a lens changed, nothing measured)", how[#how], "loaded")
 expect("…said plainly", cards[#cards].title, "The clip's own lens forgotten")
 -- Its mode has a lens: measured again with it
 handlers["lens-forget"]("clip")
@@ -117,6 +120,7 @@ expect("…stoppable", type(req.stop), "string")
 expect("…said as measuring", sets["user-data/gyroflow/lens_preview"].state, "measuring")
 answer(nil, { made = 1 })
 expect("…played again from the stretch's start", again[#again], 8)
+expect("…in place, not loaded again", how[#how], "in place")
 expect("…ready", sets["user-data/gyroflow/lens_preview"].state, "ready")
 expect("…the measured isn't made the clip's choice (a preview)", #again, n_again + 1)
 
