@@ -48,7 +48,10 @@
 //
 // The batch's request: {"clips": [paths], "redo": false, "status": <file>, "stop": <file>, "strength": <%, 100>,
 // "tracking": "klt", "range": [start s, length s] (only that stretch measured: a lens previewed), "action": "measure" (the default) | "find-lens" | "estimate-lens", "quick": Find stopped at the first
-// lens that fits, "linear": Estimate as linear}. Find lens and Estimate lens
+// lens that fits, "linear": Estimate as linear, "snapshot": {"every_s": 3, "dir": <folder>} (what's measured so far
+// written every so many seconds of the clip to <folder>/<stem>.afp-motion, its header's measured.partial saying how far
+// it reaches; the status's "snapshot" names it and "measured_to_s" says how far, and it's removed once the clip's own
+// is written: docs/design/measure-while-playing.md)}. Find lens and Estimate lens
 // write what they found for each clip to the status's "results" ([lens_find::Kept with "path"], or {"path", "error"}).
 // It writes how far it is to "status" as the player's batches do (the Library's Tasks tab reads it): {"state":
 // "looking"|"running"|"done"|"stopped"|"failed", "done", "total" (the clips measured, not the ones left out),
@@ -78,7 +81,7 @@ impl Status {
     fn set(&mut self, key: &str, value: Value) { self.v[key] = value; }
 }
 
-fn run(clips: Vec<PathBuf>, redo: bool, settings: Settings, status_file: Option<PathBuf>, stop_file: Option<PathBuf>) -> i32 {
+fn run(clips: Vec<PathBuf>, redo: bool, settings: Settings, snapshot_dir: Option<PathBuf>, status_file: Option<PathBuf>, stop_file: Option<PathBuf>) -> i32 {
     // Absolute: the clips are read by their URL
     let clips: Vec<PathBuf> = clips.into_iter().map(|c| std::path::absolute(&c).unwrap_or(c)).collect();
     let stopped = || stop_file.as_ref().is_some_and(|f| f.exists());
@@ -115,13 +118,32 @@ fn run(clips: Vec<PathBuf>, redo: bool, settings: Settings, status_file: Option<
         st.set("current", json!(name_of(clip)));
         st.set("fraction", json!(0.0));
         st.write();
+        st.set("snapshot", Value::Null);
+        st.set("measured_to_s", Value::Null);
+        st.write();
         let started = Instant::now();
         let mut last = Instant::now();
-        let result = measure::measure_into_file(clip, &settings, |p| {
+        let st_cell = std::cell::RefCell::new(&mut st);
+        // What's measured so far, in the folder asked for (never beside the clip: on a share each write would be another
+        // copy in its recycle bin), and where and how far in the status
+        let snapshot_path = snapshot_dir.as_ref().map(|d| d.join(clip.file_name().unwrap_or_default()).with_extension(vs_gyroflow::afp_motion::EXT));
+        let result = measure::measure_with_snapshots(clip, &settings, |p| {
+            let mut st = st_cell.borrow_mut();
             st.set("fraction", json!(p));
             if last.elapsed().as_millis() >= 400 { st.write(); last = Instant::now(); }
             if st.file.is_none() { eprint!("\r{}: {:.0}%   ", name_of(clip), p * 100.0); }
-        }, &stopped).map(|_| vs_gyroflow::afp_motion::path_for(clip));
+        }, |m| {
+            let Some(path) = &snapshot_path else { return };
+            if let Err(e) = m.write(path) { eprintln!("{e}"); return; }
+            let mut st = st_cell.borrow_mut();
+            st.set("snapshot", json!(path.display().to_string()));
+            st.set("measured_to_s", json!(m.header.measured.partial.map(|p| p.to_ms / 1000.0)));
+            st.write();
+        }, &stopped).and_then(|m| { let p = vs_gyroflow::afp_motion::path_for(clip); m.write(&p).map(|_| p) });
+        drop(st_cell);
+        if let Some(p) = &snapshot_path { let _ = std::fs::remove_file(p); }
+        st.set("snapshot", Value::Null);
+        st.set("measured_to_s", Value::Null);
         let secs = started.elapsed().as_secs_f64();
         match result {
             Ok(p) => {
@@ -408,13 +430,16 @@ fn main() {
                 strength: req["strength"].as_f64().map(|s| s / 100.0).unwrap_or(1.0),
                 tracking: req["tracking"].as_str().filter(|t| ["klt", "dis"].contains(t)).unwrap_or("klt").to_string(),
                 range_s: req["range"].as_array().and_then(|r| Some((r.first()?.as_f64()?, r.get(1)?.as_f64()?))),
+                snapshot_every_s: req["snapshot"]["every_s"].as_f64(),
                 ..Default::default()
             };
             let path = |k: &str| req[k].as_str().map(PathBuf::from);
+            let snapshot_dir = req["snapshot"]["dir"].as_str().map(PathBuf::from);
+            if let Some(d) = &snapshot_dir { let _ = std::fs::create_dir_all(d); }
             match req["action"].as_str().unwrap_or("measure") {
                 "find-lens" => std::process::exit(lens_batch(clips, false, req["quick"].as_bool().unwrap_or(false), false, path("status"), path("stop"))),
                 "estimate-lens" => std::process::exit(lens_batch(clips, true, false, req["linear"].as_bool().unwrap_or(false), path("status"), path("stop"))),
-                _ => std::process::exit(run(clips, req["redo"].as_bool().unwrap_or(false), settings, path("status"), path("stop"))),
+                _ => std::process::exit(run(clips, req["redo"].as_bool().unwrap_or(false), settings, snapshot_dir, path("status"), path("stop"))),
             }
         }
         _ => {
@@ -431,7 +456,7 @@ fn main() {
                 }
             }
             if args.is_empty() { usage(); }
-            std::process::exit(run(args.into_iter().map(PathBuf::from).collect(), redo, settings, None, None));
+            std::process::exit(run(args.into_iter().map(PathBuf::from).collect(), redo, settings, None, None, None));
         }
     }
 }

@@ -15,10 +15,12 @@ description = "Gyroflow stabilization for ActionFootagePlayer: the GPU warp's ta
 # correction matched up to the last bits another machine computes its checksums' values with (Fingerprint::matches)
 # And on top (branch afp-v1.7.0-lens-from-video): gyroflow/gyroflow#1296, the lens found from the video itself
 # (lens_from_video), which the player's Find lens and Estimate lens run (src/lens_find.rs); and on that (branch
-# afp-v1.7.0-lens-linear), its linear estimate (estimate_linear) for Estimate as linear
+# afp-v1.7.0-lens-linear), its linear estimate (estimate_linear) for Estimate as linear; on that, under water the water's
+# distortion out (afp-v1.7.0-water-out), and OpticalMotionAnalysis::snapshot, what's measured so far while it goes on,
+# for a clip played while it's measured (afp-v1.7.0-optical-snapshot, src/measure.rs)
 # No OpenCL: with frames in system memory, wgpu (Metal) is 40-60% faster on Apple Silicon. No cache-gyro-metadata: it
 # would hand back a clip's first seconds of motion data when it's parsed again with more (motion.rs keeps what's read)
-gyroflow-core = { git = "https://github.com/anton-belkin/gyroflow.git", rev = "b6a9ecde", default-features = false, features = ["bundle-lens-profiles"] }
+gyroflow-core = { git = "https://github.com/anton-belkin/gyroflow.git", rev = "d6444925", default-features = false, features = ["bundle-lens-profiles"] }
 # The metadata track's sample table, read ahead (src/prefetch.rs); the same mp4parse as telemetry-parser
 mp4parse = { package = "mp4parse-patched", version = "0.17.2", features = ["unstable-api"] }
 url = "2"

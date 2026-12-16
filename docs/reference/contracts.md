@@ -106,6 +106,7 @@ Written by the player (`write_status`) at start, every 0.5 s while running, and 
 | `failures` | [[name, why]] | One pair per failed item |
 | `used` | [{ out, player }] | `share` only: the settings this player would have used by itself, per render, for the Library to compare with its recipe |
 | `left_out`, `made_paths`, `results` | | gyroflow-optical only: clips left out `[[name, why]]`, clips measured (a rerun leaves them out), Find/Estimate results |
+| `snapshot`, `measured_to_s` | string, number | gyroflow-optical with `"snapshot"` only: the clip's latest snapshot and how far it reaches (s); null once the clip's own file is written |
 
 ### Lifecycle
 
@@ -333,7 +334,9 @@ panel's Preview: what the clip had kept aside, then the lens tried on it alone),
 file; noted as tried for its mode, as `--try-lens` is), `--keep-lens <video> <n>`,
 `--promote-lens <video>`, `--try-lens` (`forget` answers `mode_lens`: the mode's lens, null when it has none). `--batch`
 is the job protocol above; the player's measuring adds `"range": [start s, length s]` (only that stretch measured: a
-lens previewed on the next 10 s) and `"stop"`. `AFL_OPTICAL` overrides the tool.
+lens previewed on the next 10 s) and `"stop"`. `"snapshot": {"every_s", "dir"}` writes what's measured so far every
+`every_s` seconds of the clip (1–30) to `<dir>/<clip stem>.afp-motion`, its header's `measured.partial` saying how far
+it reaches (nothing sends it yet: [measure-while-playing.md](../design/measure-while-playing.md) steps 3–4). `AFL_OPTICAL` overrides the tool.
 
 ## afp-meta, afp-cut and afp-catalog
 
@@ -826,6 +829,8 @@ A key read with nothing listed as its writer is covered by a key above or below 
 | `AFP_SEGMENT` | `tools/nas-helper/helper.py`, `tools/nas-helper/nas_settings.py`, `tools/stream/afp_stream.py` | — |
 | `AFP_SHARES` | `mpv/scripts/workspace/places.lua`, `tools/nas-helper/helper.py`, `tools/nas-helper/nas_settings.py` | — |
 | `AFP_SHOW` | — | `vs-gyroflow/tests/plain_lens.rs` |
+| `AFP_SNAPSHOT_CLIP` | `vs-gyroflow/src/measure.rs` | — |
+| `AFP_SNAPSHOT_EVERY` | `vs-gyroflow/src/measure.rs` | — |
 | `AFP_STREAM` | `tools/nas-helper/compose.yaml`, `tools/nas-helper/helper.py`, `tools/nas-helper/nas_settings.py` | — |
 | `AFP_TEST_CLIP` | — | `vs-gyroflow/tests/plain_lens.rs`, `vs-gyroflow/tests/table_ahead.rs` |
 | `AFP_TEST_ROOT` | — | `tests/journal_mpv_test.lua`, `tests/journal_mpv_test.sh` |
@@ -836,7 +841,7 @@ A key read with nothing listed as its writer is covered by a key above or below 
 | `AFP_VERSION` | `.github/workflows/release.yml`, `tools/nas-helper/compose.yaml` | — |
 | `AFP_WARP_TEMPLATE` | `vs-gyroflow/src/gpu_table.rs` | — |
 
-81 variables, found by name in code and comments (not docs/). Not variables: `AFP_NS`, an XML namespace constant (albums.rs); `AFP_RPU`, the afp-rpu path in dlogm/main.lua.
+83 variables, found by name in code and comments (not docs/). Not variables: `AFP_NS`, an XML namespace constant (albums.rs); `AFP_RPU`, the afp-rpu path in dlogm/main.lua.
 <!-- END GENERATED: env -->
 ### The settings' keys
 <!-- BEGIN GENERATED: settings-json -->

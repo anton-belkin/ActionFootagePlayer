@@ -93,6 +93,20 @@ pub struct Measured {
     pub frames: usize,
     pub measured_frames: usize,
     pub rms_deg: f64,
+    /// Absent: the whole clip (or the stretch asked for) measured. A snapshot taken while it's still being measured
+    /// (docs/design/measure-while-playing.md): how far it reaches. Its last seconds are measured with less of what
+    /// follows them than they'll have once it's measured further
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub partial: Option<Partial>,
+}
+
+/// How far a snapshot of motion still being measured reaches: the last frame it measured (numbered from the clip's
+/// first, as the analysis numbers them) and its time in the clip, ms
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Partial {
+    pub to_frame: usize,
+    pub to_ms: f64,
 }
 
 /// What the motion was measured with, and of what
@@ -327,6 +341,7 @@ pub fn from_project(project: &Value, project_path: &Path, video: &Path) -> Resul
             frames: correction.frames,
             measured_frames: correction.measured_frames,
             rms_deg: correction.rms_deg,
+            partial: None,
         },
     };
     Ok(MotionFile { header, correction, stored: stored.to_string() })
@@ -373,6 +388,19 @@ mod tests {
         assert_eq!(back.correction.coeffs.len(), 12);
         // Written back as it was read
         assert_eq!(back.to_text(), text);
+    }
+
+    /// A snapshot says how far it reaches; the whole says nothing of it, so a file written before snapshots reads the same
+    #[test]
+    fn a_snapshot_says_how_far_it_reaches() {
+        let whole = MotionFile::new(Header::default(), correction()).unwrap();
+        assert!(!whole.to_text().lines().next().unwrap().contains("partial"));
+        assert_eq!(MotionFile::parse(&whole.to_text()).unwrap().header.measured.partial, None);
+        let mut header = Header::default();
+        header.measured.partial = Some(Partial { to_frame: 179, to_ms: 2986.65 });
+        let text = MotionFile::new(header, correction()).unwrap().to_text();
+        assert!(text.lines().next().unwrap().contains("\"partial\":{\"to_frame\":179,\"to_ms\":2986.65}"));
+        assert_eq!(MotionFile::parse(&text).unwrap().header.measured.partial, Some(Partial { to_frame: 179, to_ms: 2986.65 }));
     }
 
     #[test]
