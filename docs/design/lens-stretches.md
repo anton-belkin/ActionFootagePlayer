@@ -50,7 +50,8 @@ Windows of the stretch's length every 0.5 s (`score`, `best`):
   a blur or the camera covered);
 - times 0.2 + 0.45 × **readout** + 0.35 × **sweep**:
   - readout: how fast it turned across the frame, full at 0.5 frame widths a second, falling past 2 (the blur loses the
-    points), nothing past 4;
+    points), nothing past 4; taken from the fastest quarter of the stretch, so a sharp turn of 2–3 s counts in full
+    inside 10 s (a drone flies slowly but for its turns);
   - sweep: motion on both axes (the mean speed on each, full at 0.15 widths a second), so points reach the corners.
 
 **Estimate** fits on the best stretch of its length (300 tracked frames, as before), then the next best when one has no
@@ -100,6 +101,21 @@ beside the profile's own when they differ by more than 15 % and 1 ms.
 - **Action 6 ski, RockSteady on** (DJI_20261206162317_0001): the picks were the mountains turning past (195–205 s,
   209–219 s), never the selfie stick (rigid 0.33) or the first 10 s (0.05–0.08); the fits, like any on a picture
   steadied in the camera, are poor.
+
+- **DJI Mavic Pro and a 2023 DJI drone, as linear** (Anton: skew on sharp turns on every drone). Their clips play with
+  the curated list's "focal length only, 26 mm" lens, which has no readout, and their `.afp-motion` was measured with
+  **readout 0**: the rolling shutter is never corrected. Measured on the turns:
+  - DJI_0107 (Mavic Pro, turn at 84–88 s): picked 80–90 s **26.0 ms**; 76.5–86.5 s 27.4 ms (loose, the best fit);
+    first 10 s 30.4 ms (poor);
+  - DJI_0108 (turn at 72–75 s): picked 69–79 s **31.3 ms**; 66–76 s 34.0 ms. Before the fastest-quarter rule the pick
+    was 28–38 s, no turn in it: **0 ms**; first 10 s 7.1 ms;
+  - DJI_0352 (2023, "DJI drone", turn at 34–38 s): picked 36.5–46.5 s **32.4 ms**; 31–41 s 32.0 ms; first 10 s
+    **131 ms**;
+  - an "Estimated as linear" Mavic Pro lens Anton made on DJI_0024 says 32.4 ms, but it was only tried on that clip,
+    never made the mode's.
+
+  A drone's readout comes out at 26–34 ms wherever a sharp turn is in the stretch, and anything at all (0 to 131 ms) without one. The fits
+  are judged poor or loose on the rest of the clip (moved 10–40 px of 21): a drone's picture has little parallax.
 
 **Not done yet:** a GoPro clip with visible skew on jerks (Anton's clip to name), and a HERO8+ clip without
 HyperSmooth. The score's weights are first guesses; on these clips the two best stretches gave the right readout and

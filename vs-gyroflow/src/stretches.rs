@@ -304,6 +304,14 @@ fn mean(v: impl Iterator<Item = f64>) -> f64 {
     if n == 0 { 0.0 } else { s / n as f64 }
 }
 
+/// The mean of the largest quarter of `v` (at least one)
+fn fastest_quarter(mut v: Vec<f64>) -> f64 {
+    if v.is_empty() { return 0.0; }
+    v.sort_by(|a, b| b.total_cmp(a));
+    let n = v.len().div_ceil(4);
+    mean(v[..n].iter().copied())
+}
+
 /// How much a speed across the frame shows the readout: more the faster, up to READOUT_FULL; less past BLUR, as the
 /// blur loses the points
 fn readout_of(speed: f64) -> f64 {
@@ -325,10 +333,11 @@ pub fn score(scan: &Scan, from: f64, to: f64) -> Stretch {
     let typical = t[t.len() / 2] as f64;
     s.unbroken = 1.0 - pairs.iter().filter(|p| (p.tracked as f64) < (0.25 * typical).max(12.0)).count() as f64 / pairs.len() as f64;
     // The readout: how fast it turned (the rates the gyro or the measured motion say, else the picture's), in the
-    // picture's terms
+    // picture's terms. From the fastest quarter of the stretch: a sharp turn of 2-3 s shows the readout as well inside
+    // 10 s as alone, and a drone's flight is slow but for its turns (Anton, 2026-12-16)
     let rates: Vec<f64> = scan.rates.iter().filter(|r| r.0 >= from && r.0 < to).map(|r| r.1).collect();
-    s.readout = if rates.len() >= 10 { mean(rates.iter().map(|r| readout_of(*r))) }
-                else { mean(pairs.iter().map(|p| readout_of(p.vx.abs() + 0.5 * p.vy.abs()) * p.rigid)) };
+    s.readout = if rates.len() >= 10 { fastest_quarter(rates.iter().map(|r| readout_of(*r)).collect()) }
+                else { fastest_quarter(pairs.iter().map(|p| readout_of(p.vx.abs() + 0.5 * p.vy.abs()) * p.rigid).collect()) };
     let (mx, my) = (mean(pairs.iter().map(|p| p.vx.abs())), mean(pairs.iter().map(|p| p.vy.abs())));
     s.sweep = ((mx / SWEEP_FULL).min(1.0) * (my / SWEEP_FULL).min(1.0)).sqrt();
     s.score = s.rigid * s.rigid * s.texture * s.cover.sqrt() * s.unbroken * s.unbroken * (0.2 + 0.45 * s.readout + 0.35 * s.sweep);
@@ -419,15 +428,29 @@ mod tests {
             });
         }
         let best = best(&scan, 3300.0, 3, &[]);
-        assert!(best[0].from_ms >= 10_000.0 && best[0].to_ms <= 15_000.0, "{best:?}");
+        // (its middle in the shaking: a window needs only a quarter of it fast)
+        let mid = (best[0].from_ms + best[0].to_ms) / 2.0;
+        assert!((10_000.0..15_000.0).contains(&mid), "{best:?}");
         assert!(best.windows(2).all(|w| w[0].score >= w[1].score));
-        // None of the rest overlaps it
-        assert!(best[1..].iter().all(|s| s.to_ms <= best[0].from_ms || s.from_ms >= best[0].to_ms), "{best:?}");
+        // None of the rest overlaps it (but by a twentieth)
+        assert!(best[1..].iter().all(|s| s.to_ms <= best[0].from_ms + 165.0 || s.from_ms + 165.0 >= best[0].to_ms), "{best:?}");
         // The fish lose to the still start
         let fish = score(&scan, 20_000.0, 23_300.0);
         let still = score(&scan, 2_000.0, 5_300.0);
         assert!(fish.rigid < 0.4 && fish.score < best[0].score / 3.0, "{fish:?}");
         assert!(still.readout < 0.1 && still.score < best[0].score, "{still:?}");
+    }
+
+    #[test]
+    fn a_sharp_turn_counts_in_full_inside_a_slow_flight() {
+        // 10 s of a drone gliding (0.02 widths a second) with a 2.5 s turn at 0.6: the turn is the readout's
+        let rates: Vec<(f64, f64)> = (0..300).map(|i| { let ms = i as f64 * 1000.0 / 30.0; (ms, if (4000.0..6500.0).contains(&ms) { 0.6 } else { 0.02 }) }).collect();
+        let pairs: Vec<Pair> = (0..60).map(|i| Pair { ms: i as f64 * 166.0, dt: 33.0, vx: 0.02, vy: 0.01, roll: 0.0, tracked: 300, rigid: 1.0, cover: 1.0 }).collect();
+        let scan = Scan { picture: String::new(), rate_from: String::new(), duration_ms: 10_000.0, pairs, rates, seconds: 0.0 };
+        let s = score(&scan, 0.0, 10_000.0);
+        assert!(s.readout > 0.95, "{}", s.readout);
+        let glide = Scan { rates: (0..300).map(|i| (i as f64 * 1000.0 / 30.0, 0.02)).collect(), ..scan.clone() };
+        assert!(score(&glide, 0.0, 10_000.0).readout < 0.1);
     }
 
     #[test]
