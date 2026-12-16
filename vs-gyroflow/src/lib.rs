@@ -59,6 +59,8 @@ pub mod afp_motion;
 pub mod tools;
 pub mod lens_db;
 pub mod lens_find;
+pub mod bursts;
+pub mod stretches;
 pub mod measure;
 pub mod camera_meta;
 pub use levels::Level;

@@ -46,6 +46,13 @@ function lensRows(d) {
   return all.filter((r) => tried(r) && fits(r)).concat(all.filter((r) => tried(r) && !fits(r)), all.filter((r) => !tried(r)));
 }
 
+// [58.5, 68.5] → "58.5–68.5 s"; [75.5, 85.5] → "1:15.5–1:25.5"
+function lensSpan(a, b) {
+  const one = (t) => (t % 1 ? t.toFixed(1) : String(t));
+  const mmss = (t) => { const m = Math.floor(t / 60), x = t - m * 60; return m + ":" + (x < 10 ? "0" : "") + one(Math.round(x * 10) / 10); };
+  return b < 60 ? one(a) + "–" + one(b) + " s" : mmss(a) + "–" + mmss(b);
+}
+
 const LENS_VERDICT = { clip: ["", "tried on this clip"], good: ["ok", "fits"], single: ["ok", "fits, one part told"], unchecked: ["", "not checked"], loose: ["bad", "not reliable"], poor: ["bad", "doesn’t fit"], untried: ["", "not tried"] };
 
 // The clips of the mode it would measure again (source.js's keptLensClips: the selected ones measured from the picture or
@@ -98,7 +105,11 @@ function renderLensSheet() {
       for (const r of list) {
         const i = rows.indexOf(r);
         const v = LENS_VERDICT[r.verdict] || ["", r.verdict];
-        const about = [r.source, r.readout_ms ? "readout " + r.readout_ms.toFixed(1) + " ms" + (r.readout_measured ? ", measured on this clip" : "") : "no readout",
+        // readout_here_ms: the lens's own readout measured again on this clip's best stretch, when the two differ;
+        // fitted_on: the stretch an estimate was made on, picked by the clip's own motion (stretches.rs)
+        const about = [r.source, r.readout_ms ? "readout " + r.readout_ms.toFixed(1) + " ms" + (r.readout_measured ? ", measured on this clip" : "") +
+          (r.readout_here_ms ? ", this clip says " + r.readout_here_ms.toFixed(1) + " ms" : "") : "no readout",
+          r.fitted_on ? "made on " + lensSpan(r.fitted_on[0], r.fitted_on[1]) : "",
           r.limit ? "moved " + r.moved.toFixed(1) + " of " + r.limit.toFixed(0) + " px" : "", r.refraction > 1 ? "under water" : ""].filter(Boolean).join(" · ");
         h += '<button type="button" class="albumrow' + (l.chosen === i ? " on" : "") + '" role="radio" aria-checked="' + (l.chosen === i) + '" data-a="lenspick" data-v="' + i + '">' +
           '<i class="rad"></i><span><b>' + esc(String(r.name).replace(/_/g, " ")) + '</b><span class="sub wrap">' + esc(about) + '</span></span>' +

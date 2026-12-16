@@ -52,6 +52,10 @@ pub struct Tried {
     pub limit: f64,
     /// The profile it is in the clip's frame, the readout as measured: what `keep` keeps (Gyroflow's JSON)
     pub profile: Option<serde_json::Value>,
+    /// A lens with a readout of its own: the readout measured with it on the clip's best stretch for it, ms (a wrong
+    /// one in a profile was never measured again: the picture skewed on jerks). Shown beside its own where they differ
+    #[serde(default)]
+    pub readout_here_ms: Option<f64>,
 }
 
 /// What was found for a clip, kept in the cache until a lens of it is kept
@@ -73,6 +77,16 @@ pub struct Kept {
     pub quick: bool,
     #[serde(default)]
     pub untried: usize,
+    /// The stretches of the clip it was found on (stretches.rs): Find's, the parts each lens was tried on, the best
+    /// first; Estimate's, the one fitted on and those it was judged on. And what the scan read the clip's motion from
+    #[serde(default)]
+    pub tried_on: Vec<crate::stretches::Stretch>,
+    #[serde(default)]
+    pub fitted_on: Option<crate::stretches::Stretch>,
+    #[serde(default)]
+    pub judged_on: Vec<crate::stretches::Stretch>,
+    #[serde(default)]
+    pub scanned: String,
 }
 
 /// Where a clip's findings are kept
@@ -103,9 +117,14 @@ struct Video {
 }
 
 fn video(path: &Path) -> Result<Video, String> {
-    let p = path.to_string_lossy().into_owned();
     // The camera's own calibration of this very clip: nothing to find (Anton, 2026-11-24: not even offered)
-    if crate::probe::lens_in_the_file(&p) { return Err(crate::probe::LENS_IN_THE_FILE.into()); }
+    if crate::probe::lens_in_the_file(&path.to_string_lossy()) { return Err(crate::probe::LENS_IN_THE_FILE.into()); }
+    video_of(path)
+}
+
+/// The clip, its own lens or not (the stretches' report reads the camera's readout of such a clip, to compare)
+fn video_of(path: &Path) -> Result<Video, String> {
+    let p = path.to_string_lossy().into_owned();
     let url = filesystem::path_to_url(&p);
     let mut file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let size = file.metadata().map_err(|e| e.to_string())?.len();
@@ -150,6 +169,26 @@ fn track(v: &Video, range_ms: (f64, f64), stop: &dyn Fn() -> bool) -> Result<Fra
     }
     let _ = ff.wait();
     Ok(builder.finish())
+}
+
+/// The clip's best stretches for a lens, from a scan of its motion (stretches.rs): `count` of `frames` tracked frames
+/// each, not overlapping each other or `taken`. None when the clip can't be scanned (a file that isn't an MP4): the
+/// fixed parts then, as before. `focal`: a lens near the clip's, its focal length in frame widths
+fn stretches_of(v: &Video, focal: f64, frames: usize, count: usize, taken: &[(f64, f64)], scanned: &mut String, stop: &dyn Fn() -> bool) -> Option<Vec<crate::stretches::Stretch>> {
+    let scan = match crate::stretches::scan(Path::new(&v.path), v.size, v.fps, v.duration_ms, focal, stop, &|_| ()) {
+        Ok(s) => s,
+        Err(e) => { log::warn!("Lens stretches: {} not scanned ({e}): the fixed parts", v.path); return None; }
+    };
+    *scanned = format!("{}, its rate from the {}", scan.picture, scan.rate_from);
+    let (a, b) = lfv::fragment_from(0.0, v.duration_ms, v.fps, frames);
+    let best = crate::stretches::best(&scan, b - a, count, taken);
+    for s in &best { log::info!("Lens stretches: {:.1}-{:.1} s, score {:.3} (rigid {:.2}, texture {:.2}, cover {:.2}, unbroken {:.2}, readout {:.2}, sweep {:.2})", s.from_ms / 1000.0, s.to_ms / 1000.0, s.score, s.rigid, s.texture, s.cover, s.unbroken, s.readout, s.sweep); }
+    (!best.is_empty()).then_some(best)
+}
+
+/// A lens's focal length in frame widths (1 for none: only the scan's rates from the gyro use it)
+fn focal_of(c: Option<&Candidate>, v: &Video) -> f64 {
+    c.map(|c| (c.lens.fx + c.lens.fy) / 2.0 / v.size.0.max(1) as f64).filter(|f| f.is_finite() && *f > 0.0).unwrap_or(0.6)
 }
 
 /// The media a lens is tried in: the clip's own (source.underwater, else as the camera recorded), else both
@@ -205,7 +244,14 @@ pub fn find(path: &Path, quick: bool, progress: &(dyn Fn(f64) + Sync), stop: &(d
     let v = video(path)?;
     let candidates = candidates_for(&v);
     if candidates.is_empty() { return Err(format!("{} {}: no known lens of this camera to try", v.camera.0, v.camera.1)); }
-    let parts = lfv::automatic_fragments(v.duration_ms, v.fps);
+    // The parts tried on: the clip's best stretches (stretches.rs), else the fixed ones
+    let mut scanned = String::new();
+    let stretches = stretches_of(&v, focal_of(candidates.first(), &v), lfv::CHECK_FRAMES, 3, &[], &mut scanned, stop);
+    if stop() { return Err("cancelled".into()); }
+    let parts: Vec<(f64, f64)> = match &stretches {
+        Some(s) => s.iter().map(|s| (s.from_ms, s.to_ms)).collect(),
+        None => lfv::automatic_fragments(v.duration_ms, v.fps),
+    };
     let mut fragments = Vec::new();
     for (i, r) in parts.iter().enumerate() {
         fragments.push(track(&v, *r, stop)?);
@@ -220,6 +266,9 @@ pub fn find(path: &Path, quick: bool, progress: &(dyn Fn(f64) + Sync), stop: &(d
     k.tried.clear();
     k.accepted = None;
     k.untried = 0;
+    k.tried_on = stretches.unwrap_or_default();
+    k.scanned = scanned;
+    let best_tracks = fragments.first().map(|f| f.tracks());
     // One lens at a time, each told on its own (what's found so far shown as it comes, and Quick stops early)
     let mut known = lfv::KnownProfiles::default();
     for (i, c) in candidates.iter().enumerate() {
@@ -231,11 +280,22 @@ pub fn find(path: &Path, quick: bool, progress: &(dyn Fn(f64) + Sync), stop: &(d
         known.no_translation |= one.no_translation;
         let m = r.matching();
         let good = m.verdict == Verdict::Good;
+        // Its own readout measured again on the best stretch, the lens as it is (Anton 2026-12-16): a wrong one in a
+        // profile skews the picture on jerks, and Find took it as it was
+        let readout_here_ms = match (&best_tracks, c.readout_ms, fragments.first()) {
+            (Some(t), Some(_), Some(f)) if !k.tried_on.is_empty() && f.frame_ms > 0.0 =>
+                lfv::check_profile(t, &c.lens.with_refraction(r.refraction()), None, stop).ok().map(|x| x.readout * f.frame_ms).filter(|r| r.is_finite()),
+            _ => None,
+        };
+        if let (Some(own), Some(here)) = (c.readout_ms, readout_here_ms) {
+            log::info!("Lens from video: {} - its readout {own:.2} ms, measured on the best stretch {here:.2} ms{}", c.label(), if readout_differs(own, here) { " (differs)" } else { "" });
+        }
         k.tried.push(Tried {
             n: i.to_string(), name: c.label(), about: String::new(), verdict: verdict_name(m.verdict).into(), fits: good || m.verdict == Verdict::Single,
             refraction: r.refraction(), medium_sure: r.medium_sure, readout_ms: m.readout_ms, readout_measured: m.readout_measured,
             moved: m.moved, limit: m.limit,
             profile: profile_of(c, &v, m.readout_ms).and_then(|p| p.get_json().ok()).and_then(|j| serde_json::from_str(&j).ok()),
+            readout_here_ms,
         });
         known.tried.push(r);
         k.fragments_with_scene = known.fragments_with_scene;
@@ -260,6 +320,12 @@ pub fn find(path: &Path, quick: bool, progress: &(dyn Fn(f64) + Sync), stop: &(d
 /// nearest known one, judged on the other parts of the clip. In the clip's medium, else the one Find saw, else air.
 /// `linear`: the picture taken as already straight, only its focal length and readout fitted (`linear_profile`)
 pub fn estimate(path: &Path, linear: bool, progress: &(dyn Fn(f64) + Sync), stop: &(dyn Fn() -> bool + Sync)) -> Result<Kept, String> {
+    estimate_at(path, linear, None, progress, stop)
+}
+
+/// Estimate, fitted on the stretch from `at` (ms) when it's given, for comparing stretches (gyroflow-optical
+/// --estimate-lens --at): else on the clip's best (stretches.rs), the next best when one has no scene to fit
+pub fn estimate_at(path: &Path, linear: bool, at: Option<f64>, progress: &(dyn Fn(f64) + Sync), stop: &(dyn Fn() -> bool + Sync)) -> Result<Kept, String> {
     let v = video(path)?;
     let mut k = read_kept(path).unwrap_or_default();
     let candidates = candidates_for(&v);
@@ -275,15 +341,40 @@ pub fn estimate(path: &Path, linear: bool, progress: &(dyn Fn(f64) + Sync), stop
     let refraction = crate::water::refraction_for(path)
         .or_else(|| k.accepted.as_ref().and_then(|n| k.tried.iter().find(|t| &t.n == n)).map(|t| t.refraction))
         .unwrap_or(1.0);
-    let parts = lfv::automatic_fragments(v.duration_ms, v.fps);
-    let fitted = lfv::fragment_from(0.0, v.duration_ms, v.fps, lfv::MAX_FRAMES);
-    let fragment = track(&v, fitted, stop)?;
-    progress(0.3);
-    let fit = if linear { lfv::estimate_linear } else { lfv::estimate };
-    let e = fit(&fragment.tracks(), &start.lens.with_refraction(refraction), fragment.frame_ms, stop, &|p| progress(0.3 + 0.5 * p))
-        .map_err(|e| format!("no estimate: {e:?}"))?;
+    // Fitted on the clip's best stretch for it (stretches.rs), else the next when one has no scene to fit (a camera
+    // turned on the spot); a clip that can't be scanned, on its first ten seconds as before
+    let mut scanned = String::new();
+    let focal = focal_of(Some(&start), &v);
+    let tries: Vec<Option<crate::stretches::Stretch>> = match at {
+        Some(ms) => { let (a, b) = lfv::fragment_from(ms, v.duration_ms, v.fps, lfv::MAX_FRAMES); vec![Some(crate::stretches::Stretch { from_ms: a, to_ms: b, ..Default::default() })] }
+        None => match stretches_of(&v, focal, lfv::MAX_FRAMES, 3, &[], &mut scanned, stop) {
+            Some(s) => s.into_iter().map(Some).collect(),
+            None => vec![None],
+        },
+    };
     if stop() { return Err("cancelled".into()); }
-    // Judged as a known lens is, on the parts of the clip it wasn't made from
+    progress(0.1);
+    let fit = if linear { lfv::estimate_linear } else { lfv::estimate };
+    let mut found = None;
+    let mut why = String::new();
+    for s in &tries {
+        let fitted = s.map(|s| (s.from_ms, s.to_ms)).unwrap_or_else(|| lfv::fragment_from(0.0, v.duration_ms, v.fps, lfv::MAX_FRAMES));
+        let fragment = track(&v, fitted, stop)?;
+        progress(0.3);
+        match fit(&fragment.tracks(), &start.lens.with_refraction(refraction), fragment.frame_ms, stop, &|p| progress(0.3 + 0.5 * p)) {
+            Ok(e) => { found = Some((e, fitted, *s)); break; }
+            Err(e) => { log::info!("Lens from video: no estimate on {:.1}-{:.1} s: {e:?}", fitted.0 / 1000.0, fitted.1 / 1000.0); why = format!("{e:?}"); }
+        }
+        if stop() { return Err("cancelled".into()); }
+    }
+    let (e, fitted, fitted_on) = found.ok_or_else(|| format!("no estimate: {why}"))?;
+    if stop() { return Err("cancelled".into()); }
+    // Judged as a known lens is, on the parts of the clip it wasn't made from: the best stretches apart from it, else
+    // the fixed parts
+    let judged: Vec<crate::stretches::Stretch> = if fitted_on.is_some() || at.is_some() {
+        stretches_of(&v, focal, lfv::CHECK_FRAMES, 3, &[fitted], &mut scanned, stop).unwrap_or_default()
+    } else { Vec::new() };
+    let parts: Vec<(f64, f64)> = if judged.is_empty() { lfv::automatic_fragments(v.duration_ms, v.fps) } else { judged.iter().map(|s| (s.from_ms, s.to_ms)).collect() };
     let mut apart = Vec::new();
     for i in lfv::apart_from(&parts, fitted) { apart.push(track(&v, parts[i], stop)?); }
     progress(0.9);
@@ -296,6 +387,9 @@ pub fn estimate(path: &Path, linear: bool, progress: &(dyn Fn(f64) + Sync), stop
     k.clip = v.path.clone();
     k.mode = crate::lens_db::ModeKey::of(&v.path, &v.clip).describe();
     k.doubts = lfv::doubts(&e).into_iter().map(String::from).collect();
+    k.fitted_on = Some(fitted_on.unwrap_or(crate::stretches::Stretch { from_ms: fitted.0, to_ms: fitted.1, ..Default::default() }));
+    k.judged_on = judged;
+    if !scanned.is_empty() { k.scanned = scanned; }
     k.estimate = Some(Tried {
         n: "estimate".into(),
         name: estimated_name(&v, linear.then(|| lfv::focal_35mm(&e.lens, v.size))),
@@ -305,10 +399,44 @@ pub fn estimate(path: &Path, linear: bool, progress: &(dyn Fn(f64) + Sync), stop
         fits: verdict == "good" || verdict == "single", refraction, medium_sure: false, readout_ms: Some(e.readout_ms), readout_measured: true,
         moved: m.map(|m| m.moved).unwrap_or_default(), limit: m.map(|m| m.limit).unwrap_or_default(),
         profile: profile.get_json().ok().and_then(|j| serde_json::from_str(&j).ok()),
+        readout_here_ms: None,
     });
     write_kept(path, &k);
     progress(1.0);
     Ok(k)
+}
+
+/// The clip's motion scanned for the stretches a lens is found on (gyroflow-optical --lens-stretches): what the scan
+/// read, the best stretches for Estimate's fit and for Find's parts, and every window's score (of Find's length)
+pub fn stretches_report(path: &Path) -> Result<serde_json::Value, String> {
+    let v = video_of(path)?;
+    let candidates = candidates_for(&v);
+    let focal = focal_of(candidates.first(), &v);
+    let scan = crate::stretches::scan(path, v.size, v.fps, v.duration_ms, focal, &|| false, &|_| ())?;
+    let len = |frames| { let (a, b) = lfv::fragment_from(0.0, v.duration_ms, v.fps, frames); b - a };
+    let check = len(lfv::CHECK_FRAMES);
+    let mut windows = Vec::new();
+    let mut from = 0.0;
+    while from + check <= v.duration_ms { windows.push(crate::stretches::score(&scan, from, from + check)); from += 500.0; }
+    // What the camera says of its own readout and lens, when it says (DJI writes its calibration into the file): to
+    // compare a stretch's estimate with
+    let camera = {
+        use gyroflow_core::gyro_source::{ FileLoadOptions, GyroSource };
+        std::fs::File::open(path).ok().and_then(|mut f| { let len = f.metadata().ok()?.len();
+            GyroSource::parse_telemetry_file(&mut f, len, &v.path, &FileLoadOptions::default(), v.size, v.fps, |_| (), std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false))).ok() })
+            .map(|md| serde_json::json!({ "readout_ms": md.frame_readout_time, "readout_direction": format!("{:?}", md.frame_readout_direction),
+                                          "lens": md.lens_profile.as_ref().map(|l| serde_json::json!({ "camera_matrix": l.pointer("/fisheye_params/camera_matrix"),
+                                              "distortion": l.pointer("/fisheye_params/distortion_coeffs"), "model": l.get("distortion_model"), "calib": l.get("calib_dimension") })) }))
+    };
+    Ok(serde_json::json!({ "path": v.path, "picture": scan.picture, "rate_from": scan.rate_from, "seconds": scan.seconds, "pairs": scan.pairs.len(), "camera": camera,
+        "focal": focal, "fit": crate::stretches::best(&scan, len(lfv::MAX_FRAMES), 3, &[]), "check": crate::stretches::best(&scan, check, 3, &[]),
+        "windows": windows }))
+}
+
+/// A readout measured on the clip that differs from a profile's own enough to say so: by more than 15 % and 1 ms
+pub fn readout_differs(own: f64, here: f64) -> bool {
+    let (own, here) = (own.abs(), here.abs());
+    (own - here).abs() > (0.15 * own).max(1.0)
 }
 
 /// A clip's file name
@@ -406,6 +534,15 @@ mod tests {
         assert_eq!(super::estimated_name(&v, Some(29.12)), "Estimated as linear · iPhone 14 Pro, wide camera · 29.1 mm");
     }
 
+    /// A profile's own readout and the one measured on the clip are told apart only past noise: 15 % and a millisecond
+    #[test]
+    fn a_readout_differs_past_noise() {
+        assert!(!super::readout_differs(30.6, 30.2));
+        assert!(!super::readout_differs(4.0, 4.9));
+        assert!(super::readout_differs(30.6, 21.0));
+        assert!(super::readout_differs(-8.0, 13.1));
+    }
+
     #[test]
     fn no_max_lens_mod_for_a_clip_without_it() {
         let gx0020 = ["GoPro_HERO12 Black_Max_NO-EIS_1080p_16by9_1920x1080-23.98fps (scaled)", "", ""];
@@ -483,6 +620,8 @@ pub fn choices(path: &Path) -> Result<serde_json::Value, String> {
                     "about": if !estimated { String::new() } else if named { t.about.clone() } else { t.name.clone() },
                     "source": if estimated { "estimated from this clip" } else { cand.map(source).unwrap_or("Gyroflow’s database") },
                     "verdict": t.verdict, "fits": t.fits, "readout_ms": t.readout_ms.map(f64::abs), "readout_measured": t.readout_measured,
+                    "readout_here_ms": t.readout_here_ms.filter(|h| t.readout_ms.is_some_and(|own| !t.readout_measured && readout_differs(own, *h))).map(f64::abs),
+                    "fitted_on": if estimated { k.fitted_on.map(|s| [s.from_ms / 1000.0, s.to_ms / 1000.0]) } else { None },
                     "moved": t.moved, "limit": t.limit, "refraction": t.refraction, "medium_sure": t.medium_sure,
                     "in_use": !estimated && same_name(&t.name) == now_name, "use": used })
         };
@@ -505,7 +644,8 @@ pub fn choices(path: &Path) -> Result<serde_json::Value, String> {
                // A preview pending: what was in use before it (the clip's own lens, else its mode's; its motion's lens)
                "before": preview_was(path).map(|(lens, motion)| json!({ "name": lens.clone().or_else(|| mode_pick.as_ref().map(|p| p.label())), "clip": lens.is_some(), "motion": motion })),
                "found": k.as_ref().map(|k| json!({ "quick": k.quick, "untried": k.untried, "accepted": k.accepted, "fragments_with_scene": k.fragments_with_scene,
-                                                     "estimated": k.estimate.is_some(), "tried": k.tried.len() })) }))
+                                                     "estimated": k.estimate.is_some(), "tried": k.tried.len(),
+                                                     "tried_on": k.tried_on.iter().map(|s| [s.from_ms / 1000.0, s.to_ms / 1000.0]).collect::<Vec<_>>(), "scanned": k.scanned })) }))
 }
 
 #[cfg(test)]

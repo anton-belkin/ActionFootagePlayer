@@ -27,7 +27,8 @@ function views() {
     lens_info: { camera: "GoPro HERO7 Black", lens: "", from: "", types: [], mode_key: "GoPro HERO7 Black · wide · hseis · 3840x2160 · 29.97 fps" } };
   return v;
 }
-async function start() {
+// lenses: what lens_choices answers instead of the two lenses below
+async function start(lenses) {
   const v = views();
   const app = fake(v, { changed: true });
   const lensAsked = [];
@@ -36,7 +37,7 @@ async function start() {
     assign_lens: (a) => ({ lens: "GoPro HERO7 Black Wide", mode: "the mode", again: 3, asked: a }),
     keep_found_lens: () => ({ lens: "GoPro HERO7 Black Wide, found", mode: "the mode", again: 3 }),
     try_lens: () => ({ lens: "GoPro HERO7 Black Wide HS EIS 4K 59.94" }),
-    lens_choices: (a) => ({ path: a.path, mode: "GoPro HERO7 Black · wide · hseis · 3840x2160 · 29.97 fps", now: { name: "", from: "" }, found: null, lenses: [
+    lens_choices: (a) => ({ path: a.path, mode: "GoPro HERO7 Black · wide · hseis · 3840x2160 · 29.97 fps", now: { name: "", from: "" }, found: null, lenses: lenses || [
       { name: "GoPro HERO7 Black Wide HS EIS 4K 59.94", source: "the player’s own", verdict: "untried", fits: false, readout_ms: null, in_use: false, use: { assign: "db:2" } },
       { name: "GoPro HERO7 Black Wide HS EIS 4K 29.97", source: "Gyroflow’s database", verdict: "good", fits: true, readout_ms: 8.1, readout_measured: true, moved: 2, limit: 15, in_use: false, use: { keep: "0" } }] }),
   }) });
@@ -135,6 +136,22 @@ test("Try on this clip: the lens kept for the clip alone, the clip measured agai
   await page.until(() => page.calls("add_job").length === 1, 1000, "measured again");
   assert.deepEqual(page.calls("add_job")[0].args.options, { clips: [B], redo: true });
   await page.until(() => page.get("S.sheet") === null, 1000, "the dialog closed");
+  await new Promise((r) => setTimeout(r, 30));
+});
+
+test("a lens says the stretch it was estimated on, and the readout this clip measures when it differs from its own", async () => {
+  const { page } = await start([
+    { name: "HERO7 estimated", source: "estimated from footage", verdict: "loose", fits: false, readout_ms: 9.94, readout_measured: true, fitted_on: [38.5, 48.5], in_use: false, use: { keep: "0" } },
+    { name: "HERO7 official", source: "Gyroflow’s database", verdict: "good", fits: true, readout_ms: 4.2, readout_here_ms: 8.64, in_use: false, use: { assign: "db:3" } },
+    { name: "HERO7 later", source: "estimated from footage", verdict: "good", fits: true, readout_ms: 31, readout_measured: true, fitted_on: [75.5, 85.5], in_use: false, use: { keep: "1" } }]);
+  page.select(B);
+  page.click('#side [data-a="lenssheet"]');
+  await page.until(() => page.$$('#sheet [data-a="lenspick"]').length === 3, 1000, "the lenses listed");
+  const text = page.$$('#sheet [data-a="lenspick"]').map((b) => b.textContent);
+  assert.match(text.find((t) => /HERO7 estimated/.test(t)), /readout 9\.9 ms, measured on this clip · made on 38\.5–48\.5 s/);
+  assert.match(text.find((t) => /HERO7 official/.test(t)), /readout 4\.2 ms, this clip says 8\.6 ms/);
+  assert.match(text.find((t) => /HERO7 later/.test(t)), /made on 1:15\.5–1:25\.5/);
+  assert.doesNotMatch(text.find((t) => /HERO7 later/.test(t)), /this clip says/);
   await new Promise((r) => setTimeout(r, 30));
 });
 

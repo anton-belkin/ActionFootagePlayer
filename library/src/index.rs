@@ -321,22 +321,10 @@ pub fn clip_preview_relative(relative: &str, flat: bool) -> String {
     out.join("/")
 }
 
-/// The names a clip's camera-made low-resolution copy (its sidecar) may have beside it, in the order looked for: DJI's
-/// <stem>.LRF; GoPro HERO5 and later: GL<rest>.LRV of a GX<rest>/GH<rest> clip; GoPro HERO3/4: <stem>.LRV of a
-/// GOPR<n>/GP<ch><n> clip. The player's seek-bar pictures look for the same (mpv/scripts/side-panel/scrub.lua):
-/// tests/scrub_sidecar_cases.txt holds both to it
-pub fn low_res_names(stem: &str) -> Vec<String> {
-    let mut names: Vec<String> = ["LRF", "lrf"].iter().map(|e| format!("{stem}.{e}")).collect();
-    if stem.len() > 2 && (stem.starts_with("GX") || stem.starts_with("GH")) {
-        names.push(format!("GL{}.LRV", &stem[2..]));
-        names.push(format!("GL{}.lrv", &stem[2..]));
-    }
-    if stem.starts_with("GOPR") || (stem.len() > 2 && stem.starts_with("GP")) {
-        names.push(format!("{stem}.LRV"));
-        names.push(format!("{stem}.lrv"));
-    }
-    names
-}
+/// The names a clip's camera-made low-resolution copy (its sidecar) may have beside it: the catalog's, which the
+/// lens's stretches (vs-gyroflow's stretches.rs) look for too. tests/scrub_sidecar_cases.txt holds it and the player's
+/// seek bar (mpv/scripts/side-panel/scrub.lua) to the same
+pub use afp_catalog::workspace::low_res_names;
 
 /// A clip's camera-made quick-look file beside it: its sidecar (low_res_names), or the camera's .THM before GoPro's
 /// LRV. An empty or cut-short one (the camera stopped before writing it) isn't one

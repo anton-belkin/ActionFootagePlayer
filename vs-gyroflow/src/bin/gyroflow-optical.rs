@@ -35,13 +35,17 @@
 //                                                                       (lens_find::preview_begin), then tried on it alone
 //   gyroflow-optical --preview-end <video> apply|cancel                  the preview kept, or what was there put back:
 //                                                                       {"file", "ended", "mode_lens"}
-//   gyroflow-optical --find-lens [--quick] <video>...                             each clip's lens found among the known ones of its
+//   gyroflow-optical --find-lens [--quick] <video>...                   each clip's lens found among the known ones of its
 //                                                                       camera (vs_gyroflow::lens_find::find), one JSON
 //                                                                       line each: lens_find::Kept, or {"path", "error"}
-//   gyroflow-optical --estimate-lens [--linear] <video>                 a lens and its readout estimated from the clip
+//   gyroflow-optical --estimate-lens [--linear] [--at <s>] <video>      a lens and its readout estimated from the clip
 //                                                                       (lens_find::estimate): lens_find::Kept. --linear:
 //                                                                       the picture already straight (a phone), only the
-//                                                                       focal length and readout fitted
+//                                                                       focal length and readout fitted. --at: fitted on the
+//                                                                       stretch from there, not the clip's best (to compare)
+//   gyroflow-optical --lens-stretches <video>                           the clip's motion scanned for the stretches a lens
+//                                                                       is found on (vs_gyroflow::stretches): the best ones,
+//                                                                       and every window's score
 //   gyroflow-optical --keep-lens <video> <n>                            one of what was found for it ("0".., "estimate")
 //                                                                       kept for its whole mode in the player's own lens
 //                                                                       database: {"file", "mode", "lens"}
@@ -240,10 +244,12 @@ fn motion_from_project(video: &Path, force: bool) -> Result<Value, String> {
 }
 
 fn main() {
-    let _ = simplelog::TermLogger::init(log::LevelFilter::Error, simplelog::Config::default(), simplelog::TerminalMode::Stderr, simplelog::ColorChoice::Never);
+    // RUST_LOG=info: what Find and Estimate weigh, for comparing them on clips (errors alone otherwise)
+    let level = if std::env::var("RUST_LOG").is_ok_and(|v| v.eq_ignore_ascii_case("info")) { log::LevelFilter::Info } else { log::LevelFilter::Error };
+    let _ = simplelog::TermLogger::init(level, simplelog::Config::default(), simplelog::TerminalMode::Stderr, simplelog::ColorChoice::Never);
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let usage = || -> ! {
-        eprintln!("usage: gyroflow-optical [--redo] [--strength <%>] [--tracking klt|dis] <video>...\n       gyroflow-optical --check [--redo] <video>...\n       gyroflow-optical --lens-types <video>...\n       gyroflow-optical --batch <request.json>\n       gyroflow-optical --from-project [--force] <video>...\n       gyroflow-optical --show <video>...\n       gyroflow-optical --find-lens [--quick] <video>...\n       gyroflow-optical --lenses <video>\n       gyroflow-optical --try-lens <video> keep <n> | assign <id> | forget\n       gyroflow-optical --lens-for <video> keep <n> | assign <id>\n       gyroflow-optical --promote-lens <video>\n       gyroflow-optical --preview-lens <video> keep <n> | assign <id>\n       gyroflow-optical --preview-end <video> apply|cancel\n       gyroflow-optical --estimate-lens [--linear] <video>\n       gyroflow-optical --keep-lens <video> <n>");
+        eprintln!("usage: gyroflow-optical [--redo] [--strength <%>] [--tracking klt|dis] <video>...\n       gyroflow-optical --check [--redo] <video>...\n       gyroflow-optical --lens-types <video>...\n       gyroflow-optical --batch <request.json>\n       gyroflow-optical --from-project [--force] <video>...\n       gyroflow-optical --show <video>...\n       gyroflow-optical --find-lens [--quick] <video>...\n       gyroflow-optical --lenses <video>\n       gyroflow-optical --try-lens <video> keep <n> | assign <id> | forget\n       gyroflow-optical --lens-for <video> keep <n> | assign <id>\n       gyroflow-optical --promote-lens <video>\n       gyroflow-optical --preview-lens <video> keep <n> | assign <id>\n       gyroflow-optical --preview-end <video> apply|cancel\n       gyroflow-optical --estimate-lens [--linear] [--at <s>] <video>\n       gyroflow-optical --lens-stretches <video>\n       gyroflow-optical --keep-lens <video> <n>");
         std::process::exit(2);
     };
     if args.is_empty() { usage(); }
@@ -278,17 +284,29 @@ fn main() {
             // linear
             let quick = args.iter().any(|a| a == "--quick");
             let linear = args.iter().any(|a| a == "--linear");
+            // --at <s>: Estimate fitted on the stretch from there
+            let at_i = args.iter().position(|a| a == "--at");
+            let at = at_i.map(|i| args.get(i + 1).and_then(|v| v.parse::<f64>().ok()).unwrap_or_else(|| usage()) * 1000.0);
             let mut failed = false;
-            for a in args[1..].iter().filter(|a| *a != "--quick" && *a != "--linear") {
+            for (i, a) in args.iter().enumerate().skip(1).filter(|(i, a)| *a != "--quick" && *a != "--linear" && *a != "--at" && at_i.is_none_or(|x| *i != x + 1)) {
+                let _ = i;
                 let p = std::path::absolute(a).unwrap_or_else(|_| PathBuf::from(a));
-                let r = if estimate { vs_gyroflow::lens_find::estimate(&p, linear, &|_| (), &|| false) } else { vs_gyroflow::lens_find::find(&p, quick, &|_| (), &|| false, &|_| ()) };
+                let r = if estimate { vs_gyroflow::lens_find::estimate_at(&p, linear, at, &|_| (), &|| false) } else { vs_gyroflow::lens_find::find(&p, quick, &|_| (), &|| false, &|_| ()) };
                 let line = match r {
-                    Ok(k) => { let mut v = serde_json::to_value(k).unwrap_or_default(); without_profiles(&mut v); v["path"] = json!(a); v }
+                    // With RUST_LOG=info the profiles too, to compare what was found
+                    Ok(k) => { let mut v = serde_json::to_value(k).unwrap_or_default(); if std::env::var("RUST_LOG").is_err() { without_profiles(&mut v); } v["path"] = json!(a); v }
                     Err(e) => { failed = true; json!({ "path": a, "error": e }) }
                 };
                 println!("{line}");
             }
             std::process::exit(i32::from(failed));
+        }
+        "--lens-stretches" => {
+            let Some(a) = args.get(1) else { usage() };
+            let p = std::path::absolute(a).unwrap_or_else(|_| PathBuf::from(a));
+            let out = vs_gyroflow::lens_find::stretches_report(&p).unwrap_or_else(|e| json!({ "path": a, "error": e }));
+            println!("{out}");
+            std::process::exit(if out["error"].is_null() { 0 } else { 1 });
         }
         "--lenses" => {
             let Some(a) = args.get(1) else { usage() };

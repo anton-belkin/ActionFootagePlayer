@@ -424,7 +424,10 @@ camera. Its row gets fixed then.
 **Find lens** (also for gyro clips; for them it's the only step):
 
 - Per clip: candidates of the same camera, local first, then Gyroflow's, nearest first, up to 8.
-- Checked on three fragments (start, middle, ~80 %), in air and in water. This is #1296's `find_known`.
+- Checked on the three stretches of the clip its motion says suit a lens best (`lens-stretches.md`; three fixed
+  fragments, start, middle and ~80 %, before 2026-12-16), in air and in water. This is #1296's `find_known`.
+- A candidate with a readout of its own gets it measured again on the best stretch: the dialogs show both when they
+  differ.
 - About 10–30 s a clip.
 - A candidate without a readout, or with one for another fps, gets its readout measured on the clip with the lens held
   as it is.
@@ -437,7 +440,8 @@ camera. Its row gets fixed then.
 
 **Estimate lens** (one clip):
 
-- From a stretch of the clip: three automatic fragments, or the player's current position when started from there.
+- From the stretch of the clip its motion says suits a lens best (`lens-stretches.md`; the first ~10 s before
+  2026-12-16), or the player's current position when started from there.
 - #1296's `estimate` gives lens + readout in under a minute, checked on the fragments it wasn't made from, with the
   same Good / Loose / Poor card.
 - **Keep** saves it into the local database (camera, mode, size; air lens) and assigns it to the clip.

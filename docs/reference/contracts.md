@@ -324,7 +324,9 @@ JSON line.
 Lines on stdout, one JSON object per clip: `--lens-types <video>...` (`{path, camera, types: [[id, label]], type,
 recorded, mode}`), `--lenses <video>` (the Lens profile picker's choices: the clip's own lens, then lenses tried on the
 mode's other clips, `source` "tried on <file name>" and `use` `{"assign": "tried:<file>"}`, then what Find and
-Estimate said on this clip, then the rest; a phone's only of its model and of the camera that recorded it; `motion`
+Estimate said on this clip, then the rest (each row's `readout_here_ms`: its own readout measured again on the clip's best
+stretch, there only when the two differ; an estimate's `fitted_on` `[from s, to s]`: the stretch it was made on,
+`lens-stretches.md`); a phone's only of its model and of the camera that recorded it; `motion`
 `{lens}`: the lens its `.afp-motion` was measured with, which it plays with; `preview`: a lens previewed on it, and
 `before` `{name, clip, motion}`: what was in use before the preview), `--preview-lens <video> keep|assign <n|id>` (the
 panel's Preview: what the clip had kept aside, then the lens tried on it alone), `--preview-end <video> apply|cancel`

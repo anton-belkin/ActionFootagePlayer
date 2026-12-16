@@ -30,7 +30,7 @@ local function dir_of(path) return path:match("^(.*[/\\])") or "" end
 local function name_of(path) return path:match("([^/\\]+)$") or path end
 
 -- The names a clip's camera-made low-resolution copy may have beside it, in the order looked for. The Library's rule
--- (library/src/index.rs, low_res_names()); tests/scrub_sidecar_cases.txt holds both to it
+-- (afp-catalog workspace.rs low_res_names(), which the Library and the lens stretches use); tests/scrub_sidecar_cases.txt holds both to it
 function M.sidecar_names(clip)
     local name = name_of(clip)
     local stem = name:match("^(.*)%.[^.]+$") or name

@@ -188,6 +188,22 @@ pub fn own_file(clip: &Path, locations: &[Location]) -> (PathBuf, Vec<PathBuf>) 
     }
 }
 
+/// The names a clip's camera-made low-resolution copy may have beside it, in the order looked for: DJI's <stem>.LRF,
+/// GoPro's GL<rest>.LRV for GX/GH<rest>, the HERO3/4's <stem>.LRV for GOPR/GP. The player's seek bar has the same rule
+/// (scrub.lua `sidecar_names`); tests/scrub_sidecar_cases.txt holds both to it (the Library's index.rs test)
+pub fn low_res_names(stem: &str) -> Vec<String> {
+    let mut names: Vec<String> = ["LRF", "lrf"].iter().map(|e| format!("{stem}.{e}")).collect();
+    if stem.len() > 2 && (stem.starts_with("GX") || stem.starts_with("GH")) {
+        names.push(format!("GL{}.LRV", &stem[2..]));
+        names.push(format!("GL{}.lrv", &stem[2..]));
+    }
+    if stem.starts_with("GOPR") || (stem.len() > 2 && stem.starts_with("GP")) {
+        names.push(format!("{stem}.LRV"));
+        names.push(format!("{stem}.lrv"));
+    }
+    names
+}
+
 /// The clip's Gyroflow project, the paths it may have, in the order looked at: <name>.gyroflow and
 /// <name.ext>.gyroflow, next to the clip (Gyroflow's own two ways of naming it)
 pub fn gyroflow_projects(clip: &Path) -> [PathBuf; 2] {

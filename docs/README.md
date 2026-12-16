@@ -41,6 +41,7 @@ they're out of date, when a link in any Markdown file is broken, or when a doc i
 | [design/albums-photos-share-concept.md](design/albums-photos-share-concept.md) | Partly built: albums, photo links, Timeline and Map, Share to a folder over the render cache (v0.14.0); smart albums, Apple Photos and more not built |
 | [design/catalog-safeguards.md](design/catalog-safeguards.md) | Built in #250 (v0.14.0) and #284 |
 | [design/compare-as-recorded.md](design/compare-as-recorded.md) | Built (h, afp-compare); Windows and Linux not tried live |
+| [design/lens-stretches.md](design/lens-stretches.md) | Built 2026-12-16: Find and Estimate lens fit on the stretches the clip's motion picks; a lens's own readout measured again |
 | [design/lens-as-recorded.md](design/lens-as-recorded.md) | Design 2026-12-15, built: the camera's own lens by default (As recorded), the fisheyes by name (step 1, #428); under water the water's distortion removed (step 2) |
 | [design/export-gpu-path.md](design/export-gpu-path.md) | Built in #245, #247 (v0.14.0) |
 | [design/export-settings.md](design/export-settings.md) | Built in #254 (v0.14.0) |

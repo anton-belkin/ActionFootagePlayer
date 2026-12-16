@@ -195,6 +195,15 @@ docs/design/gpu-render.md, "Pipeline builds", has the numbers.
     are within a hair of the clip's (`vs-gyroflow/src/afp_motion.rs`, `from_project` and `apply`).
 - **A lens profile with an empty `calibrator_version` makes gyroflow-core refuse it**, and the readout is then 0. Our
   built-in lenses carry one; a lens kept by the player writes one.
+- **ffmpeg can't jump to a list of keyframes in a DJI MP4.** Its concat demuxer with `inpoint`s says "timescale not
+  set" and "DTS out of order" and gives two frames; a process per keyframe costs ~0.5 s each. `bursts.rs` reads the
+  sample tables itself and pipes those samples as an elementary stream to one ffmpeg. iPhone HEVC has B-frames (ctts):
+  the leading pictures before a keyframe's time are dropped, the rest sorted by their time.
+- **A DJI clip's motion is orientations, not gyro rates.** `parse_telemetry_file` gives it `quaternions` and an empty
+  `raw_imu`; the rate the camera turned is the angle between consecutive ones (`stretches.rs` `gyro_rates`).
+- **Find and Estimate refuse a clip with its lens in the file** (an Action 6 with EIS off): compare estimates on a copy
+  without its tags (`ffmpeg -map 0:v -c copy -map_metadata -1`) and the camera's own calibration from
+  `--lens-stretches`'s `camera`.
 
 ## The catalog, shares and the NAS
 
