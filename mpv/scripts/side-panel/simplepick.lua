@@ -210,6 +210,18 @@ function M.new(env)
         local mo = before and before.motion or not before and d and type(d.motion) == "table" and d.motion.lens or nil
         if mo and mo ~= "" and mo:gsub("_", " ") ~= in_use and not (f and f.gyro and not f.measured) then
             y = u:caption(x, w, y - 2 * s, "Its motion was measured with " .. mo:gsub("_", " ") .. ": it plays with that until measured again", { color = AMBER })
+            if not pvw then
+                y = u:button(x, w, y, "pick:measure-again", "Measure the motion again", function() mp.commandv("script-binding", "gyroflow/measure-motion") end,
+                             { disabled = busy })
+            end
+        end
+        -- Without the rolling shutter's readout (a curated lens, a drone's: Anton 2026-12-16): Measure readout fits it on
+        -- the clip's sharpest turns, the lens kept as it is, and saves the lens with it for every clip of the mode
+        if not before and not pvw and now.lacks_readout == true then
+            y = u:caption(x, w, y, "No readout in this lens: the rolling shutter isn't corrected, fast turns skew", { color = AMBER })
+            y = u:button(x, w, y, "pick:lens-readout", "Measure readout", function() mp.commandv("script-message-to", "gyroflow", "lens-readout") end,
+                         { primary = true, disabled = busy })
+            y = u:caption(x, w, y, "Measured on this clip, the lens kept as it is; saved for every clip of " .. tostring(d.mode or "this camera mode"))
         end
         if pvw then
             local what = pvw.span == "10" and "on the next 10 s" or "on the whole clip"
@@ -219,7 +231,8 @@ function M.new(env)
         end
         if running then
             local fr = tonumber(job.fraction) or 0
-            y = u:caption(x, w, y, string.format("%s %d %%", job.kind == "estimate" and "Estimating the lens from the picture…" or "Finding the lens…",
+            y = u:caption(x, w, y, string.format("%s %d %%", job.kind == "estimate" and "Estimating the lens from the picture…"
+                                                           or job.kind == "readout" and "Measuring the readout on the clip's sharpest turns…" or "Finding the lens…",
                                                  math.floor(fr * 100)))
             u:box(x, y, w, 6 * s, 3, C.line)
             u:box(x, y, math.max(6 * s, w * fr), 6 * s, 3, C.accent)

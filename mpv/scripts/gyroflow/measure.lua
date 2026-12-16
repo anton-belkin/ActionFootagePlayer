@@ -21,6 +21,12 @@
 -- aside: the next 10 s measured, or the whole clip), lens-apply clip|mode [keep|assign <n|id>], lens-cancel (what was
 -- there put back), what's previewed in user-data/gyroflow/lens_preview.
 --
+-- Measure readout (lens-readout, Anton 2026-12-16): a lens without the rolling shutter's readout (the curated list's, a
+-- drone's focal length only: gyroflow-probe --lens "lacks_readout") has it measured on the clip's best stretches, the
+-- lens held as it is (gyroflow-optical's batch "measure-readout", how far in user-data/gyroflow/lens_job, kind
+-- "readout"), and that lens with it saved for the clip's whole mode; the clip played again with it. Its motion measured
+-- from the picture keeps the readout it was measured with: a card offers to measure it again, nothing runs unasked.
+--
 --   require('measure').setup(env), env: { source = function() -> the plugin's current source, path = clip_path,
 --                                         again = play_again, in_place = play_in_place(pos, done),
 --                                         notify = mp.notify, options = the plugin's options,
@@ -200,6 +206,29 @@ function M.setup(env)
         publish("lens_quick", o.lens_quick)
         platform.save_options("gyroflow", { { "lens_quick", o.lens_quick and "yes" or "no" } })
     end)
+    -- Measure readout done: the lens with its readout saved for the mode, the clip played again with it (its lens read
+    -- again); a clip whose motion is measured from the picture has it measured again only when asked (the card)
+    local function readout_measured(path, res, err)
+        if err then
+            return env.notify({ id = "gyroflow:lens", kind = "error", title = "The readout couldn't be measured", detail = tostring(err) })
+        end
+        local ms = string.format("%.1f ms", math.abs(tonumber(res.readout_ms) or 0))
+        local saved = "Saved with the lens for every clip of " .. tostring(res.mode or "this mode")
+        if env.path() ~= path then
+            return env.notify({ id = "gyroflow:lens", kind = "done", seconds = 6, title = "Readout measured: " .. ms, detail = saved })
+        end
+        local source = env.source()
+        local own = source and (source.kind == "project" or (source.kind == "default" and not source.optical))
+        if own then
+            env.notify({ id = "gyroflow:lens", kind = "done", seconds = 6, title = "Readout measured: " .. ms, detail = saved .. ": it plays with it now" })
+        else
+            env.notify({ id = "gyroflow:readout", kind = "hint", title = "Readout measured: " .. ms,
+                         detail = saved .. ". This clip's motion was measured without it: it plays so until it's measured again.",
+                         buttons = { { id = "measure", label = "Measure the motion again", primary = true }, { id = "later", label = "Later" } },
+                         on_answer = function(button) if button == "measure" and env.path() == path then start() end end })
+        end
+        env.again()
+    end
     local function lens_run(action, linear)
         if lens_job then return end
         local path = env.path()
@@ -211,7 +240,7 @@ function M.setup(env)
         if not f then return env.notify({ id = "gyroflow:lens", kind = "error", title = "The lens couldn't be found", detail = "can't write " .. request }) end
         f:write(utils.format_json({ action = action, clips = { path }, quick = o.lens_quick ~= false, linear = linear == true, status = status }))
         f:close()
-        local kind = action == "estimate-lens" and "estimate" or "find"
+        local kind = action == "estimate-lens" and "estimate" or action == "measure-readout" and "readout" or "find"
         lens_job = { kind = kind, state = "running", fraction = 0 }
         publish("lens_job", lens_job)
         local seen = ""
@@ -238,12 +267,14 @@ function M.setup(env)
             local err = type(res) == "table" and res.error or (not res and (r and (r.stderr or ""):match("([^\n]+)\n?$")) or nil)
             lens_job = nil
             publish("lens_job", { kind = kind, state = err and "failed" or "done", message = err and tostring(err) or nil })
+            if kind == "readout" then return readout_measured(path, res, err) end
             if env.path() == path then read_lenses(path) end
         end)
     end
     mp.register_script_message("lens-find", function() lens_run("find-lens") end)
     mp.register_script_message("lens-estimate", function() lens_run("estimate-lens") end)
     mp.register_script_message("lens-estimate-linear", function() lens_run("estimate-lens", true) end)
+    mp.register_script_message("lens-readout", function() lens_run("measure-readout") end)
     -- The clip played again with its lens as it is now: measured again with it first where its motion is the
     -- picture's or it has none (a clip with gyro waiting for a lens plays from its gyro now)
     local function after_lens(path, measure)

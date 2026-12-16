@@ -246,6 +246,10 @@ pub struct LensInfo {
     /// iPhone 5s"); absent with a lens, or when the camera isn't known
     #[serde(skip_serializing_if = "String::is_empty")]
     pub missing: String,
+    /// The lens is incomplete: one of the curated list's without the rolling shutter's readout, which the side panel
+    /// offers to measure (lens_pick::lacks_readout). Only with --lens, when true
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub lacks_readout: bool,
 }
 
 pub fn lens_info(path: &str) -> Option<LensInfo> {
@@ -334,7 +338,7 @@ fn lens_read(path: &str) -> Option<LensInfo> {
     let project = project_lens_answer(path, &clip);
     let missing = if from.is_empty() && !in_file { lens_pick::missing(&clip, &mode_key) } else { String::new() };
     Some(LensInfo { chosen: lens_pick::chosen_type(path), recorded, default, focal_only, mode, types, camera, lens, curated_file, curated_error: lists.user_error.clone(), project,
-                    from, mode_key, print, candidates: Vec::new(), meta: clip.meta.clone(), missing })
+                    from, mode_key, print, candidates: Vec::new(), meta: clip.meta.clone(), missing, lacks_readout: false })
 }
 
 /// A lens profile by what it says: its JSON as gyroflow-core writes it (its file's path, rating and checksum left
@@ -367,8 +371,9 @@ pub const LENS_IN_THE_FILE: &str = "the camera wrote this clip's lens into the f
 pub fn lens_info_with_candidates(path: &str, limit: usize) -> Option<LensInfo> {
     let mut info = lens_info(path)?;
     if info.from == "file" { return Some(info); }
-    if let Some((clip, _)) = lens_clip(path) {
+    if let Some((clip, in_file)) = lens_clip(path) {
         info.candidates = lens_pick::candidates(path, &clip, limit).into_iter().map(|(c, _)| c).collect();
+        info.lacks_readout = chosen_lens(path, &clip, in_file).is_some_and(|p| lens_pick::lacks_readout(&p, &clip));
     }
     Some(info)
 }

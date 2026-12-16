@@ -15,6 +15,8 @@
 --   dive         GoPro Labs DIVE: the camera corrected the lens and steadied for water
 --   gimbal       a drone: steadied by its gimbal
 --   lens         a lens profile is known
+--   no_readout   it lacks the rolling shutter's readout (a curated lens without one, a drone's: gyroflow-probe --lens
+--                "lacks_readout"): fast turns skew while it's stabilized; Measure readout fills it in
 --   zoom_varies  the lens changes as it goes (HyperSmooth AutoBoost, RockSteady+): not supported yet
 --   in_camera    how the camera steadied it ("HyperSmooth", "EIS: RockSteady", "iPhone's own", ...); "" or nil: it didn't
 --   phone_dn     an iPhone's own denoise (phones.lua): "strong", "normal" (an old one: it needs it), "none" (it did it)
@@ -193,6 +195,7 @@ end
 -- asked for: neither, a dash, never yellow). green: nothing is lacking
 function M.input(f)
     local lens_bad = M.wanted(f, "zoom") or M.wanted(f, "lens") or (M.wanted(f, "motion") and not f.lens and not steadied(f))
+                     or (f.no_readout == true and M.is_on(f, "stab"))
     local items = { { id = "lens", bad = lens_bad or false }, { id = "motion", bad = M.wanted(f, "motion") },
                     { id = "telemetry", bad = M.wanted(f, "telemetry"), have = f.telemetry == true } }
     local green = true

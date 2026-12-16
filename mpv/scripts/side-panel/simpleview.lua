@@ -145,6 +145,8 @@ function M.new(env)
             -- (a picture already straight, an iPhone's: its focal length is the lens, nothing to correct, the motion
             -- measured from the picture with it)
             lens = g.available == true or (type(g.lens) == "table" and g.lens.focal_only == true),
+            -- (a curated lens without the rolling shutter's readout: Measure readout, Anton 2026-12-16)
+            no_readout = type(g.lens) == "table" and g.lens.lacks_readout == true,
             zoom_varies = in_camera ~= nil and (in_camera:find("Boost") ~= nil or in_camera:find("RockSteady%+") ~= nil),
             in_camera = in_camera,
             gyro = g.motion == true and not optical,
@@ -440,6 +442,20 @@ function M.new(env)
             -- (a phone's own camera on a line of its own: "telephoto camera, 77 mm" didn't fit beside the name)
             if cam ~= "" and g.lens.phone then y = u:caption(ix + 18 * s, iw - 18 * s, y - 4 * s, g.lens.phone) end
         end
+        -- A lens without the rolling shutter's readout (Anton 2026-12-16: a drone's skewed on sharp turns): said, and
+        -- measured on this clip when asked, the lens kept as it is, saved for its mode (gyroflow measure.lua lens-readout)
+        local function readout_line(y)
+            if not f.no_readout then return y end
+            local job = type(g.lens_job) == "table" and g.lens_job or nil
+            if job and job.kind == "readout" and job.state == "running" then
+                return u:caption(ix + 18 * s, iw - 18 * s, y - 4 * s, string.format("Measuring its readout on the clip's sharpest turns… %d %%",
+                                                                                     math.floor((tonumber(job.fraction) or 0) * 100)))
+            end
+            local mode = type(g.lens) == "table" and g.lens.mode_key or nil
+            y = u:caption(ix + 18 * s, iw - 18 * s, y - 4 * s, "No readout in it: fast turns skew. Measured on this clip, it's saved for every clip of "
+                          .. tostring(mode or "this camera mode"), { color = "0B9EF5" })
+            return link(u, ix + 18 * s, y - 4 * s, "simple:readout", "Measure readout", run("script-message-to", "gyroflow", "lens-readout"))
+        end
         -- The lens
         if f.is360 then
             -- A 360 camera's own: its lenses, stitched here; its motion in each frame
@@ -454,8 +470,9 @@ function M.new(env)
             -- A picture the camera already made straight (an iPhone's: curated_lenses.json): a focal length is all
             -- there is to know, nothing to correct
             local how = g.lens.lens:match("focal length only, (.*)$") or g.lens.lens
-            y = input_line(u, ix, iw, y, "lens", "✓", "Lens: straight already", { "Change", to("inlens") })
+            y = input_line(u, ix, iw, y, "lens", f.no_readout and "!" or "✓", "Lens: straight already", { "Change", to("inlens") })
             y = u:caption(ix + 18 * s, iw - 18 * s, y - 4 * s, how)
+            y = readout_line(y)
         elseif f.measured and type(g.optical) == "table" and (g.optical.lens or "") ~= ""
                and tostring(g.optical.lens):gsub("_", " ") ~= (type(g.lens) == "table" and tostring(g.lens.lens or "") or ""):gsub("_", " "):gsub(", for this clip only$", "") then
             -- Its motion measured from the picture plays with the lens it was measured with, whatever the lens set now
@@ -464,10 +481,14 @@ function M.new(env)
             y = input_line(u, ix, iw, y, "lens", "✓", "Lens: " .. tostring(g.optical.lens):gsub("_", " "), { "Change", to("inlens") })
             y = u:caption(ix + 18 * s, iw - 18 * s, y - 4 * s, now ~= "" and ("Its motion was measured with it; the lens set now is " .. now .. ": Measure again to use it")
                                                                or "Its motion was measured with it; no lens is set for this clip or its mode", { color = "0B9EF5" })
+            if now ~= "" then
+                y = link(u, ix + 18 * s, y - 4 * s, "simple:measure-again", "Measure the motion again", run("script-binding", "gyroflow/measure-motion"))
+            end
         elseif f.lens then
             local l = type(g.lens) == "table" and g.lens or {}
             local name = (l.lens or "") ~= "" and l.lens ~= "in the file" and l.lens or (l.camera or ""):gsub("^%s+", "")
-            y = input_line(u, ix, iw, y, "lens", "✓", "Lens: " .. (name ~= "" and name or "known"), { "Change", to("inlens") })
+            y = input_line(u, ix, iw, y, "lens", f.no_readout and "!" or "✓", "Lens: " .. (name ~= "" and name or "known"), { "Change", to("inlens") })
+            y = readout_line(y)
             -- Where it comes from (the expert Source tab's words, Anton 2026-12-14)
             if l.from == "clip" then
                 y = u:caption(ix + 18 * s, iw - 18 * s, y - 4 * s, "Tried on this clip only: its mode's other clips keep theirs", { color = C.saved })

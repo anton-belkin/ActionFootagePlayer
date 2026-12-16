@@ -406,6 +406,167 @@ pub fn estimate_at(path: &Path, linear: bool, at: Option<f64>, progress: &(dyn F
     Ok(k)
 }
 
+/// Measure readout: what it measured, and where the lens with it was saved
+#[derive(Debug, Clone, Serialize)]
+pub struct ReadoutMeasured {
+    pub clip: String,
+    /// The lens it was measured with, as the clip played with it (its label), held as it is
+    pub lens: String,
+    /// The readout, ms: negative read from the bottom up
+    pub readout_ms: f64,
+    /// The stretch it was measured on (the clip's best for it), and the next best ones it was measured on again to
+    /// compare, with what each said (None: no scene there to measure on)
+    pub measured_on: Option<crate::stretches::Stretch>,
+    pub checked_on: Vec<crate::stretches::Stretch>,
+    pub checked_ms: Vec<Option<f64>>,
+    /// Whether those agree with it (`readout_differs` says they don't), when any said something
+    pub agrees: Option<bool>,
+    /// Saved for the clip's mode in the player's own database: the file, the mode, the lens's name there. Empty when
+    /// not saved (`save` false: comparing)
+    pub file: String,
+    pub mode: String,
+    pub saved_as: String,
+    pub scanned: String,
+}
+
+/// A stretch tells the readout when the fit's cost with it is this much under the cost with none
+const READOUT_TELLS: f64 = 0.99;
+
+/// The readout alone fitted on a stretch's tracks, the lens held as it is (its focal length, distortion, centre), as
+/// lens_from_video's Estimate as linear fits the focal length and the readout (its stage 1 on a third of the points,
+/// stage 2 on all), the focal length held. Started from none, and from half a frame's time either way (read from the
+/// top or from the bottom), the one that comes to rest lowest taken: the scene is made with none, and a fit started
+/// there can stay there (Gyroflow's own, check_profile with no readout given: DJI_0107's sharp turn measured 0.00 ms,
+/// where the lens let go found 26). The readout (ms), and the fit's cost with it and with none
+fn fit_readout(t: &lfv::Tracks, lens: &lfv::Lens, frame_ms: f64, fps: f64, stop: &(dyn Fn() -> bool + Sync)) -> Option<(f64, f64, f64)> {
+    use lfv::bundle::{ Bundle, FitOptions, Free };
+    if frame_ms <= 0.0 || fps <= 0.0 { return None; }
+    // As lens_from_video's own fits: pixels of a 2.7K frame, its loss, scene and thinning
+    let px = t.size.0.max(t.size.1) as f64 / 2704.0;
+    let loss = 1.5 * px;
+    let (scene, _) = lfv::scene::rough_scene(t, lens, 2000, 5).ok()?;
+    let mut b = Bundle::new(scene);
+    b.fit(*lens, 0.0, &FitOptions::new(Free::NONE, 4, 4.0 * loss), stop);
+    b.select_every(3);
+    let start = b.state();
+    // Half a frame's time, in the tracks' frame intervals
+    let half = 0.5 * 1000.0 / fps / frame_ms;
+    let (_, _, none) = b.fit(*lens, 0.0, &FitOptions::new(Free::NONE, 30, 2.0 * loss).tolerance(0.5 * px), stop);
+    let mut best: Option<(f64, f64, _)> = None;
+    for seed in [0.0, half, -half] {
+        if stop() { return None; }
+        b.restore(&start);
+        let (_, tau, o) = b.fit(*lens, seed, &FitOptions::new(Free::READOUT, 30, 2.0 * loss).tolerance(0.5 * px), stop);
+        log::debug!("Measure readout: from {:.1} ms: {:.2} ms, cost {:.1} (none {:.1})", seed * frame_ms, tau * frame_ms, o.cost, none.cost);
+        if o.cost.is_finite() && tau.is_finite() && best.as_ref().is_none_or(|x| o.cost < x.1) { best = Some((tau, o.cost, b.state())); }
+    }
+    let (tau1, cost1, state) = best?;
+    // Stage 2: every point, from where the best came to rest
+    b.restore(&state);
+    b.select_every(1);
+    b.fit(*lens, tau1, &FitOptions::new(Free::NONE, 4, 2.0 * loss).points_only(), stop);
+    let (_, tau, o) = b.fit(*lens, tau1, &FitOptions::new(Free::READOUT, 60, loss).tolerance(0.05 * px), stop);
+    let tau = if o.sound() && tau.is_finite() { tau } else { tau1 };
+    none.cost.is_finite().then_some((tau * frame_ms, cost1, none.cost))
+}
+
+/// A readout that can be a camera's: within a frame's time (a little over, for the noise), else the fit went astray
+/// (DJI_0352's first ten seconds: 131 ms at 23.98 fps)
+fn plausible_readout(ms: f64, fps: f64) -> bool {
+    ms.is_finite() && fps > 0.0 && ms.abs() <= 1.15 * 1000.0 / fps
+}
+
+/// A profile as the lens it is in the clip's frame (scaled to it, as the render does): Gyroflow's fisheye, or a focal
+/// length only (lens_pick::focal_profile: a pinhole, its coefficients zero and more than the fisheye's four, which
+/// lens_from_video doesn't read: Find never tried a drone's "focal length only" either)
+fn lens_of(p: &LensProfile, size: (usize, usize)) -> Option<lfv::Lens> {
+    lfv::Lens::from_profile_for(p, size).or_else(|| {
+        let (w, h) = (p.calib_dimension.w, p.calib_dimension.h);
+        if w == 0 || h == 0 || p.fisheye_params.camera_matrix.len() != 3 || !p.fisheye_params.distortion_coeffs.iter().all(|k| *k == 0.0) { return None; }
+        let m = p.get_camera_matrix((w, h));
+        let (sx, sy) = (size.0 as f64 / w as f64, size.1 as f64 / h as f64);
+        let lens = lfv::Lens::new_pinhole(m[(0, 0)] * sx, m[(1, 1)] * sy, m[(0, 2)] * sx, m[(1, 2)] * sy);
+        lens.is_finite().then_some(lens)
+    })
+}
+
+/// The name a lens takes with its readout measured: its own, then the readout ("Focal length only, 26 mm (35 mm
+/// equivalent) · readout 31.3 ms": the dialogs show the part after " · " under the name)
+fn with_readout_name(name: &str, readout_ms: f64) -> String {
+    let base = name.split(" · readout ").next().unwrap_or(name).trim();
+    let mut c = base.chars();
+    let base = c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default();
+    format!("{base} · readout {:.1} ms", readout_ms.abs())
+}
+
+/// Measure readout (Anton 2026-12-16): the rolling shutter's readout of the lens the clip plays with, measured on the
+/// clip's best stretches for it (stretches.rs: sharp turns over a still scene), the lens held as it is (its focal
+/// length and distortion: lens_from_video::check_profile, which fits the readout alone for a lens given without one).
+/// Measured on the best stretch, then on the next two to compare. `save`: the lens with that readout kept for the
+/// clip's whole mode in the player's own database (lens_db::assign, as Save for this mode does), so the mode's other
+/// clips take it too. The motion measured from the picture keeps the readout it was measured with: it's measured again
+/// only when asked
+pub fn measure_readout(path: &Path, save: bool, progress: &(dyn Fn(f64) + Sync), stop: &(dyn Fn() -> bool + Sync)) -> Result<ReadoutMeasured, String> {
+    let v = video(path)?;
+    let pick = crate::lens_pick::for_clip(&v.path, &v.clip, false).ok_or("no lens to measure the readout with: Find lens or Estimate lens first")?;
+    let lens = lens_of(&pick.profile, v.size).ok_or("the lens it plays with isn't one the readout can be measured with (a lens of another model)")?;
+    let refraction = crate::water::refraction_for(path).unwrap_or(1.0);
+    let lens = lens.with_refraction(refraction);
+    let mut scanned = String::new();
+    let focal = ((lens.fx + lens.fy) / 2.0 / v.size.0.max(1) as f64).max(1e-3);
+    let best = stretches_of(&v, focal, lfv::MAX_FRAMES, 1, &[], &mut scanned, stop);
+    if stop() { return Err("cancelled".into()); }
+    progress(0.1);
+    // One stretch measured: the readout, ms, or None where it has no scene or the fit went astray
+    let measure = |range: (f64, f64), at: f64, share: f64| -> Result<Option<f64>, String> {
+        let f = track(&v, range, stop)?;
+        progress(at + share * 0.5);
+        if f.frame_ms <= 0.0 { return Ok(None); }
+        let r = fit_readout(&f.tracks(), &lens, f.frame_ms, v.fps, stop);
+        log::info!("Measure readout: {:.1}-{:.1} s: {}", range.0 / 1000.0, range.1 / 1000.0,
+                   r.map(|r| format!("{:.2} ms, cost {:.1} against {:.1} with none", r.0, r.1, r.2)).unwrap_or("no scene".into()));
+        let r = r.filter(|r| r.1 < READOUT_TELLS * r.2).map(|r| r.0);
+        progress(at + share);
+        Ok(r.filter(|r| plausible_readout(*r, v.fps)))
+    };
+    let fitted = best.as_ref().and_then(|b| b.first().copied());
+    let range = fitted.map(|s| (s.from_ms, s.to_ms)).unwrap_or_else(|| lfv::fragment_from(0.0, v.duration_ms, v.fps, lfv::MAX_FRAMES));
+    let first = measure(range, 0.1, 0.4)?;
+    if stop() { return Err("cancelled".into()); }
+    // The next best, apart from it: to compare, and the first of them that measured where the best one didn't
+    let checked_on = if fitted.is_some() { stretches_of(&v, focal, lfv::CHECK_FRAMES, 2, &[range], &mut scanned, stop).unwrap_or_default() } else { Vec::new() };
+    let mut checked_ms = Vec::new();
+    for (i, s) in checked_on.iter().enumerate() {
+        checked_ms.push(measure((s.from_ms, s.to_ms), 0.5 + 0.25 * i as f64, 0.25)?);
+        if stop() { return Err("cancelled".into()); }
+    }
+    let (readout_ms, measured_on) = match first {
+        Some(r) => (r, fitted),
+        None => checked_ms.iter().zip(&checked_on).find_map(|(r, s)| r.map(|r| (r, Some(*s))))
+            .ok_or("no readout could be measured: the clip has no stretch turning over a still scene to measure it on")?,
+    };
+    if readout_ms.abs() < 1.0 {
+        return Err(format!("the readout came out at {:.1} ms: no rolling shutter to correct, nothing saved", readout_ms.abs()));
+    }
+    let others: Vec<f64> = checked_ms.iter().flatten().copied().filter(|r| *r != readout_ms).collect();
+    let agrees = (!others.is_empty()).then(|| others.iter().any(|o| !readout_differs(readout_ms, *o)));
+    let key = crate::lens_db::ModeKey::of(&v.path, &v.clip);
+    let saved_as = with_readout_name(if pick.name.is_empty() { &pick.profile.name } else { &pick.name }, readout_ms);
+    let mut out = ReadoutMeasured { clip: v.path.clone(), lens: pick.label(), readout_ms, measured_on, checked_on, checked_ms, agrees,
+                                    file: String::new(), mode: key.describe(), saved_as: saved_as.clone(), scanned };
+    if save {
+        let mut profile = pick.profile.clone();
+        profile.name = saved_as;
+        profile.frame_readout_time = Some(readout_ms.abs());
+        profile.frame_readout_direction = Some(if readout_ms < 0.0 { ReadoutDirection::BottomToTop } else { ReadoutDirection::TopToBottom });
+        let from = format!("{} ({}, {:.1}-{:.1} s)", pick.label(), v.path, measured_on.map_or(range.0, |s| s.from_ms) / 1000.0, measured_on.map_or(range.1, |s| s.to_ms) / 1000.0);
+        let file = crate::lens_db::assign(&key, &profile, "measured on the footage", &from)?;
+        out.file = file.display().to_string();
+    }
+    progress(1.0);
+    Ok(out)
+}
+
 /// The clip's motion scanned for the stretches a lens is found on (gyroflow-optical --lens-stretches): what the scan
 /// read, the best stretches for Estimate's fit and for Find's parts, and every window's score (of Find's length)
 pub fn stretches_report(path: &Path) -> Result<serde_json::Value, String> {
@@ -534,6 +695,23 @@ mod tests {
         assert_eq!(super::estimated_name(&v, Some(29.12)), "Estimated as linear · iPhone 14 Pro, wide camera · 29.1 mm");
     }
 
+    /// Measure readout's lens keeps its name, the readout after it; measured again, the old readout replaced. A readout
+    /// past a frame's time is a fit gone astray (DJI_0352's first ten seconds: 131 ms at 23.98 fps)
+    #[test]
+    fn a_measured_readout_names_the_lens_and_stays_within_a_frame() {
+        assert_eq!(super::with_readout_name("focal length only, 26 mm (35 mm equivalent)", 31.34), "Focal length only, 26 mm (35 mm equivalent) · readout 31.3 ms");
+        assert_eq!(super::with_readout_name("Focal length only, 26 mm (35 mm equivalent) · readout 31.3 ms", -28.0), "Focal length only, 26 mm (35 mm equivalent) · readout 28.0 ms");
+        assert!(super::plausible_readout(32.4, 29.97) && super::plausible_readout(-34.0, 29.97));
+        assert!(!super::plausible_readout(131.0, 23.976) && !super::plausible_readout(f64::NAN, 29.97) && !super::plausible_readout(10.0, 0.0));
+        // The Mavic Pro's curated lens, a focal length only, is one it measures with: a pinhole of its focal length
+        let p = crate::lens_pick::focal_profile(Some(26.0), None, 3840, 2160).unwrap();
+        let l = super::lens_of(&p, (3840, 2160)).unwrap();
+        assert!((l.fx - p.fisheye_params.camera_matrix[0][0]).abs() < 1e-6 && l.pinhole && l.k == [0.0; 4]);
+        assert_eq!((l.cx, l.cy), (1920.0, 1080.0));
+        let half = super::lens_of(&p, (1920, 1080)).unwrap();
+        assert!((half.fx - l.fx / 2.0).abs() < 1e-6);
+    }
+
     /// A profile's own readout and the one measured on the clip are told apart only past noise: 15 % and a millisecond
     #[test]
     fn a_readout_differs_past_noise() {
@@ -579,7 +757,9 @@ pub fn choices(path: &Path) -> Result<serde_json::Value, String> {
     }
     let v = video(path)?;
     let now_pick = crate::lens_pick::for_clip(&v.path, &v.clip, false);
-    let now = json!({ "name": info.lens, "from": info.from, "readout_ms": now_pick.as_ref().and_then(|p| p.profile.frame_readout_time).map(f64::abs) });
+    // (incomplete: a lens without the readout, which Measure readout fills in: lens_pick::lacks_readout)
+    let now = json!({ "name": info.lens, "from": info.from, "readout_ms": now_pick.as_ref().and_then(|p| p.profile.frame_readout_time).map(f64::abs),
+                      "lacks_readout": now_pick.as_ref().is_some_and(|p| crate::lens_pick::lacks_readout(p, &v.clip)) });
     // A lens given to this clip alone: shown first, its mode's lens named beside it
     let own = crate::lens_pick::clip_lens(&v.path);
     let mode_pick = crate::lens_pick::for_mode(&v.path, &v.clip, false);
