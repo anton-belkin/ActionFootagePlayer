@@ -184,6 +184,42 @@ answer({ lens = "L" })
 for _, f in ipairs(events["shutdown"]) do f() end
 expect("quit with a preview: put back at once", last().sync and table.concat(last().args, " ", 2), "--preview-end " .. clip .. " cancel")
 
+-- 8. Measure readout (Anton 2026-12-16): the lens without a readout has it measured and saved for the mode; the clip
+-- plays again with it; its motion measured from the picture is measured again only when the card is answered so
+source = { kind = "default", optical = {} }
+local n_again, n_cards = #again, #cards
+handlers["lens-readout"]()
+expect("readout: a batch", last().args[2], "--batch")
+expect("…measure-readout", request().action, "measure-readout")
+expect("…said as running", sets["user-data/gyroflow/lens_job"].kind, "readout")
+local runs_before = #runs
+answer(nil, { state = "done", results = { { path = clip, readout_ms = -31.34, mode = "DJI Mavic Pro · main · 3840x2160 · 29.97 fps" } } })
+expect("…done", sets["user-data/gyroflow/lens_job"].state, "done")
+expect("…played again with the lens", #again, n_again + 1)
+expect("…nothing measured unasked", #runs, runs_before)
+local card = cards[#cards]
+expect("…a card says so", card.title, "Readout measured: 31.3 ms")
+expect("…and offers to measure the motion again", card.kind == "hint" and card.buttons[1].id, "measure")
+card.on_answer("later")
+expect("…Later: nothing measured", #runs, runs_before)
+card.on_answer("measure")
+expect("…asked: the motion measured again", last().args[2], "--batch")
+expect("…all of it", request().action == nil and request().range == nil, true)
+answer(nil, { made = 1 })
+-- It failed: said, nothing played again
+local a2 = #again
+handlers["lens-readout"]()
+answer(nil, { state = "done", results = { { path = clip, error = "no readout could be measured" } } })
+expect("readout failed: said", cards[#cards].kind, "error")
+expect("…not played again", #again, a2)
+-- A clip with its own gyro: the lens with its readout plays at once, nothing to measure again
+source = { kind = "default" }
+handlers["lens-readout"]()
+answer(nil, { state = "done", results = { { path = clip, readout_ms = 28.0, mode = "M" } } })
+expect("gyro: a plain card", cards[#cards].kind, "done")
+expect("…played again", #again, a2 + 1)
+expect("cards came", #cards > n_cards, true)
+
 os.execute("rm -rf '" .. tmp .. "'")
 print(("%d checks, %d failed"):format(checks, failures))
 os.exit(failures == 0 and 0 or 1)

@@ -63,7 +63,12 @@
           "profile": {
             "focal_35mm": 26
           },
-          "note": "Camera FC220 (udta/©mdl, geotag::dji_model; Gyroflow doesn't read these files). 26 mm equivalent (78.8°, DJI's spec), straightened in the drone. Gyroflow's database has a Mavic Pro 1 4K 29.97 profile, but it's voted down (1 good, 37 bad, 2026-11)"
+          "sizes": {
+            "16:9": {
+              "focal_35mm": 29.7
+            }
+          },
+          "note": "Camera FC220 (udta/©mdl, geotag::dji_model; Gyroflow doesn't read these files), straightened in the drone. 26 mm equivalent (78.8°) is DJI's spec, for the 4:3 stills frame: its 16:9 video is narrower. 16:9: 29.7 mm, estimated as linear (gyroflow-optical --estimate-lens --linear, a pinhole fitted to the picture) on Anton's 4K 29.97 clips DJI_0107 and DJI_0108 (2026-12-16): 27.9-31.4 mm on six stretches, median 29.7; the 16:9 frame's shorter diagonal makes 28.3 of the 26, the rest is the video's own crop. Without this, Measure readout held a focal length 12 % short and found 22 and 40 ms where it finds 29-32. Other aspects (4096x2160) keep the spec: not measured. Gyroflow's database has a Mavic Pro 1 4K 29.97 profile, but it's voted down (1 good, 37 bad, 2026-11)"
         }
       ]
     },
@@ -76,7 +81,12 @@
           "profile": {
             "focal_35mm": 24
           },
-          "note": "Camera FC3170. 24 mm equivalent (84°, DJI's spec), straightened in the drone. Anton's clips were saved again by DJI's muxer (Lavf56) and say nothing; geotag::dji_model names them from the drone's photos beside them. Gyroflow's Mavic Air 2 4K profiles are voted down (4/88, 1/64, 2026-11)"
+          "sizes": {
+            "16:9": {
+              "focal_35mm": 27.1
+            }
+          },
+          "note": "Camera FC3170, straightened in the drone. 24 mm equivalent (84°) is DJI's spec, for the 4:3 stills frame: its 16:9 video is narrower. 16:9: 27.1 mm, estimated as linear (gyroflow-optical --estimate-lens --linear) on Anton's 4K clip DJI_0352 (Mavic 24-06-2024, 2026-12-16): 27.1-27.3 mm on three stretches; the 16:9 frame's shorter diagonal makes 26.2 of the 24, the rest is the video's own crop. Other aspects keep the spec: not measured. Anton's clips were saved again by DJI's muxer (Lavf56) and say nothing; geotag::dji_model names them from the drone's photos beside them. Gyroflow's Mavic Air 2 4K profiles are voted down (4/88, 1/64, 2026-11)"
         }
       ]
     },

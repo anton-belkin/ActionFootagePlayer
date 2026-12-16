@@ -181,5 +181,13 @@ check("threshold under water, steadied", S.threshold("DJI Osmo Action 6", true, 
 -- The sample dive (ISO 236-400, under water): denoise needed
 check("sample dive needs denoise", S.need(copy(A6, { iso = { max = 400, at = 12 }, iso_threshold = S.threshold("", false, true) }), "dn").need, true)
 
+-- A drone's curated lens without the rolling shutter's readout (Anton 2026-12-16: Mavic clips skewed on sharp turns once
+-- stabilized): Input data incomplete while it's stabilized, nothing to say while the gimbal alone steadies it
+local MAVIC = copy(DRONE, { measured = true, no_readout = true })
+check("drone without readout, gimbal only", input(MAVIC), "ok ok green")
+check("drone without readout, stabilized", input(copy(MAVIC, { on = { stab = true } })), "! ok yellow")
+check("drone with its readout, stabilized", input(copy(MAVIC, { no_readout = false, on = { stab = true } })), "ok ok green")
+check("drone without readout: the stabilization still works", S.light(copy(MAVIC, { on = { stab = true } }), "stab").lamp, "on")
+
 print(("%d checks, %d failed"):format(ran, failed))
 os.exit(failed == 0 and 0 or 1)

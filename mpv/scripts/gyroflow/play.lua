@@ -363,7 +363,9 @@ function M.lens_loaded()
                                  type_label = typ and (label_of[typ] or typ) or nil, from = info.from or "", mode_key = info.mode_key,
                                  candidates = type(info.candidates) == "table" and info.candidates or {},
                                  phone = phone, missing = type(info.missing) == "string" and info.missing or nil,
-                                 focal_only = info.focal_only == true }
+                                 focal_only = info.focal_only == true,
+                                 -- a curated lens without the rolling shutter's readout: the panel offers Measure readout
+                                 lacks_readout = info.lacks_readout == true }
                 -- (published there: the camera named now, what follows from it where it wasn't known as it opened)
                 require('clipcamera').lens_known(S.current_lens, type(meta.lens) == "string" and meta.lens or nil)
             end

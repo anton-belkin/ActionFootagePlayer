@@ -57,8 +57,9 @@
 //
 // --lens also has "from" (where the lens comes from: "file", "own" the player's own database, "list" the curated
 // list, "database" Gyroflow's made for exactly the clip, "" no ready lens), "mode_key" (the clip's mode as the player's
-// own database keeps lenses) and "candidates": the lenses of its camera to choose from, nearest first ({"id", "label",
-// "local", "exact", "readout"}, lens_pick::candidates).
+// own database keeps lenses), "candidates": the lenses of its camera to choose from, nearest first ({"id", "label",
+// "local", "exact", "readout"}, lens_pick::candidates), and "lacks_readout": true when the lens is one of the curated
+// list's without the rolling shutter's readout (lens_pick::lacks_readout: the side panel offers Measure readout).
 //
 // --lens and --library's "lens_info" also have "print": the lens profile loaded, by what it says (probe::lens_print),
 // "" for none or the lens in the file. `gyroflow-probe --lens-id <video>`: only {"from", "print"}, what a render's

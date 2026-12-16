@@ -46,14 +46,20 @@
 //   gyroflow-optical --lens-stretches <video>                           the clip's motion scanned for the stretches a lens
 //                                                                       is found on (vs_gyroflow::stretches): the best ones,
 //                                                                       and every window's score
+//   gyroflow-optical --measure-readout [--dry] <video>                  the readout of the lens it plays with measured on its
+//                                                                       best stretches, the lens held as it is, and that lens
+//                                                                       with it kept for its whole mode (lens_find::
+//                                                                       measure_readout): lens_find::ReadoutMeasured, or
+//                                                                       {"path", "error"}. --dry: measured, not kept
 //   gyroflow-optical --keep-lens <video> <n>                            one of what was found for it ("0".., "estimate")
 //                                                                       kept for its whole mode in the player's own lens
 //                                                                       database: {"file", "mode", "lens"}
 //
 // The batch's request: {"clips": [paths], "redo": false, "status": <file>, "stop": <file>, "strength": <%, 100>,
-// "tracking": "klt", "range": [start s, length s] (only that stretch measured: a lens previewed), "action": "measure" (the default) | "find-lens" | "estimate-lens", "quick": Find stopped at the first
-// lens that fits, "linear": Estimate as linear}. Find lens and Estimate lens
-// write what they found for each clip to the status's "results" ([lens_find::Kept with "path"], or {"path", "error"}).
+// "tracking": "klt", "range": [start s, length s] (only that stretch measured: a lens previewed), "action": "measure" (the default) | "find-lens" | "estimate-lens" | "measure-readout", "quick": Find stopped at the
+// first lens that fits, "linear": Estimate as linear}. Find lens, Estimate lens and Measure readout write what they
+// found for each clip to the status's "results" ([lens_find::Kept, or lens_find::ReadoutMeasured, with "path"], or
+// {"path", "error"}).
 // It writes how far it is to "status" as the player's batches do (the Library's Tasks tab reads it): {"state":
 // "looking"|"running"|"done"|"stopped"|"failed", "done", "total" (the clips measured, not the ones left out),
 // "failed", "made", "fraction" (of the clip being measured), "current" (its name), "message", "failures": [[name,
@@ -165,9 +171,12 @@ fn without_profiles(v: &mut Value) {
     if let Some(o) = v.get_mut("estimate").and_then(Value::as_object_mut) { o.remove("profile"); }
 }
 
-/// Find lens / Estimate lens on the Library's selection, how far on the status as Stabilize optically writes it, what
-/// was found in its "results"
-fn lens_batch(clips: Vec<PathBuf>, estimate: bool, quick: bool, linear: bool, status_file: Option<PathBuf>, stop_file: Option<PathBuf>) -> i32 {
+/// Find lens, Estimate lens or Measure readout (`action`: "find-lens", "estimate-lens", "measure-readout") on the
+/// Library's selection or the clip playing, how far on the status as Stabilize optically writes it, what was found in
+/// its "results"
+fn lens_batch(clips: Vec<PathBuf>, action: &str, quick: bool, linear: bool, status_file: Option<PathBuf>, stop_file: Option<PathBuf>) -> i32 {
+    let estimate = action == "estimate-lens";
+    let readout = action == "measure-readout";
     let clips: Vec<PathBuf> = clips.into_iter().map(|c| std::path::absolute(&c).unwrap_or(c)).collect();
     let stopped = || stop_file.as_ref().is_some_and(|f| f.exists());
     let mut st = Status { file: status_file, v: json!({ "state": "running", "done": 0, "total": clips.len(), "failed": 0, "made": 0,
@@ -199,12 +208,13 @@ fn lens_batch(clips: Vec<PathBuf>, estimate: bool, quick: bool, linear: bool, st
             s.set("results", json!(all));
             s.write();
         };
-        let r = if estimate { vs_gyroflow::lens_find::estimate(c, linear, &progress, &stop) } else { vs_gyroflow::lens_find::find(c, quick, &progress, &stop, &partial) };
+        let r = if readout { vs_gyroflow::lens_find::measure_readout(c, true, &progress, &stop).map(|m| { found += 1; serde_json::to_value(m).unwrap_or_default() }) }
+                else if estimate { vs_gyroflow::lens_find::estimate(c, linear, &progress, &stop).map(|k| { if k.estimate.is_some() { found += 1; } serde_json::to_value(k).unwrap_or_default() }) }
+                else { vs_gyroflow::lens_find::find(c, quick, &progress, &stop, &partial).map(|k| { if k.accepted.is_some() { found += 1; } serde_json::to_value(k).unwrap_or_default() }) };
         drop(status);
         match r {
-            Ok(k) => {
-                if estimate && k.estimate.is_some() || !estimate && k.accepted.is_some() { found += 1; }
-                let mut v = serde_json::to_value(k).unwrap_or_default();
+            Ok(v) => {
+                let mut v = v;
                 without_profiles(&mut v);
                 v["path"] = json!(c.display().to_string());
                 results.push(v);
@@ -222,7 +232,7 @@ fn lens_batch(clips: Vec<PathBuf>, estimate: bool, quick: bool, linear: bool, st
     }
     st.set("state", json!("done"));
     st.set("current", Value::Null);
-    st.set("message", json!(if estimate { format!("{found} estimated") } else { format!("a lens fits {found} of {}", clips.len()) }));
+    st.set("message", json!(if readout { format!("{found} measured") } else if estimate { format!("{found} estimated") } else { format!("a lens fits {found} of {}", clips.len()) }));
     st.write();
     i32::from(!failures.is_empty())
 }
@@ -244,12 +254,17 @@ fn motion_from_project(video: &Path, force: bool) -> Result<Value, String> {
 }
 
 fn main() {
-    // RUST_LOG=info: what Find and Estimate weigh, for comparing them on clips (errors alone otherwise)
-    let level = if std::env::var("RUST_LOG").is_ok_and(|v| v.eq_ignore_ascii_case("info")) { log::LevelFilter::Info } else { log::LevelFilter::Error };
+    // RUST_LOG=info: what Find and Estimate weigh, for comparing them on clips (errors alone otherwise); debug: more
+    // (Measure readout's error at each readout tried)
+    let level = match std::env::var("RUST_LOG").map(|v| v.to_ascii_lowercase()).as_deref() {
+        Ok("info") => log::LevelFilter::Info,
+        Ok("debug") => log::LevelFilter::Debug,
+        _ => log::LevelFilter::Error,
+    };
     let _ = simplelog::TermLogger::init(level, simplelog::Config::default(), simplelog::TerminalMode::Stderr, simplelog::ColorChoice::Never);
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let usage = || -> ! {
-        eprintln!("usage: gyroflow-optical [--redo] [--strength <%>] [--tracking klt|dis] <video>...\n       gyroflow-optical --check [--redo] <video>...\n       gyroflow-optical --lens-types <video>...\n       gyroflow-optical --batch <request.json>\n       gyroflow-optical --from-project [--force] <video>...\n       gyroflow-optical --show <video>...\n       gyroflow-optical --find-lens [--quick] <video>...\n       gyroflow-optical --lenses <video>\n       gyroflow-optical --try-lens <video> keep <n> | assign <id> | forget\n       gyroflow-optical --lens-for <video> keep <n> | assign <id>\n       gyroflow-optical --promote-lens <video>\n       gyroflow-optical --preview-lens <video> keep <n> | assign <id>\n       gyroflow-optical --preview-end <video> apply|cancel\n       gyroflow-optical --estimate-lens [--linear] [--at <s>] <video>\n       gyroflow-optical --lens-stretches <video>\n       gyroflow-optical --keep-lens <video> <n>");
+        eprintln!("usage: gyroflow-optical [--redo] [--strength <%>] [--tracking klt|dis] <video>...\n       gyroflow-optical --check [--redo] <video>...\n       gyroflow-optical --lens-types <video>...\n       gyroflow-optical --batch <request.json>\n       gyroflow-optical --from-project [--force] <video>...\n       gyroflow-optical --show <video>...\n       gyroflow-optical --find-lens [--quick] <video>...\n       gyroflow-optical --lenses <video>\n       gyroflow-optical --try-lens <video> keep <n> | assign <id> | forget\n       gyroflow-optical --lens-for <video> keep <n> | assign <id>\n       gyroflow-optical --promote-lens <video>\n       gyroflow-optical --preview-lens <video> keep <n> | assign <id>\n       gyroflow-optical --preview-end <video> apply|cancel\n       gyroflow-optical --estimate-lens [--linear] [--at <s>] <video>\n       gyroflow-optical --lens-stretches <video>\n       gyroflow-optical --measure-readout [--dry] <video>...\n       gyroflow-optical --keep-lens <video> <n>");
         std::process::exit(2);
     };
     if args.is_empty() { usage(); }
@@ -295,6 +310,19 @@ fn main() {
                 let line = match r {
                     // With RUST_LOG=info the profiles too, to compare what was found
                     Ok(k) => { let mut v = serde_json::to_value(k).unwrap_or_default(); if std::env::var("RUST_LOG").is_err() { without_profiles(&mut v); } v["path"] = json!(a); v }
+                    Err(e) => { failed = true; json!({ "path": a, "error": e }) }
+                };
+                println!("{line}");
+            }
+            std::process::exit(i32::from(failed));
+        }
+        "--measure-readout" => {
+            let dry = args.iter().any(|a| a == "--dry");
+            let mut failed = false;
+            for a in args.iter().skip(1).filter(|a| *a != "--dry") {
+                let p = std::path::absolute(a).unwrap_or_else(|_| PathBuf::from(a));
+                let line = match vs_gyroflow::lens_find::measure_readout(&p, !dry, &|_| (), &|| false) {
+                    Ok(m) => { let mut v = serde_json::to_value(m).unwrap_or_default(); v["path"] = json!(a); v }
                     Err(e) => { failed = true; json!({ "path": a, "error": e }) }
                 };
                 println!("{line}");
@@ -430,8 +458,9 @@ fn main() {
             };
             let path = |k: &str| req[k].as_str().map(PathBuf::from);
             match req["action"].as_str().unwrap_or("measure") {
-                "find-lens" => std::process::exit(lens_batch(clips, false, req["quick"].as_bool().unwrap_or(false), false, path("status"), path("stop"))),
-                "estimate-lens" => std::process::exit(lens_batch(clips, true, false, req["linear"].as_bool().unwrap_or(false), path("status"), path("stop"))),
+                "find-lens" => std::process::exit(lens_batch(clips, "find-lens", req["quick"].as_bool().unwrap_or(false), false, path("status"), path("stop"))),
+                "estimate-lens" => std::process::exit(lens_batch(clips, "estimate-lens", false, req["linear"].as_bool().unwrap_or(false), path("status"), path("stop"))),
+                "measure-readout" => std::process::exit(lens_batch(clips, "measure-readout", false, false, path("status"), path("stop"))),
                 _ => std::process::exit(run(clips, req["redo"].as_bool().unwrap_or(false), settings, path("status"), path("stop"))),
             }
         }

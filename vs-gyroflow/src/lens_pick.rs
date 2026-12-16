@@ -734,6 +734,21 @@ pub fn for_mode(path: &str, clip: &Clip, in_file: bool) -> Option<Pick> {
     pick(clip.id.as_ref()?).filter(|p| p.exact && p.profile.frame_readout_time.is_some_and(|r| r != 0.0) && !voted_down(p.votes))
 }
 
+/// The lens a clip plays with is incomplete (Anton 2026-12-16): one of the curated list's without the rolling
+/// shutter's readout (a drone's "focal length only": DJI_0107/0108 skewed on sharp turns, played with readout 0). Not
+/// for a picture whose rows the camera has put right itself: a phone's, or one steadied in the camera. The player says
+/// so and offers to measure it on the clip (lens_find::measure_readout), the lens kept as it is
+pub fn lacks_readout(pick: &Pick, clip: &Clip) -> bool {
+    pick.curated.is_some() && pick.profile.frame_readout_time.is_none_or(|r| r == 0.0)
+        && !clip.meta.as_ref().is_some_and(|m| m.is_phone())
+        && clip.in_camera.as_deref().is_none_or(|s| s.trim().is_empty())
+        && clip.id.as_ref().is_none_or(|id| {
+            // Gyroflow's identifier: "HS EIS", "no EIS" ("" where it doesn't say)
+            let a: String = id.additional.to_lowercase().chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+            a.is_empty() || a.starts_with("no")
+        })
+}
+
 /// A lens a clip can be given by hand (`candidates`): its id for `assign` ("local:<file>", "db:<key>#<n>"), how it's
 /// shown, from the player's own database or Gyroflow's, made for exactly the clip's mode, with a readout
 #[derive(Debug, Clone, serde::Serialize)]
@@ -1267,6 +1282,17 @@ mod tests {
             assert_eq!(c.default.as_deref(), Some("main"), "{drone}");
             assert!(matches!(c.types[0].profile, Some(Profile::Focal { focal_35mm: Some(_), .. })), "{drone}");
         }
+        // The Mavics' 16:9 video is narrower than DJI's spec, which is for the 4:3 stills frame: their focal length as
+        // estimated on Anton's clips, for 16:9 sizes alone
+        let focal = |drone: &str, w, h| match base[&camera_key(drone)].types[0].profile_for(w, h) {
+            Some(Profile::Focal { focal_35mm: Some(f), .. }) => *f,
+            p => panic!("{drone} {w}x{h}: {p:?}"),
+        };
+        assert_eq!(focal("DJI Mavic Pro", 3840, 2160), 29.7);
+        assert_eq!(focal("DJI Mavic Pro", 2704, 1520), 29.7);
+        assert_eq!(focal("DJI Mavic Pro", 4096, 2160), 26.0);
+        assert_eq!(focal("DJI Mavic Air 2", 3840, 2160), 27.1);
+        assert_eq!(focal("DJI Mavic Air 2", 1920, 1080), 27.1);
         for (camera, c) in &base {
             if let Some(d) = &c.default { assert!(c.types.iter().any(|x| &x.id == d), "{camera}: default {d}, no such type"); }
         }
@@ -1427,6 +1453,29 @@ mod tests {
         assert!(with_default("[]", &key("A", "b", "B", "1x1", None, false), "x").is_err());
         assert_eq!(type_id(" Super View+ "), "super-view");
         assert_eq!(type_id("??"), "mode");
+    }
+
+    // Anton 2026-12-16: a curated lens without a readout is incomplete (a Mavic Pro's focal length only: skewed on sharp
+    // turns), not a phone's or a picture steadied in the camera (their rows put right there), not one with a readout
+    #[test]
+    fn a_curated_lens_without_a_readout_is_incomplete() {
+        use gyroflow_core::lens_profile::LensProfile;
+        let pick = |curated: bool, readout: Option<f64>| Pick { profile: { let mut p = LensProfile::default(); p.frame_readout_time = readout; p }, name: "focal length only, 26 mm".into(),
+                                                               official: false, votes: (0, 0), exact: false, curated: curated.then(|| "Main camera".into()), focal_only: true, local: None };
+        let mavic = Clip { camera: "DJI Mavic Pro".into(), width: 3840, height: 2160, fps: 29.97, ..Default::default() };
+        assert!(lacks_readout(&pick(true, None), &mavic));
+        assert!(lacks_readout(&pick(true, Some(0.0)), &mavic));
+        assert!(!lacks_readout(&pick(true, Some(31.3)), &mavic));
+        assert!(!lacks_readout(&pick(false, None), &mavic));
+        let steadied = Clip { in_camera: Some("EIS: RockSteady".into()), ..mavic.clone() };
+        assert!(!lacks_readout(&pick(true, None), &steadied));
+        assert!(lacks_readout(&pick(true, None), &Clip { in_camera: Some(String::new()), ..mavic.clone() }));
+        let phone = Clip { meta: Some(crate::camera_meta::CameraMeta { make: "Apple".into(), model: "iPhone 14 Pro".into(), ..Default::default() }), ..mavic.clone() };
+        assert!(!lacks_readout(&pick(true, None), &phone));
+        let hs = CameraIdentifier { additional: "HS EIS".into(), ..Default::default() };
+        assert!(!lacks_readout(&pick(true, None), &Clip { id: Some(hs), ..mavic.clone() }));
+        let off = CameraIdentifier { additional: "no EIS".into(), ..Default::default() };
+        assert!(lacks_readout(&pick(true, None), &Clip { id: Some(off), ..mavic }));
     }
 
     // Saved through the user's list file ($AFP_CURATED_LENSES): the clips of the camera, mode and size take it, one
