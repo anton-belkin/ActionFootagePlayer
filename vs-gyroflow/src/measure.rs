@@ -18,7 +18,8 @@ use std::path::Path;
 use std::process::{ Command, Stdio };
 use std::sync::{ Arc, atomic::AtomicBool };
 use gyroflow_core::{ filesystem, gyro_source::{ OpticalCorrectionSettings, TrackingMethod }, synchronization::optical_motion::OpticalMotionAnalysis };
-use crate::afp_motion::{ self, ClipId, Header, Measured, MotionFile };
+use gyroflow_core::StabilizationManager;
+use crate::afp_motion::{ self, ClipId, Header, Measured, MotionFile, Partial };
 
 /// Width the frames are tracked at, as Gyroflow's app tracks them (rendering's analyze_optically)
 pub const TRACKED_WIDTH: usize = 960;
@@ -38,15 +39,31 @@ pub struct Settings {
     /// Only a stretch measured (its start and length, s): a lens previewed on the next seconds from the playhead
     /// (Anton 2026-12-15: clips run 30 s to 2 min, a preview of the whole is long). The frames outside it unmeasured
     pub range_s: Option<(f64, f64)>,
+    /// What's measured so far handed over every so many seconds of the clip, a snapshot (`measure_with_snapshots`), so
+    /// the player can play it stabilized while the rest is measured (docs/design/measure-while-playing.md). None: only
+    /// the whole
+    pub snapshot_every_s: Option<f64>,
 }
 
 impl Default for Settings {
-    fn default() -> Self { Settings { strength: 1.0, tracking: "klt".into(), lens: None, readout_ms: None, refraction: None, range_s: None } }
+    fn default() -> Self { Settings { strength: 1.0, tracking: "klt".into(), lens: None, readout_ms: None, refraction: None, range_s: None, snapshot_every_s: None } }
 }
+
+/// How often a snapshot is taken at the least and at the most, seconds of the clip: each one is fitted over all that's
+/// measured so far, a little longer each time
+pub const SNAPSHOT_EVERY_S: (f64, f64) = (1.0, 30.0);
 
 /// Measures `video`'s motion from its picture. `progress`: the fraction done, now and then; `stop`: asked between
 /// frames, true stops it ("cancelled")
-pub fn measure(video: &Path, settings: &Settings, mut progress: impl FnMut(f64), stop: impl Fn() -> bool) -> Result<MotionFile, String> {
+pub fn measure(video: &Path, settings: &Settings, progress: impl FnMut(f64), stop: impl Fn() -> bool) -> Result<MotionFile, String> {
+    measure_with_snapshots(video, settings, progress, |_| (), stop)
+}
+
+/// `measure`, and with `settings.snapshot_every_s`, what's measured so far handed to `snapshot` that often (seconds of
+/// the clip): a file of its own with `measured.partial` saying how far it reaches, fitted as the whole is
+/// (`OpticalMotionAnalysis::snapshot`, which leaves the analysis as it was). One that can't be fitted yet (too little
+/// tracked) is skipped
+pub fn measure_with_snapshots(video: &Path, settings: &Settings, mut progress: impl FnMut(f64), mut snapshot: impl FnMut(&MotionFile), stop: impl Fn() -> bool) -> Result<MotionFile, String> {
     let t0 = std::time::Instant::now();
     let path = video.to_string_lossy().into_owned();
     let url = filesystem::path_to_url(&path);
@@ -105,6 +122,8 @@ pub fn measure(video: &Path, settings: &Settings, mut progress: impl FnMut(f64),
     let mut frame = vec![0u8; tw * th];
     let mut n = 0usize;
     let mut last = std::time::Instant::now();
+    let every = settings.snapshot_every_s.map(|s| ((s.clamp(SNAPSHOT_EVERY_S.0, SNAPSHOT_EVERY_S.1) * fps).round() as usize).max(1));
+    let mut snapshot_at = every.unwrap_or(usize::MAX);
     loop {
         if stop() {
             let _ = decoder.kill();
@@ -116,6 +135,19 @@ pub fn measure(video: &Path, settings: &Settings, mut progress: impl FnMut(f64),
         let timestamp_us = ((first + n) as f64 * 1_000_000.0 / fps).round() as i64;
         analysis.feed_frame(timestamp_us, tw as u32, th as u32, tw, &frame)?;
         n += 1;
+        if n >= snapshot_at {
+            snapshot_at = n + every.unwrap_or(usize::MAX);
+            let t = std::time::Instant::now();
+            let to_frame = analysis.last_frame().unwrap_or(first + n - 1);
+            let partial = Partial { to_frame, to_ms: to_frame as f64 * 1000.0 / fps };
+            match analysis.snapshot().and_then(|m| stab.set_optical_measurements(m)).and_then(|_| file_of(&stab, video, pick.clone(), Some(partial))) {
+                Ok(f) => {
+                    log::info!("{path}: a snapshot to {:.1} s fitted in {:.0} ms", partial.to_ms / 1000.0, t.elapsed().as_secs_f64() * 1000.0);
+                    snapshot(&f);
+                }
+                Err(e) => log::info!("{path}: no snapshot to {:.1} s: {e}", partial.to_ms / 1000.0),
+            }
+        }
         if last.elapsed().as_millis() >= 250 {
             last = std::time::Instant::now();
             let (ready, total) = analysis.progress();
@@ -132,8 +164,16 @@ pub fn measure(video: &Path, settings: &Settings, mut progress: impl FnMut(f64),
     let measurements = analysis.finish()?;
     stab.set_optical_measurements(measurements)?;
     progress(1.0);
-    let correction = stab.gyro.read().optical_correction.as_deref().cloned().ok_or("the analysis gave no correction")?;
+    let file = file_of(&stab, video, pick, None)?;
+    log::info!("{path}: motion measured from the picture: {n} frames at {tw}x{th} decoded and tracked in {:.1} s, fitted in {:.1} s; {} of {} frames measured",
+        decoded.as_secs_f64(), (t0.elapsed() - decoded).as_secs_f64(), file.header.measured.measured_frames, file.header.measured.frames);
+    Ok(file)
+}
 
+/// The motion file of the correction `stab` has now (`set_optical_measurements`), with what it was measured with
+fn file_of(stab: &StabilizationManager, video: &Path, pick: Option<String>, partial: Option<Partial>) -> Result<MotionFile, String> {
+    let correction = stab.gyro.read().optical_correction.as_deref().cloned().ok_or("the analysis gave no correction")?;
+    let (w, h, fps, frames) = { let p = stab.params.read(); (p.size.0, p.size.1, p.fps, p.frame_count) };
     let lens = stab.lens.read().get_json_value().unwrap_or_default();
     let p = stab.params.read();
     let mut clip = ClipId::of(video)?;
@@ -160,12 +200,11 @@ pub fn measure(video: &Path, settings: &Settings, mut progress: impl FnMut(f64),
             frames: correction.frames,
             measured_frames: correction.measured_frames,
             rms_deg: correction.rms_deg,
+            partial,
         },
         ..Default::default()
     };
     drop(p);
-    log::info!("{path}: motion measured from the picture: {n} frames at {tw}x{th} decoded and tracked in {:.1} s, fitted in {:.1} s; {} of {} frames measured",
-        decoded.as_secs_f64(), (t0.elapsed() - decoded).as_secs_f64(), correction.measured_frames, correction.frames);
     MotionFile::new(header, correction)
 }
 
@@ -179,6 +218,82 @@ pub fn measure_into_file(video: &Path, settings: &Settings, progress: impl FnMut
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Snapshots taken while a clip is measured (AFP_SNAPSHOT_CLIP=<video>, AFP_SNAPSHOT_EVERY=<s>, 3 by default) against
+    /// the whole measured at the end, as the player plays them (docs/design/measure-while-playing.md, step 2): how far
+    /// each frame's motion moves once more of the clip is measured, near the snapshot's edge and before it, and how long
+    /// each snapshot's fit takes. Prints a table; fails only if a snapshot is missing or a frame moves wildly
+    #[test]
+    #[cfg(unix)]
+    fn snapshots_against_the_whole() {
+        let Some(video) = std::env::var_os("AFP_SNAPSHOT_CLIP").map(std::path::PathBuf::from) else { return };
+        let _ = simplelog::TermLogger::init(log::LevelFilter::Info, simplelog::Config::default(), simplelog::TerminalMode::Stderr, simplelog::ColorChoice::Never);
+        let every: f64 = std::env::var("AFP_SNAPSHOT_EVERY").ok().and_then(|v| v.parse().ok()).unwrap_or(3.0);
+        let settings = Settings { snapshot_every_s: Some(every), ..Default::default() };
+        let mut snapshots: Vec<(MotionFile, f64)> = Vec::new();
+        let mut since = std::time::Instant::now();
+        let t = std::time::Instant::now();
+        let whole = measure_with_snapshots(&video, &settings, |_| (), |m| { snapshots.push((m.clone(), since.elapsed().as_secs_f64())); since = std::time::Instant::now(); }, || false).unwrap();
+        let total = t.elapsed().as_secs_f64();
+        let frames = whole.header.clip.frames;
+        let fps = whole.header.clip.fps;
+        eprintln!("{}: {frames} frames at {fps:.3} fps measured in {total:.1} s ({:.2}x real time), {} snapshots every {every} s", video.display(),
+            frames as f64 / fps / total, snapshots.len());
+        assert!(snapshots.len() + 1 >= (frames as f64 / fps / every) as usize, "a snapshot every {every} s");
+
+        // Each as the player loads it: from a link to the clip with the file beside it
+        let dir = std::env::temp_dir().join(format!("afp-snapshots-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let link = dir.join(video.file_name().unwrap());
+        let _ = std::fs::remove_file(&link);
+        std::os::unix::fs::symlink(&video, &link).unwrap();
+        let load = |m: &MotionFile| {
+            m.write(&afp_motion::path_for(&link)).unwrap();
+            // (the measured motion chosen: a clip with motion data of its own would play with that)
+            let (stab, _, _) = crate::load_manager_as(&link.to_string_lossy(), None, Some(0.0), crate::Underwater::Auto, 0.0, crate::LensMode::Stabilized, crate::MotionPref::Picture, None).unwrap();
+            assert!(stab.gyro.read().optical_correction_applied);
+            stab
+        };
+        let at = |stab: &gyroflow_core::StabilizationManager, f: usize| {
+            let g = stab.gyro.read();
+            let ts = f as f64 * 1000.0 / fps;
+            (g.org_quat_at_timestamp(ts), g.smoothed_quat_at_timestamp(ts))
+        };
+        let final_stab = load(&whole);
+        let fin: Vec<_> = (0..frames).map(|f| at(&final_stab, f)).collect();
+        // Per frame: the turn from the frame before (what the rolling shutter and the shake are), and the picture's
+        // correction after the smoothing (what the player shows), in degrees off the whole's
+        let pct = |v: &mut Vec<f64>, p: f64| { if v.is_empty() { return 0.0; } v.sort_by(|a, b| a.partial_cmp(b).unwrap()); v[((v.len() - 1) as f64 * p) as usize] };
+        eprintln!("(each snapshot's fit: the log's \"a snapshot to … fitted in … ms\")");
+        eprintln!("  edge s | turn off, last 1 s: p95 max | before: p95 max | shown off, last 1 s: p95 max | 1-4 s before: p95 max | before that: p95 max  (degrees)");
+        for (m, _) in &snapshots {
+            let part = m.header.measured.partial.unwrap();
+            let edge = part.to_frame.min(frames - 1);
+            let stab = load(m);
+            let (mut turn_last, mut turn_before, mut shown_last, mut shown_mid, mut shown_before) = (vec![], vec![], vec![], vec![], vec![]);
+            let second = fps.round() as usize;
+            for f in 1..=edge {
+                let (o, s) = at(&stab, f);
+                let (o0, _) = at(&stab, f - 1);
+                let (fo, fs) = fin[f];
+                let (fo0, _) = fin[f - 1];
+                let turn = (o0.inverse() * o).angle_to(&(fo0.inverse() * fo)).to_degrees();
+                let shown = (s.inverse() * o).angle_to(&(fs.inverse() * fo)).to_degrees();
+                let back = edge - f;
+                if back < second { turn_last.push(turn); shown_last.push(shown); } else { turn_before.push(turn); }
+                if back >= second && back < 4 * second { shown_mid.push(shown); } else if back >= 4 * second { shown_before.push(shown); }
+            }
+            let mx = |v: &Vec<f64>| v.iter().cloned().fold(0.0, f64::max);
+            let line = [pct(&mut turn_last.clone(), 0.95), mx(&turn_last), pct(&mut turn_before.clone(), 0.95), mx(&turn_before),
+                        pct(&mut shown_last.clone(), 0.95), mx(&shown_last), pct(&mut shown_mid.clone(), 0.95), mx(&shown_mid),
+                        pct(&mut shown_before.clone(), 0.95), mx(&shown_before)];
+            eprintln!("  {:6.1} | {:.3} {:.3} | {:.3} {:.3} | {:.3} {:.3} | {:.3} {:.3} | {:.3} {:.3}", part.to_ms / 1000.0,
+                line[0], line[1], line[2], line[3], line[4], line[5], line[6], line[7], line[8], line[9]);
+            assert!(line[3] < 5.0, "a frame before the edge turned {:.2}° off", line[3]);
+        }
+        drop(final_stab);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     /// A clip with a Gyroflow project of motion measured from the picture beside it (AFP_MEASURE_CLIP=<video>): its
     /// motion measured here, and compared with the project's (Gyroflow's app measured it, the same code on frames it

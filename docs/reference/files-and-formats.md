@@ -435,6 +435,12 @@ zlib'd CBOR, as Gyroflow's projects keep it.
 **Version rule:** `version` above 1 is refused ("update the player"). A file whose `clip.size` (and `created`, when
 both have one) differs is "measured on another clip" and not used.
 
+**A snapshot** (`measured.partial: {"to_frame", "to_ms"}`): what's measured so far while a clip is still being measured
+(`gyroflow-optical --batch` with `"snapshot"`, `measure.rs` `measure_with_snapshots`), reaching to that frame. It's
+written only into the folder the request names, never beside the clip, and removed once the clip's own file is
+written. Absent: the whole clip measured. Older readers ignore the key (no version change: a snapshot never sits
+where they look). [measure-while-playing.md](../design/measure-while-playing.md)
+
 | Language | Read | Written |
 |---|---|---|
 | Lua | `gyroflow/sources.lua`, `gyroflow/measure.lua`, `side-panel/main.lua` (whether there is one) | runs gyroflow-optical / gyroflow-export (Ctrl+m) |
