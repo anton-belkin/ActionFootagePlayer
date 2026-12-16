@@ -421,6 +421,8 @@ decides whether the clip has its own motion data recorded with the camera's stab
 `vs-gyroflow/src/probe.rs`), or a GoPro HERO12+ HyperSmooth record (`in_camera.rs`), or motion measured from the
 picture (`<stem>.afp-motion`, Ctrl+m or the Library's Stabilize optically: [../design/optical-without-gyroflow.md](../design/optical-without-gyroflow.md)).
 Such a clip plays with Gyroflow's default preset, then `default.gyroflow` (`underwater.gyroflow` ships as it).
+Motion measured while a clip plays (Ctrl+m) is applied in place, without loading the clip again (`play.lua`
+`play_in_place`: [../design/measure-while-playing.md](../design/measure-while-playing.md)).
 
 A clip without a project starts from a stretch of its motion data and the table is extended ahead of where it plays
 (`ahead.lua`, `gpu_table.rs` `motion_range`): from a NAS the whole motion data of a big clip took seconds.

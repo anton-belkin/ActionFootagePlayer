@@ -148,6 +148,14 @@ function gpu_ahead.ask(req, then_)
     end)
 end
 
+-- The clip's motion measured from the picture (<stem>.afp-motion beside it, afp_motion::path_for) as it is now, for
+-- the reuse key: "" where it has none, or a Gyroflow project plays
+function M.motion_stamp(source)
+    if not source or has_project(source) or type(source.project) ~= "string" then return "" end
+    local info = utils.file_info((source.project:gsub("%.[^./\\]+$", "")) .. ".afp-motion")
+    return info and string.format("|motion %s/%s", tostring(info.mtime), tostring(info.size)) or ""
+end
+
 local function gpu_table(source, done)
     local ud = gpu_user_data(source)
     -- A clip without a project: its motion data from the NAS took seconds (20 s for a 1.5 GB clip, cold), so the
@@ -157,9 +165,10 @@ local function gpu_table(source, done)
     -- (gpu_user_data: Ctrl+p's clean frame where this computer does it, on the GPU path the temporal denoise while it
     -- plays and paused, warp.glsl's dn_ passes, dn_sync delays the audio; the translation compensation where it's been
     -- computed for the clip, Ctrl+j, a new shader once it is)
-    -- Written before with these settings (and the project as it is now): that file again
+    -- Written before with these settings (and the project as it is now, or the motion measured from the picture
+    -- beside the clip as it is now: measured again, the table is new, as the server's own key has it): that file again
     local project = source.project and utils.file_info(source.project)
-    local key = settings_key(ud) .. (project and string.format("|%s/%s", tostring(project.mtime), tostring(project.size)) or "")
+    local key = settings_key(ud) .. (project and string.format("|%s/%s", tostring(project.mtime), tostring(project.size)) or "") .. M.motion_stamp(source)
     local hit = gpu_reuse[key]
     if hit and file_exists(hit.path) then
         hit.used = mp.get_time()
