@@ -8,7 +8,8 @@
 // window closed with changes waiting), tagged (a tag just added, the app not answered yet), catalog (Checks' catalog part
 // after a check against the files), histleft / histback / histfwd (a folder, then the mouse's Back, then its Forward),
 // traceoff / trace / tracemark (the usage trace off, on, and Something's wrong here asked: docs/design/usage-trace.md),
-// share / sharecustom (Share… on two clips: the export's settings, at Balanced where it starts, or Custom with its parts).
+// share / sharecustom (Share… on two clips: the export's settings, at Balanced where it starts, or Custom with its parts),
+// lensstretches (the lens dialog after Find and Estimate: the stretch an estimate was made on, a readout measured again).
 
 const fs = require("fs");
 const os = require("os");
@@ -50,6 +51,14 @@ const STATES = {
                 { path: "/P/Day 1/B.MP4", mode: "GoPro HERO4 Black · wide · 2704x1520 · 29.97 fps", accepted: null, fragments_with_scene: 2,
                   tried: [{ n: "0", name: "GoPro_HERO4 Black___2.7k_16by9_2704x1520-29.97fps", verdict: "poor", fits: false, refraction: 1 }] }] }],
     does: "S.jobs = window.ST_JOBS; S.path = ['Day 1']; showTab('stabilize'); renderAll(); setTimeout(() => sel(['Day 1/A.MP4', 'Day 1/B.MP4']), 300);" },
+  // The lens dialog after Find and Estimate on a HERO4 clip (docs/design/lens-stretches.md): the estimate says the
+  // stretch it was made on, a known lens the readout this clip measures where its own differs
+  lensstretches: { set_tags: { never: true }, lens: { mode: "GoPro HERO4 Black · medium · 2704x1520 · 23.98 fps", path: "/P/Day 1/A.MP4", id: "Day 1/A.MP4", name: "A.MP4", chosen: 0, busy: false, after: null, seen: "",
+      data: { path: "/P/Day 1/A.MP4", mode: "GoPro HERO4 Black · medium · 2704x1520 · 23.98 fps", now: { name: "", from: "" }, found: { quick: false }, lenses: [
+        { name: "GoPro HERO4 Black Medium 2.7k 23.98fps - estimated from footage", source: "estimated from footage", verdict: "good", fits: true, readout_ms: 30.6, readout_measured: true, fitted_on: [0, 12.5], moved: 8.5, limit: 15, in_use: false, use: { keep: "estimate" } },
+        { name: "GoPro HERO4 Black Medium 2.7k 29.97fps", source: "Gyroflow’s database", verdict: "good", fits: true, readout_ms: 22.4, readout_here_ms: 30.1, moved: 9.2, limit: 15, in_use: false, use: { keep: "0" } },
+        { name: "GoPro HERO4 Black Wide 2.7k 29.97fps", source: "Gyroflow’s database", verdict: "poor", fits: false, readout_ms: 31.2, moved: 40.3, limit: 15, in_use: false, use: { keep: "1" } }] } },
+    does: "S.path = ['Day 1']; renderAll(); pick('A.MP4'); setTimeout(() => { S.lens = window.ST_LENS; S.sheet = 'lens'; renderSheet(); }, 200);" },
   // The usage trace: off (as before it), on (the flag at the bottom left), Something's wrong here's line asked
   traceoff: { set_tags: { never: true }, does: "S.path = ['Day 1']; renderAll(); pick('C.MP4');" },
   trace: { trace: true, set_tags: { never: true }, does: "S.path = ['Day 1']; renderAll(); pick('C.MP4');" },
@@ -71,6 +80,7 @@ function html(ui, state) {
     const VIEWS = ${JSON.stringify(smallViews())}, ROOT = "/P", ST = ${JSON.stringify(st)};
     ${st.first || ""}
     window.ST_JOBS = ST.jobs || [];
+    window.ST_LENS = ST.lens || null;
     const answers = {
       snapshot: () => ({ project: ROOT, jobs: ST.jobs || [], close_asked: false, close_waits: !!window.closeWaits, macos: true, changes: 1, quiet_ms: 5000, catalog: "", missing: 0, moving: null }),
       project: () => ({ path: ROOT, name: "Red Sea 2025", legacy: false, clips_flat: false, clips_layout: "tree", moments_alone: false }),

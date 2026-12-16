@@ -56,7 +56,8 @@ says which commits are on top and why). The modules by area:
   the link), `camera_meta.rs` (the camera and lens a file's tags name: QuickTime keys, ©mak/©mod, Exif; an iPhone's), `xmp.rs` (a photo's link and tags), `workspace.rs` (re-exports `afp_catalog::workspace`, the one Rust copy of the
   lookup that `workspace.lua` twins).
 - **Lenses:** `lens_pick.rs` (Gyroflow's database, the curated list in `resources/curated_lenses.json`, the user's
-  list, a phone's lens by its model, camera and size: `phone_pick`), `lens_db.rs` (the player's own database), `lens_find.rs` (Find and Estimate lens).
+  list, a phone's lens by its model, camera and size: `phone_pick`), `lens_db.rs` (the player's own database), `lens_find.rs` (Find and Estimate lens), `stretches.rs` (the
+  stretches of a clip they fit on, from its motion), `bursts.rs` (the frames after each keyframe, decoded in one ffmpeg).
 - **Optical motion:** `optical.rs`, `measure.rs`, `afp_motion.rs` (`<stem>.afp-motion`).
 - **Export:** `user_shader.rs` (the player's mpv shaders on wgpu), `gpu_lut.rs`, `uwcolor.rs`, `still.rs` and
   `photo.rs`, `dovi.rs` and `dv_mux.rs` (Dolby Vision), `youtube.rs`, `cut.rs`.

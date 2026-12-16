@@ -32,8 +32,8 @@ use gyroflow_core::telemetry_parser::{ Input, InputOptions, tags_impl::* };
 /// Our key in a cut's moov/meta
 pub const CUT_KEY: &str = "ch.actionfootageplayer.cut";
 
-fn be32(b: &[u8], at: usize) -> u32 { u32::from_be_bytes(b[at..at + 4].try_into().unwrap()) }
-fn be64(b: &[u8], at: usize) -> u64 { u64::from_be_bytes(b[at..at + 8].try_into().unwrap()) }
+pub(crate) fn be32(b: &[u8], at: usize) -> u32 { u32::from_be_bytes(b[at..at + 4].try_into().unwrap()) }
+pub(crate) fn be64(b: &[u8], at: usize) -> u64 { u64::from_be_bytes(b[at..at + 8].try_into().unwrap()) }
 
 // ---------------------------------------------------------------------------------------------------- boxes
 
@@ -41,13 +41,14 @@ const CONTAINERS: &[&[u8; 4]] = &[b"moov", b"trak", b"mdia", b"minf", b"stbl", b
 
 /// A box of the moov, kept as its body, or as its children for the containers walked into
 #[derive(Clone, Debug)]
-struct Node { kind: [u8; 4], body: Vec<u8>, kids: Option<Vec<Node>> }
+pub(crate) struct Node { pub(crate) kind: [u8; 4], pub(crate) body: Vec<u8>, kids: Option<Vec<Node>> }
 
 impl Node {
     fn leaf(kind: &[u8; 4], body: Vec<u8>) -> Node { Node { kind: *kind, body, kids: None } }
-    fn child(&self, kind: &[u8; 4]) -> Option<&Node> { self.kids.as_ref()?.iter().find(|k| &k.kind == kind) }
+    pub(crate) fn child(&self, kind: &[u8; 4]) -> Option<&Node> { self.kids.as_ref()?.iter().find(|k| &k.kind == kind) }
     fn child_mut(&mut self, kind: &[u8; 4]) -> Option<&mut Node> { self.kids.as_mut()?.iter_mut().find(|k| &k.kind == kind) }
-    fn path(&self, kinds: &[&[u8; 4]]) -> Option<&Node> {
+    pub(crate) fn children(&self) -> &[Node] { self.kids.as_deref().unwrap_or(&[]) }
+    pub(crate) fn path(&self, kinds: &[&[u8; 4]]) -> Option<&Node> {
         kinds.iter().try_fold(self, |n, k| n.child(k))
     }
     fn path_mut(&mut self, kinds: &[&[u8; 4]]) -> Option<&mut Node> {
@@ -122,7 +123,7 @@ fn top_level(f: &mut File) -> Result<Vec<(u64, u64, u64, [u8; 4])>, String> {
     Ok(out)
 }
 
-fn read_moov(f: &mut File) -> Result<(Vec<(u64, u64, u64, [u8; 4])>, Node), String> {
+pub(crate) fn read_moov(f: &mut File) -> Result<(Vec<(u64, u64, u64, [u8; 4])>, Node), String> {
     let top = top_level(f)?;
     if top.iter().any(|b| matches!(&b.3, b"moof" | b"mfra")) { return Err("a fragmented MP4".into()); }
     let mut moovs = top.iter().filter(|b| &b.3 == b"moov");
@@ -143,9 +144,9 @@ struct Sample { off: u64, size: u32, dur: u32, dts: u64, sync: bool }
 struct Track { handler: [u8; 4], fourcc: [u8; 4], timescale: u32, samples: Vec<Sample>, media_time: i64 }
 
 /// (version, rest) of a full box's body
-fn full(b: &[u8]) -> (u8, &[u8]) { (b[0], &b[4..]) }
+pub(crate) fn full(b: &[u8]) -> (u8, &[u8]) { (b[0], &b[4..]) }
 
-fn timescale_of(mdhd: &[u8]) -> u32 {
+pub(crate) fn timescale_of(mdhd: &[u8]) -> u32 {
     let (v, p) = full(mdhd);
     be32(p, if v == 1 { 16 } else { 8 })
 }
