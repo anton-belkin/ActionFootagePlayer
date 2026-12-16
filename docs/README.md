@@ -55,6 +55,7 @@ they're out of date, when a link in any Markdown file is broken, or when a doc i
 | [design/lossless-cut.md](design/lossless-cut.md) | Built in #123 (v0.8.0); DJI only |
 | [design/luts.md](design/luts.md) | Partly built: the makers' log curves to HLG, NBCU's SDR, DJI's LUT |
 | [design/mobile-app.md](design/mobile-app.md) | Proposed, not built (an iPhone prototype on an unmerged branch, #168) |
+| [design/measure-while-playing.md](design/measure-while-playing.md) | Design 2026-12-16, in six steps: step 1 built (measured motion applied in place, no black screen); steps 2–6 not built |
 | [design/moments-and-workspaces.md](design/moments-and-workspaces.md) | Built in #124 (v0.8.0) and #126 (v0.9.0); later changed by "the project is its files" (#182) |
 | [design/navigation-bar.md](design/navigation-bar.md) | Built in #166 (v0.11.0) and #269 |
 | [design/nle-markers.md](design/nle-markers.md) | Proposed, not built |

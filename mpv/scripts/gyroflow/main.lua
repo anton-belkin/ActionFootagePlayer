@@ -394,8 +394,10 @@ end
 -- h (held or tapped) and afp-compare: the clip as recorded against how it plays (compare.lua)
 require('compare').setup(W)
 
--- Ctrl+m: the clip's motion measured from its picture into its .afp-motion (measure.lua), then played again with it
-require('measure').setup({ source = function() return S.current_source end, path = clip_path, again = function(pos) play_again(pos) end, notify = mp.notify, options = o,
+-- Ctrl+m: the clip's motion measured from its picture into its .afp-motion (measure.lua), then stabilized with it in
+-- place (play.lua's play_in_place: not loaded again)
+require('measure').setup({ source = function() return S.current_source end, path = clip_path, again = function(pos) play_again(pos) end,
+                          in_place = function(pos, done) W.play_in_place(pos, done) end, notify = mp.notify, options = o,
                           choose = function(path, value)
                               sources.choose_motion(path, value)
                               mp.commandv("script-message-to", "workspace", "input-keep", "motion", value)

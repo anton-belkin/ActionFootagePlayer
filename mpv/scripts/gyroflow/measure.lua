@@ -1,6 +1,7 @@
 -- Ctrl+m: the clip's motion measured from its picture (vs-gyroflow's gyroflow-optical, Gyroflow's own analysis run by
--- the player: no Gyroflow app, no project), kept in <stem>.afp-motion beside it, and the clip played again with it from
--- where it was (docs/design/optical-without-gyroflow.md). For a clip without motion data the player stabilizes with: none
+-- the player: no Gyroflow app, no project), kept in <stem>.afp-motion beside it, and the clip stabilized with it in
+-- place, from where it plays, without loading it again (docs/design/optical-without-gyroflow.md,
+-- docs/design/measure-while-playing.md). For a clip without motion data the player stabilizes with: none
 -- recorded, or the camera's own stabilization on; one stabilized with its gyro too, then played with what's measured
 -- (the gyro kept to choose: env.choose). A clip measured before is measured again; one with a Gyroflow project isn't
 -- (the project plays).
@@ -27,7 +28,8 @@
 -- from the picture keeps the readout it was measured with: a card offers to measure it again, nothing runs unasked.
 --
 --   require('measure').setup(env), env: { source = function() -> the plugin's current source, path = clip_path,
---                                         again = play_again, notify = mp.notify, options = the plugin's options,
+--                                         again = play_again, in_place = play_in_place(pos, done),
+--                                         notify = mp.notify, options = the plugin's options,
 --                                         choose = function(path, "picture") the motion a clip with both plays with }
 
 local mp = require 'mp'
@@ -41,6 +43,8 @@ local PROBE = utils.join_path(mp.get_script_directory(), platform.exe("gyroflow-
 
 function M.setup(env)
     local job, again_after = nil, false
+    -- The picker's list read again once the measured motion plays (set further down)
+    local lenses_again
     local function measuring(v) mp.set_property_native("user-data/gyroflow/measuring", v) end
     measuring(false)
 
@@ -131,8 +135,11 @@ function M.setup(env)
             if had_gyro and env.choose and not o.range then env.choose(path, "picture") end
             env.notify({ id = "gyroflow:measure", kind = "done", seconds = 4, title = o.range and "Lens previewed on these seconds" or "Motion measured",
                          detail = had_gyro and not o.range and (name .. ": played with it, the gyro kept (Stabilization › Motion data)") or name })
-            -- Played again with it, from where it is (a preview: from its stretch's start), when it's still the clip playing
-            if env.path() == path then env.again(o.resume) end
+            -- Stabilized with it in place, from where it is (a preview: from its stretch's start), when it's still the clip
+            -- playing: not loaded again, no black screen (Anton 2026-12-16). The picker's list read again, as a load does
+            if env.path() == path then
+                env.in_place(o.resume, function() if lenses_again then lenses_again(path) end end)
+            end
         end)
     end
 
@@ -179,6 +186,7 @@ function M.setup(env)
     local dialog_path = nil
     local preview = nil
     local cancel_preview
+    lenses_again = function(path) if path == dialog_path and env.path() == path then read_lenses(path) end end
     mp.register_event("file-loaded", function()
         local path = env.path()
         -- A clip left with a lens previewed on it: put back as it was (Anton 2026-12-15: Cancel is what's applied)

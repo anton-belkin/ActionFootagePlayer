@@ -33,7 +33,12 @@ link reader.
 - It finds tests by name: `tests/*_test.lua` (run with `luajit`), `tests/*_test.py` (`python3`), `tests/*_test.sh`
   (`sh`). A new test needs no list anywhere.
 - A `*_test.lua` with a `*_test.sh` of the same name is run through the `.sh` only (`journal_mpv_test`).
-- Each runs from the repository's folder. All run even when one fails. The exit is 1 if any failed, and the last line
+- Each runs from the repository's folder, with a temporary folder of its own (`TMPDIR`, `TEMP`, `TMP`): empty at its
+  start, removed after it. The gyroflow plugin writes its warp to `$TMPDIR/mpv-gyroflow-<pid>-<n>.glsl` and reuses a
+  file that is there; the fakes all say pid 1, so a file one test left made the others reuse it and ask for no table
+  (five gyroflow tests failed, on every branch, once one test's fake wrote its shaders; CI's runner shares Anton's
+  `TMPDIR`). A test run alone with `luajit` still uses yours. `tests/own_temp_test.sh` checks the runner does this.
+- All run even when one fails. The exit is 1 if any failed, and the last line
   names them.
 - Filter by a part of the path: `sh tools/run_tests.sh workspace` runs every file whose path contains "workspace".
 - Rigs are named otherwise on purpose (`*_ipc.py`, `*_e2e.py`, `photo_link_frame.py`, `uw_export_check.py`), so

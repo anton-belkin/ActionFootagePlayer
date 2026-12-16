@@ -39,7 +39,7 @@ local function read_json(...) return W.read_json(...) end
 local function take(...) return W.take(...) end
 local function unable_text(...) return W.unable_text(...) end
 -- Set further down, or as it installs
-local play_again
+local play_again, read_lens
 
 -- A photo link playing (the workspace plugin's photo, the live-photo plugin's still): its own frame, as Share renders
 -- it: Save frame's camera (crop.view) and its crop, in shares of the frame. Crop mode's crop goes into the camera's zoom
@@ -284,17 +284,63 @@ end
 -- session's plays one with none), and user-data/gyroflow/again tells the side panel it's the same clip, not the
 -- next (it puts the session back to the defaults as a clip ends: unsaved.lua). Anton 2026-12-15: "a lens change
 -- must keep the clip's other settings"
-play_again = function(pos)
-    local hand = nil
-    if S.loaded_with and S.current_source and not has_project(S.current_source) and type(fixed()) == "table" then
-        hand = {}
-        for k, v in pairs(W.plays_bundle()) do
-            if S.loaded_with[k] ~= v then hand[k] = v end
-        end
+local function hand_now()
+    if not (S.loaded_with and S.current_source and not has_project(S.current_source) and type(fixed()) == "table") then return nil end
+    local hand = {}
+    for k, v in pairs(W.plays_bundle()) do
+        if S.loaded_with[k] ~= v then hand[k] = v end
     end
-    resume = { path = mp.get_property("path"), pos = tonumber(pos) or mp.get_property_number("time-pos"), hand = hand }
+    return hand
+end
+play_again = function(pos)
+    resume = { path = mp.get_property("path"), pos = tonumber(pos) or mp.get_property_number("time-pos"), hand = hand_now() }
     mp.set_property_native("user-data/gyroflow/again", true)
     mp.commandv("playlist-play-index", "current")
+end
+
+-- What the clip is stabilized with looked at again while it plays, and its warp put in place of the one before: the
+-- clip isn't loaded again, so the picture doesn't go black (Anton 2026-12-16: the motion measured, Ctrl+m, played at
+-- once). It goes on from where it is (or from `pos`: a lens previewed on a stretch, from its start), paused or not as
+-- it was. As with play_again, only that changes: what the hand changed since it opened stays. That holds for a clip
+-- that wasn't on the GPU path as it opened (no motion then: as recorded, mpv's own turn). One the warp can't take now
+-- (a 360 camera's file, nothing to stabilize, this mpv can't) is loaded again instead. done(): once it plays with it
+local function play_in_place(pos, done)
+    done = done or function() end
+    local path = mp.get_property("path")
+    if not path or not file_exists(GPU_TABLE) or o.render_args ~= "" or mp.get_property_native("time-pos") == nil then
+        play_again(pos)
+        return done()
+    end
+    local hand = hand_now()
+    find_source(clip_path(), function(source)
+        if mp.get_property("path") ~= path then return done() end
+        if not source or source.kind == "rig360" or not gpu_eligible(source) then
+            play_again(pos)
+            return done()
+        end
+        -- As setup starts a clip, but the warp in the list stays until the new one takes its place. No source
+        -- meanwhile: a change on the way (clip_settings) asks no table with the old one
+        local old = S.gpu and S.gpu.shader
+        S.current_source, S.stab_off, S.unstabilized = nil, false, nil
+        S.frame = { aspect = "original", orientation = "as-is", rotation = 0, projection = "linear" }
+        clip_settings(nil)
+        -- Set up as a load does, with no GPU state: its settings taken (take) ask for no table of their own, before the
+        -- source's are in (one asked with the water as it was). Back once it's set up, for the warp to replace
+        local was = S.gpu
+        S.gpu = nil
+        add_filter(source, function()
+            -- The warp out where the new settings have none (off with the lens as recorded: the frame shader instead)
+            if old and old ~= GPU_HOLD_SHADER and not (S.gpu and S.gpu.shader == old) then gpu_set_shader(old, nil) end
+            W.mpv_frame()
+            publish()
+            -- Its lens, for the Source tab, as a load reads it (a lens previewed changed it)
+            read_lens()
+            if tonumber(pos) then mp.commandv("seek", tostring(pos), "absolute+exact") end
+            mp.msg.info("stabilized in place with " .. tostring(source.kind) .. (source.optical and " (motion measured from the picture)" or ""))
+            done()
+        end, hand)
+        if S.gpu == nil then S.gpu = was end
+    end)
 end
 
 -- What it does until the first frame shows: the clip's motion is read and its warp written (seconds from a NAS),
@@ -337,8 +383,8 @@ function M.first_frame_end()
     if first_frame_done() then mp.notify({ id = "gyroflow:first-frame", kind = "hide" }) end
 end
 
-function M.lens_loaded()
-    -- The lens, for the Source tab: read after it starts, so the start doesn't wait for it
+-- The lens, for the Source tab: read after it starts, so the start doesn't wait for it
+read_lens = function()
     S.current_lens = nil
     local lens_for = clip_path()
     if file_exists(PROBE) and lens_for and not lens_for:find("://", 1, true) then
@@ -371,6 +417,10 @@ function M.lens_loaded()
             end
         end)
     end
+end
+
+function M.lens_loaded()
+    read_lens()
     local label
     if filter_lens() == "plain" then
         label = nil
@@ -389,7 +439,7 @@ function M.install(w)
     S = W.S
     GPU_HOLD_SHADER, GPU_TABLE, KIND_LABELS, PROBE, dn_sync, gpu_blocked, o = W.GPU_HOLD_SHADER, W.GPU_TABLE, W.KIND_LABELS, W.PROBE, W.dn_sync, W.gpu_blocked, W.o
     S.render_dump = nil
-    W.play_again = play_again
+    W.play_again, W.play_in_place = play_again, play_in_place
 end
 
 return M
